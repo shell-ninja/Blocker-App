@@ -8,7 +8,7 @@ This document contains release notes, changelogs, and notable changes for all re
 
 **Release Date:** November 29, 2026  
 **Version:** 1.0.7.1  
-**Build:** 147 (`versionCode`: `147` / `versionName`: `"1.0.7.1"`)  
+**Build:** 149 (`versionCode`: `149` / `versionName`: `"1.0.7.1"`)  
 
 ### Major Fixes & Enhancements:
 - **Zero-Race Tamper Guard & Anti-Bypass Hardening:**
@@ -16,6 +16,9 @@ This document contains release notes, changelogs, and notable changes for all re
   - **Forceful USB & Wireless Debugging Auto-Disabler:** Automatically disables USB Debugging and Wireless Debugging via `SystemSettingsTamperObserver` while preserving full Uninstall Protection.
   - **Monotonic Clock Guard:** Added `MonotonicClockGuard` and `TimeTamperReceiver` to prevent clock-rollback bypasses on covenant unlock timers.
   - **0ms Recents Exclusion:** Eliminated the Recents/minimize uninstall gap (`excludeFromRecents` + `finishAndRemoveTask()`).
+  - **Strict System Settings Gate for Date & Time:** Locked Date & Time protection exclusively to verified System Settings packages (`VERIFIED_SYSTEM_SETTINGS_PACKAGES`), preventing false triggers in Messenger (`com.facebook.orca`) and other apps/keyboards.
+- **Browser Whitelisting Compatibility:**
+  - Excluded MX Player (`com.mxtech.videoplayer.*`) from `BrowserRegistry` discovery and enforcement so video playback is never blocked as an unapproved browser.
 - **Encrypted & Expanded Blocklists (`bl_d.enc` & `bl_k.enc`):**
   - Migrated blocklist assets to AES-256-GCM encryption: **67,218** unique domains (including StevenBlack `porn-only`, existing domains, and 153 curated Japanese/Arabic/Anime domains) and **148** keywords.
 - **WhatsApp Contact Integration:**

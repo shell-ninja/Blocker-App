@@ -67,9 +67,9 @@ private fun formatCountdown(ms: Long): String {
 }
 
 private object ContactMeHelper {
-    private const val ENCODED_NUMBER = "ODgwMTYyNzExNjkzNw=="
+    private const val ENCODED_NUMBER = "ODgwMTQwMTUyNDM5Mg=="
     private const val PREFILL_MESSAGE =
-        "Hey there! I'm using your Blocker-App and it's really good. I would like to discuss about the app. Reply to me when you are free."
+        "Hey there!\n\nI'm using your *Blocker App* and _it's really good_. I would like to discuss a few things about the app.\n\n_Please reply whenever you are free._"
 
     /** Opens WhatsApp (or fallback web wa.me link) without exposing the phone number in the UI. */
     fun openDeveloperWhatsApp(context: Context) {

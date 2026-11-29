@@ -186,7 +186,17 @@ object BrowserRegistry {
         return !BlockerStore.isBrowserApproved(context, lower)
     }
 
+    private fun isExcludedNonBrowserApp(rawPkg: String?): Boolean {
+        val pkg = rawPkg?.trim()?.lowercase(java.util.Locale.ROOT) ?: return true
+        return pkg == "com.mxtech.videoplayer.ad" ||
+            pkg == "com.mxtech.videoplayer.pro" ||
+            pkg == "com.mxtech.videoplayer.beta" ||
+            pkg == "com.mxtech.videoplayer.tv" ||
+            pkg.startsWith("com.mxtech.videoplayer")
+    }
+
     private fun isExcludedPackage(context: Context, pkg: String): Boolean {
+        if (isExcludedNonBrowserApp(pkg)) return true
         val lower = pkg.trim().lowercase()
         if (lower == context.packageName.lowercase()) return true
         if (lower in EXCLUDED_SYSTEM_AND_WEBVIEW_PKGS) return true

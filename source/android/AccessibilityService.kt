@@ -2074,14 +2074,16 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun collectSettingsRootsToInspect(
-        passedRoot: AccessibilityNodeInfo?
+        passedRoot: AccessibilityNodeInfo?,
+        settingsOnly: Boolean = false
     ): Pair<List<AccessibilityNodeInfo>, List<AccessibilityNodeInfo>> {
         val roots = ArrayList<AccessibilityNodeInfo>(4)
         val owned = ArrayList<AccessibilityNodeInfo>(4)
 
         val liveActiveRoot = runCatching { rootInActiveWindow }.getOrNull()
         val primary = passedRoot ?: liveActiveRoot
-        if (primary != null && primary.packageName?.toString() != packageName) {
+        val primaryPkg = primary?.packageName?.toString()
+        if (primary != null && primaryPkg != packageName && (!settingsOnly || isVerifiedSystemSettingsPackage(primaryPkg))) {
             roots.add(primary)
             if (primary !== passedRoot) owned.add(primary)
         } else if (primary != null && primary !== passedRoot) {
@@ -2089,7 +2091,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         if (passedRoot != null && liveActiveRoot != null && liveActiveRoot !== passedRoot) {
             val livePkg = liveActiveRoot.packageName?.toString()
-            if (livePkg != packageName && roots.none { it == liveActiveRoot }) {
+            if (livePkg != packageName && (!settingsOnly || isVerifiedSystemSettingsPackage(livePkg)) && roots.none { it == liveActiveRoot }) {
                 roots.add(liveActiveRoot)
                 owned.add(liveActiveRoot)
             } else {
@@ -2107,7 +2109,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 }
                 val wr = runCatching { w.root }.getOrNull() ?: continue
                 val wPkg = wr.packageName?.toString().orEmpty()
-                if (wPkg == packageName || roots.any { it == wr }) {
+                if (wPkg == packageName || (settingsOnly && !isVerifiedSystemSettingsPackage(wPkg)) || roots.any { it == wr }) {
                     recycleNode(wr)
                     continue
                 }
@@ -2187,9 +2189,13 @@ class BlockerAccessibilityService : AccessibilityService() {
         evCls: String = "",
         rootCls: String = ""
     ): Boolean {
+        val activeRootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            ?: root?.packageName?.toString().orEmpty()
+        if (!isVerifiedSystemSettingsPackage(activeRootPkg)) return false
+
         val activeRootCls = rootCls.ifEmpty { root?.safeClassName()?.toString().orEmpty() }
         val activePkg = root?.packageName?.toString().orEmpty()
-        val settingsWindowCls = if (isSettingsPkg(activePkg) || activePkg.isEmpty()) lastSettingsWindowClass else ""
+        val settingsWindowCls = if (isVerifiedSystemSettingsPackage(activePkg) || activePkg.isEmpty()) lastSettingsWindowClass else ""
 
         // Signature A: Activity / Dialog className
         if (TamperGuardPolicy.isDateTimeClassName(evCls) ||
@@ -2199,7 +2205,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             return true
         }
 
-        val (rootsToInspect, ownedRoots) = collectSettingsRootsToInspect(root)
+        val (rootsToInspect, ownedRoots) = collectSettingsRootsToInspect(root, settingsOnly = true)
         try {
             val dm = resources.displayMetrics
             val screenH = dm.heightPixels.coerceAtLeast(1)
@@ -2365,6 +2371,10 @@ class BlockerAccessibilityService : AccessibilityService() {
         rootCls: String = "",
         pkgHint: String = ""
     ): Boolean {
+        val activeRootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            ?: root?.packageName?.toString()
+            ?: pkgHint
+        if (!isVerifiedSystemSettingsPackage(activeRootPkg)) return false
         if (root?.packageName?.toString() == packageName) return false
         if (!shouldBlockDateTime()) return false
         if (isInstallOrUpdateDialog(root = root)) return false
@@ -2386,6 +2396,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             val root = runCatching { rootInActiveWindow }.getOrNull()
             try {
                 val rPkg = root?.packageName?.toString().orEmpty()
+                if (!isVerifiedSystemSettingsPackage(rPkg)) return@post
                 if (rPkg == packageName) return@post
                 val rCls = root?.safeClassName()?.toString().orEmpty()
                 if (!enforceDateTimeScreenBlock(root, topClassName.orEmpty(), rCls, rPkg)) {
@@ -2652,6 +2663,24 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         return false
+    }
+
+    private val VERIFIED_SYSTEM_SETTINGS_PACKAGES = setOf(
+        "com.android.settings",
+        "com.transsion.settings",
+        "com.samsung.android.settings",
+        "com.miui.settings",
+        "com.coloros.settings",
+        "com.oplus.settings",
+        "com.vivo.settings",
+        "com.huawei.settings",
+        "com.oneplus.settings",
+        "com.google.android.settings.intelligence"
+    )
+
+    private fun isVerifiedSystemSettingsPackage(pkg: String?): Boolean {
+        val p = pkg?.trim()?.lowercase(java.util.Locale.ROOT) ?: return false
+        return p in VERIFIED_SYSTEM_SETTINGS_PACKAGES
     }
 
     private fun isSettingsPkg(pkg: String): Boolean =
