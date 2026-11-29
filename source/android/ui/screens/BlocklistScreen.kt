@@ -22,12 +22,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.NativeBlockerBridge
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.components.*
 import com.blocker.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.text.NumberFormat
+import java.util.Locale
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -37,6 +38,7 @@ fun BlocklistScreen(
 ) {
     val domains by repo.blockedDomains.collectAsState()
     val keywords by repo.blockedKeywords.collectAsState()
+    val builtinCounts by repo.builtinBlocklistCounts.collectAsState()
     val protection by repo.protectionState.collectAsState()
     val focus by repo.focusState.collectAsState()
     val distraction by repo.distractionShield.collectAsState()
@@ -96,12 +98,20 @@ fun BlocklistScreen(
                             maxLines = 1,
                             softWrap = false
                         )
+                        val numFmt = remember { NumberFormat.getIntegerInstance(Locale.US) }
+                        val totalDomains = builtinCounts.first + domains.size
+                        val totalKeywords = builtinCounts.second + keywords.size
                         Text(
-                            text = "9,357 adult sites & 62 keyword patterns loaded in memory",
+                            text = if (totalDomains > 0 || totalKeywords > 0) {
+                                "${numFmt.format(totalDomains)} adult sites & ${numFmt.format(totalKeywords)} keyword patterns loaded"
+                            } else {
+                                "Loading encrypted filter database..."
+                            },
                             color = NordicColors.TextSecondary,
                             fontSize = 11.5.sp,
                             maxLines = 1,
-                            softWrap = false
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
@@ -490,7 +500,7 @@ fun BlocklistScreen(
                     Tactile3DButton(
                         onClick = {
                             if (testInput.isNotBlank()) {
-                                val isBlocked = NativeBlockerBridge.isUrlBlocked(testInput.trim())
+                                val isBlocked = repo.simulateBlockCheck(testInput.trim())
                                 testResult = if (isBlocked) "BLOCKED" else "ALLOWED"
                             }
                         },

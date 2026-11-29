@@ -46,6 +46,7 @@ fun HomeScreen(
     val apps by repo.installedApps.collectAsState()
     val domains by repo.blockedDomains.collectAsState()
     val keywords by repo.blockedKeywords.collectAsState()
+    val builtinCounts by repo.builtinBlocklistCounts.collectAsState()
     val scrollState = rememberScrollState()
 
     val isHealthy = perms.allGranted
@@ -61,7 +62,7 @@ fun HomeScreen(
         else -> "Standard"
     }
 
-    val totalRulesCount = remember(apps, domains, keywords, distraction) {
+    val totalRulesCount = remember(apps, domains, keywords, builtinCounts, distraction) {
         val blockedAppsCount = apps.count { it.isBlocked }
         var shieldCount = 0
         if (distraction.blockFbReels) shieldCount++
@@ -69,7 +70,7 @@ fun HomeScreen(
         if (distraction.blockYtShorts) shieldCount++
         if (distraction.blockIncognitoMode) shieldCount++
         if (distraction.enforceSafeSearchGuard) shieldCount++
-        blockedAppsCount + domains.size + keywords.size + shieldCount
+        builtinCounts.first + builtinCounts.second + blockedAppsCount + domains.size + keywords.size + shieldCount
     }
 
     Column(

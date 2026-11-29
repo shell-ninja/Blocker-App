@@ -4,7 +4,28 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ---
 
-## v1.0.7 (Current Release)
+## v1.0.7.1 (Current Release)
+
+**Release Date:** November 29, 2026  
+**Version:** 1.0.7.1  
+**Build:** 147 (`versionCode`: `147` / `versionName`: `"1.0.7.1"`)  
+
+### Major Fixes & Enhancements:
+- **Zero-Race Tamper Guard & Anti-Bypass Hardening:**
+  - **0ms Tamper Curtain & Home Kick:** Instant `TamperCurtainOverlay` + `GLOBAL_ACTION_HOME` kick on Developer Options, USB/Wireless Debugging, and Date & Time settings, backed by `android:notificationTimeout="0"` and native single-IPC detection.
+  - **Forceful USB & Wireless Debugging Auto-Disabler:** Automatically disables USB Debugging and Wireless Debugging via `SystemSettingsTamperObserver` while preserving full Uninstall Protection.
+  - **Monotonic Clock Guard:** Added `MonotonicClockGuard` and `TimeTamperReceiver` to prevent clock-rollback bypasses on covenant unlock timers.
+  - **0ms Recents Exclusion:** Eliminated the Recents/minimize uninstall gap (`excludeFromRecents` + `finishAndRemoveTask()`).
+- **Encrypted & Expanded Blocklists (`bl_d.enc` & `bl_k.enc`):**
+  - Migrated blocklist assets to AES-256-GCM encryption: **67,218** unique domains (including StevenBlack `porn-only`, existing domains, and 153 curated Japanese/Arabic/Anime domains) and **148** keywords.
+- **WhatsApp Contact Integration:**
+  - Added a WhatsApp "Contact Me" button with a custom SVG icon (`ic_whatsapp.xml`).
+- **Deliverables:**
+  - `Blocker-debug-1.0.7.1.apk` and `Blocker-release-1.0.7.1.apk`.
+
+---
+
+## v1.0.7
 
 **Release Date:** November 23, 2026  
 **Version:** 1.0.7  

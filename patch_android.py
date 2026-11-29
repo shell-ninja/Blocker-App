@@ -29,7 +29,7 @@ if app_kt is None:
 pkg = re.search(r"^package\s+([\w.]+)", read(app_kt), re.M).group(1)
 for kt in (src / "android").glob("*.kt"):
     write(app_kt.parent / kt.name, re.sub(r"^package\s+[\w.]+", f"package {pkg}", read(kt), count=1, flags=re.M))
-for obsolete_file in ["AccessibilityOffUninstallGuardService.kt", "AccessibilityPauseManager.kt", "UninstallShieldOverlay.kt"]:
+for obsolete_file in ["AccessibilityOffUninstallGuardService.kt", "AccessibilityPauseManager.kt", "UninstallShieldOverlay.kt", "DeveloperOptionsMuteOverlay.kt"]:
     stale = app_kt.parent / obsolete_file
     if stale.exists():
         stale.unlink()
@@ -46,15 +46,19 @@ if cpp_src.exists():
     cpp_dest = main / "cpp"
     shutil.copytree(cpp_src, cpp_dest, dirs_exist_ok=True)
 
-# 2c. Pre-compiled binary assets
+# 2c. Pre-compiled encrypted blocklists & static assets
 assets_src = src / "android" / "assets"
 bg_pattern_root = here / "assets" / "bg-pattern.jpg"
 if bg_pattern_root.exists():
     assets_src.mkdir(parents=True, exist_ok=True)
     shutil.copy2(bg_pattern_root, assets_src / "bg-pattern.jpg")
+# Ensure legacy plaintext/unencrypted blocklist.bin is never left in source or APK assets
+(assets_src / "blocklist.bin").unlink(missing_ok=True)
 if assets_src.exists():
     assets_dest = main / "assets"
+    (assets_dest / "blocklist.bin").unlink(missing_ok=True)
     shutil.copytree(assets_src, assets_dest, dirs_exist_ok=True)
+    (assets_dest / "blocklist.bin").unlink(missing_ok=True)
 
 # 2d. Resources in source/android/res (drawables, etc.)
 res_src = src / "android" / "res"
@@ -71,12 +75,12 @@ xml_dir = main / "res" / "xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
 write(xml_dir / "accessibility_service_config.xml", """<?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewLongClicked"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewClicked|typeViewLongClicked|typeViewScrolled|typeViewFocused|typeViewTextChanged"
     android:accessibilityFeedbackType="feedbackGeneric"
-    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagIncludeNotImportantViews|flagReportViewIds"
+    android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
     android:isAccessibilityTool="true"
-    android:notificationTimeout="20"
+    android:notificationTimeout="0"
     android:description="@string/a11y_desc"/>
 """)
 write(xml_dir / "device_admin.xml", """<?xml version="1.0" encoding="utf-8"?>
@@ -180,6 +184,18 @@ if "BlockerAccessibilityService" not in t:
             <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS"/>
             <data android:scheme="package"/>
         </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <category android:name="android.intent.category.BROWSABLE"/>
+            <data android:scheme="https"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.VIEW"/>
+            <category android:name="android.intent.category.BROWSABLE"/>
+            <data android:scheme="http"/>
+        </intent>
+        <package android:name="com.whatsapp"/>
+        <package android:name="com.whatsapp.w4b"/>
     </queries>
 
     """
@@ -263,6 +279,25 @@ if extra:
     t = t.replace("<application", "\n    ".join(extra) + "\n    <application", 1)
     write(mf, t)
 
+t = read(mf)
+if "</queries>" in t:
+    query_additions = []
+    for wa_pkg in ("com.whatsapp", "com.whatsapp.w4b"):
+        if wa_pkg not in t:
+            query_additions.append(f'        <package android:name="{wa_pkg}"/>')
+    for scheme in ("https", "http"):
+        if f'<data android:scheme="{scheme}"/>' not in t:
+            query_additions.append(
+                f'        <intent>\n'
+                f'            <action android:name="android.intent.action.VIEW" />\n'
+                f'            <category android:name="android.intent.category.BROWSABLE" />\n'
+                f'            <data android:scheme="{scheme}" />\n'
+                f'        </intent>'
+            )
+    if query_additions:
+        t = t.replace("</queries>", "\n".join(query_additions) + "\n    </queries>", 1)
+        write(mf, t)
+
 # Ensure BlockerForegroundService and BootReceiver exist if manifest was previously patched
 t = read(mf)
 extra_components = []
@@ -316,6 +351,17 @@ if "AccessibilityPauseGuardService" not in t:
     <receiver
         android:name=".engine.tamper.AccessibilityPauseExpiryReceiver"
         android:exported="false" />""")
+if "TimeTamperReceiver" not in t:
+    extra_components.append("""    <receiver
+        android:name=".TimeTamperReceiver"
+        android:exported="true">
+        <intent-filter>
+            <action android:name="android.intent.action.TIME_SET"/>
+            <action android:name="android.intent.action.TIMEZONE_CHANGED"/>
+            <action android:name="android.intent.action.ACTION_SHUTDOWN"/>
+            <action android:name="android.intent.action.QUICKBOOT_POWEROFF"/>
+        </intent-filter>
+    </receiver>""")
 if extra_components:
     t = t.replace("</application>", "\n".join(extra_components) + "\n</application>", 1)
     write(mf, t)
@@ -366,19 +412,19 @@ if "androidx.core.content.FileProvider" not in t:
     t = t.replace("</application>", provider_xml + "</application>", 1)
     write(mf, t)
 
-# 4c. Set excludeFromRecents="false", autoRemoveFromRecents="false", singleTask and resizeableActivity=false on MainActivity
+# 4c. Set excludeFromRecents="true", autoRemoveFromRecents="true", singleTask and resizeableActivity=false on MainActivity (0ms Recents exclusion)
 t = read(mf)
 if 'android:name=".MainActivity"' in t:
     if 'android:windowSoftInputMode="adjustResize"' not in t:
         t = t.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n        android:windowSoftInputMode="adjustResize"', 1)
     if 'android:excludeFromRecents=' in t:
-        t = re.sub(r'android:excludeFromRecents="[^"]*"', 'android:excludeFromRecents="false"', t)
+        t = re.sub(r'android:excludeFromRecents="[^"]*"', 'android:excludeFromRecents="true"', t)
     else:
-        t = t.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n        android:excludeFromRecents="false"', 1)
+        t = t.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n        android:excludeFromRecents="true"', 1)
     if 'android:autoRemoveFromRecents=' in t:
-        t = re.sub(r'android:autoRemoveFromRecents="[^"]*"', 'android:autoRemoveFromRecents="false"', t)
+        t = re.sub(r'android:autoRemoveFromRecents="[^"]*"', 'android:autoRemoveFromRecents="true"', t)
     else:
-        t = t.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n        android:autoRemoveFromRecents="false"', 1)
+        t = t.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n        android:autoRemoveFromRecents="true"', 1)
     if 'android:resizeableActivity="false"' not in t:
         t = t.replace('android:name=".MainActivity"', 'android:name=".MainActivity"\n        android:resizeableActivity="false"', 1)
     if 'android:noHistory="true"' in t:
@@ -511,10 +557,10 @@ if "val reactNativeHost: ReactNativeHost =" in a:
     )
 if "ReactNativeFlipper.initializeFlipper(this, reactNativeHost.reactInstanceManager)" in a:
     a = a.replace("ReactNativeFlipper.initializeFlipper(this, reactNativeHost.reactInstanceManager)", "// ReactNativeFlipper.initializeFlipper(this, reactNativeHost.reactInstanceManager)")
-if "NativeBlockerBridge.load" not in a:
+if "EncryptedBlocklistLoader" not in a and "initAsync" not in a:
     a = re.sub(
         r"(super\.onCreate\(\))",
-        r'\1\n    val binFile = java.io.File(filesDir, "blocklist.bin")\n    if (!binFile.exists()) { runCatching { assets.open("blocklist.bin").use { it.copyTo(binFile.outputStream()) } } }\n    if (binFile.exists()) { NativeBlockerBridge.load(binFile) }',
+        r'\1\n    com.blocker.data.EncryptedBlocklistLoader.initAsync(this)',
         a,
         count=1
     )

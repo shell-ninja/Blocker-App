@@ -40,6 +40,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -53,6 +54,7 @@ import androidx.compose.ui.window.Dialog
 import com.blocker.BlockerStore
 import com.blocker.R
 import com.blocker.data.BlockerRepository
+import com.blocker.data.BrowserWhitelistState
 import com.blocker.ui.components.*
 import com.blocker.ui.theme.*
 
@@ -62,6 +64,36 @@ private fun formatCountdown(ms: Long): String {
     val m = (totalSec % 3600) / 60
     val s = totalSec % 60
     return String.format("%02d:%02d:%02d", h, m, s)
+}
+
+private object ContactMeHelper {
+    private const val ENCODED_NUMBER = "ODgwMTYyNzExNjkzNw=="
+    private const val PREFILL_MESSAGE =
+        "Hey there! I'm using your Blocker-App and it's really good. I would like to discuss about the app. Reply to me when you are free."
+
+    /** Opens WhatsApp (or fallback web wa.me link) without exposing the phone number in the UI. */
+    fun openDeveloperWhatsApp(context: Context) {
+        MainActivity.isLaunchingExternal = true
+        val number = String(android.util.Base64.decode(ENCODED_NUMBER, android.util.Base64.NO_WRAP))
+        val uri = Uri.parse("https://wa.me/$number?text=${Uri.encode(PREFILL_MESSAGE)}")
+
+        val waPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+        for (pkg in waPackages) {
+            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
+                setPackage(pkg)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            if (intent.resolveActivity(context.packageManager) != null) {
+                runCatching { context.startActivity(intent) }
+                return
+            }
+        }
+        // Fallback to browser wa.me link if WhatsApp app is not installed
+        val fallback = Intent(Intent.ACTION_VIEW, uri).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { context.startActivity(fallback) }
+    }
 }
 
 @Composable
@@ -84,6 +116,8 @@ fun SettingsScreen(
 
     val focus by repo.focusState.collectAsState()
     val study by repo.studyState.collectAsState()
+    val browserWhitelist by repo.browserWhitelistState.collectAsState()
+    LaunchedEffect(Unit) { repo.refreshBrowserWhitelist() }
     var backupStatusMessage by remember { mutableStateOf("") }
     var restoreUnlockTarget by remember { mutableStateOf(0L) }
     var currentEpochMs by remember { mutableStateOf(System.currentTimeMillis()) }
@@ -536,6 +570,17 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
+        // Browser Whitelisting ("Approved Browsers" 3D Card)
+        BrowserWhitelistCard(
+            state = browserWhitelist,
+            onToggleEnforcement = { repo.toggleBrowserWhitelistEnforcement(it) },
+            onCancelEnforcementUnlock = { repo.cancelBrowserWhitelistEnforcementUnlock() },
+            onToggleBrowser = { pkg, approve -> repo.toggleApprovedBrowser(pkg, approve) },
+            onCancelBrowserUnlock = { pkg -> repo.cancelBrowserApprovalUnlock(pkg) }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
         // 4. Popup Language
         SectionHeader(
             title = "Warning Language",
@@ -799,7 +844,7 @@ fun SettingsScreen(
             ) {
                 Text(text = "Installed Version", color = NordicColors.TextSecondary, fontSize = 12.5.sp)
                 Text(
-                    text = "v${BlockerStore.DISPLAY_VERSION} (build ${BlockerStore.BUILD_NUMBER})",
+                    text = "${BlockerStore.DISPLAY_VERSION} (build ${BlockerStore.BUILD_NUMBER})",
                     color = NordicColors.TextPrimary,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Bold
@@ -953,6 +998,80 @@ fun SettingsScreen(
             }
         }
 
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Support & Feedback Card (WhatsApp Contact Me)
+        Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+            Text(
+                text = "SUPPORT & FEEDBACK",
+                color = Color(0xFFA78BFA),
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                letterSpacing = 0.8.sp
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Have feedback, feature ideas, or found a bug? Message the developer directly on WhatsApp.",
+                color = Color(0xFF9E94C4),
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+
+            val btnShape = RoundedCornerShape(14.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .graphicsLayer {
+                        shadowElevation = 10.dp.toPx()
+                        shape = btnShape
+                        clip = false
+                        spotShadowColor = Color(0xFF25D366).copy(alpha = 0.35f)
+                        ambientShadowColor = Color.Black.copy(alpha = 0.4f)
+                    }
+                    .clip(btnShape)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color(0xFF172B27), Color(0xFF0E1B1B), Color(0xFF0A1116))
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.verticalGradient(
+                            listOf(Color(0xFF25D366).copy(alpha = 0.65f), Color(0xFF1A6B4A).copy(alpha = 0.45f))
+                        ),
+                        shape = btnShape
+                    )
+                    .pressScaleClickable {
+                        ContactMeHelper.openDeveloperWhatsApp(context)
+                    }
+                    .padding(vertical = 13.dp, horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_whatsapp),
+                        contentDescription = "WhatsApp",
+                        tint = Color(0xFF25D366),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Contact Me",
+                        color = Color(0xFFF5F3FF),
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
 
         // Shell Ninja Author Row
@@ -1012,7 +1131,7 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.width(7.dp))
             Text(
-                text = "Blocker v${BlockerStore.DISPLAY_VERSION} (build ${BlockerStore.BUILD_NUMBER})",
+                text = "Blocker ${BlockerStore.DISPLAY_VERSION} (build ${BlockerStore.BUILD_NUMBER})",
                 color = NordicColors.TextSecondary,
                 fontSize = 11.5.sp,
                 fontWeight = FontWeight.Medium
@@ -1610,6 +1729,183 @@ private fun RestoreGateView(
                 maxLines = 1,
                 softWrap = false
             )
+        }
+    }
+}
+
+@Composable
+private fun BrowserWhitelistCard(
+    state: BrowserWhitelistState,
+    onToggleEnforcement: (Boolean) -> Unit,
+    onCancelEnforcementUnlock: () -> Unit,
+    onToggleBrowser: (String, Boolean) -> Unit,
+    onCancelBrowserUnlock: (String) -> Unit
+) {
+    Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f).padding(end = 10.dp)
+            ) {
+                RaisedSquirclePedestal(size = 38.dp) {
+                    Icon(
+                        imageVector = CyberIcons.Web,
+                        contentDescription = null,
+                        tint = NordicColors.AccentPrimary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Approved Browsers",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Allow only approved browsers and automatically block proxy or unapproved browsers",
+                        color = NordicColors.TextSecondary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 15.sp
+                    )
+                }
+            }
+            NordicSwitch(
+                checked = state.enforceWhitelist,
+                onCheckedChange = onToggleEnforcement
+            )
+        }
+
+        if (state.pendingDisableUntil > 0L) {
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End
+            ) {
+                LiveCountdownBadge(
+                    targetEpochMs = state.pendingDisableUntil,
+                    prefix = "Disabling in ",
+                    tone = BadgeTone.WARN,
+                    small = true
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                IconButton(
+                    onClick = onCancelEnforcementUnlock,
+                    modifier = Modifier.size(26.dp)
+                ) {
+                    Icon(
+                        imageVector = CyberIcons.Close,
+                        contentDescription = "Cancel",
+                        tint = NordicColors.AlertMuted,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(12.dp))
+
+        if (state.browsers.isEmpty()) {
+            Text(
+                text = "No installed browsers detected yet.",
+                color = NordicColors.TextSecondary,
+                fontSize = 12.sp
+            )
+        } else {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                state.browsers.forEach { browser ->
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(Color(0xFF140E29))
+                            .border(
+                                1.dp,
+                                if (browser.isApproved) Color(0xFF31255A) else NordicColors.AlertMuted.copy(alpha = 0.45f),
+                                RoundedCornerShape(12.dp)
+                            )
+                            .clickable { onToggleBrowser(browser.packageName, !browser.isApproved) }
+                            .padding(horizontal = 10.dp, vertical = 8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = browser.isApproved,
+                                    onCheckedChange = { checked -> onToggleBrowser(browser.packageName, checked) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = Color(0xFF8B5CF6),
+                                        uncheckedColor = NordicColors.TextSecondary,
+                                        checkmarkColor = Color.White
+                                    )
+                                )
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Column {
+                                    Text(
+                                        text = browser.label,
+                                        color = NordicColors.TextPrimary,
+                                        fontSize = 13.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = browser.packageName,
+                                        color = NordicColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            StatusPillBadge(
+                                label = if (browser.isApproved) "Approved" else "Blocked",
+                                tone = if (browser.isApproved) BadgeTone.OK else BadgeTone.WARN,
+                                small = true
+                            )
+                        }
+                        if (browser.pendingUnlockUntil > 0L) {
+                            Spacer(modifier = Modifier.height(6.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.End
+                            ) {
+                                LiveCountdownBadge(
+                                    targetEpochMs = browser.pendingUnlockUntil,
+                                    prefix = "Approving in ",
+                                    tone = BadgeTone.WARN,
+                                    small = true
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                IconButton(
+                                    onClick = { onCancelBrowserUnlock(browser.packageName) },
+                                    modifier = Modifier.size(24.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = CyberIcons.Close,
+                                        contentDescription = "Cancel",
+                                        tint = NordicColors.AlertMuted,
+                                        modifier = Modifier.size(13.dp)
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 }

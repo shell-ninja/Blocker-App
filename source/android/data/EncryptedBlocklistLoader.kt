@@ -1,0 +1,462 @@
+package com.blocker.data
+
+import android.content.Context
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import java.io.BufferedReader
+import java.io.ByteArrayInputStream
+import java.io.InputStreamReader
+import java.net.URLDecoder
+import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.zip.GZIPInputStream
+import javax.crypto.Cipher
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.SecretKeySpec
+
+data class DecryptedBlocklistState(
+    val domainSet: Set<String> = emptySet(),
+    val keywordSet: Set<String> = emptySet(),
+    val singleKeywordSet: Set<String> = emptySet(),
+    val phraseKeywordList: List<String> = emptyList(),
+    val cjkKeywordList: List<String> = emptyList(),
+    val isLoaded: Boolean = false
+)
+
+/**
+ * Loads AES-256-GCM encrypted domain (`bl_d.enc`) and keyword (`bl_k.enc`) assets once
+ * asynchronously on Dispatchers.IO into immutable in-memory HashSets for O(1) matching.
+ * Never persists or logs decrypted rules.
+ */
+object EncryptedBlocklistLoader {
+
+    private const val ASSET_DOMAINS = "bl_d.enc"
+    private const val ASSET_KEYWORDS = "bl_k.enc"
+    private const val GCM_IV_LEN = 12
+    private const val GCM_TAG_BITS = 128
+
+    // Split XOR-masked 8-byte key shards reconstructed transiently at runtime.
+    private val SHARD_A = intArrayOf(0x6B, 0xC4, 0x2F, 0x91, 0xE7, 0x38, 0x5A, 0x1D)
+    private val MASK_A = intArrayOf(0x39, 0x71, 0x8A, 0x2C, 0x55, 0x62, 0xE1, 0x4F)
+
+    private val SHARD_B = intArrayOf(0xA3, 0x19, 0x7E, 0x52, 0xC8, 0x06, 0x94, 0xDF)
+    private val MASK_B = intArrayOf(0x14, 0x8B, 0x33, 0xE0, 0x49, 0x7D, 0x22, 0x6A)
+
+    private val SHARD_C = intArrayOf(0x4D, 0x82, 0xE1, 0x3B, 0x70, 0xF5, 0x18, 0x66)
+    private val MASK_C = intArrayOf(0x9A, 0x54, 0x1C, 0x87, 0xD3, 0x29, 0x6E, 0xB1)
+
+    private val SHARD_D = intArrayOf(0x92, 0x0E, 0x57, 0xB4, 0x3D, 0x89, 0xC1, 0x73)
+    private val MASK_D = intArrayOf(0x27, 0x68, 0xDF, 0x15, 0xA4, 0x31, 0x59, 0xCE)
+
+    private val WHITESPACE_REGEX = Regex("\\s+")
+    private val RETIRED_KEYWORDS = setOf("usb debugging", "oem unlocking", "oem unlock", "bare")
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val initStarted = AtomicBoolean(false)
+    private val loadLock = Any()
+
+    @Volatile
+    var current: DecryptedBlocklistState = DecryptedBlocklistState()
+        private set
+
+    private val _countsFlow = MutableStateFlow(0 to 0)
+    val countsFlow: StateFlow<Pair<Int, Int>> = _countsFlow.asStateFlow()
+
+    fun initAsync(context: Context) {
+        if (current.isLoaded) return
+        val appCtx = context.applicationContext
+        if (initStarted.compareAndSet(false, true)) {
+            scope.launch {
+                loadInternal(appCtx)
+            }
+        }
+    }
+
+    fun ensureLoadedBlocking(context: Context): DecryptedBlocklistState {
+        val snap = current
+        if (snap.isLoaded) return snap
+        return loadInternal(context.applicationContext)
+    }
+
+    private fun loadInternal(appCtx: Context): DecryptedBlocklistState {
+        synchronized(loadLock) {
+            if (current.isLoaded) return current
+            val loaded = runCatching {
+                val rawDomains = decryptAssetLines(appCtx, ASSET_DOMAINS)
+                val rawKeywords = decryptAssetLines(appCtx, ASSET_KEYWORDS)
+
+                val domSet = HashSet<String>((rawDomains.size / 0.75f).toInt() + 16)
+                for (line in rawDomains) {
+                    val norm = line.trim().lowercase().removePrefix("www.")
+                    if (norm.isNotEmpty() && '.' in norm) {
+                        domSet.add(norm)
+                    }
+                }
+
+                val kwSet = HashSet<String>(rawKeywords.size * 2 + 16)
+                val singleSet = HashSet<String>(rawKeywords.size * 2 + 16)
+                val cjkList = ArrayList<String>()
+                val phraseList = ArrayList<String>()
+
+                for (line in rawKeywords) {
+                    val kw = line.trim().lowercase()
+                    if (kw.isEmpty() || kw in RETIRED_KEYWORDS) continue
+                    kwSet.add(kw)
+                    when {
+                        hasCjkOrKana(kw) -> cjkList.add(kw)
+                        kw.any { !it.isLetterOrDigit() } -> phraseList.add(kw)
+                        else -> singleSet.add(kw)
+                    }
+                }
+
+                DecryptedBlocklistState(
+                    domainSet = Collections.unmodifiableSet(domSet),
+                    keywordSet = Collections.unmodifiableSet(kwSet),
+                    singleKeywordSet = Collections.unmodifiableSet(singleSet),
+                    phraseKeywordList = Collections.unmodifiableList(phraseList),
+                    cjkKeywordList = Collections.unmodifiableList(cjkList),
+                    isLoaded = true
+                )
+            }.getOrElse {
+                DecryptedBlocklistState(isLoaded = true)
+            }
+
+            current = loaded
+            _countsFlow.value = loaded.domainSet.size to loaded.keywordSet.size
+            runCatching { RuleSnapshotHolder.syncFromStore(appCtx) }
+            return loaded
+        }
+    }
+
+    private fun reconstructKeyBytes(): ByteArray {
+        val out = ByteArray(32)
+        val shards = arrayOf(SHARD_A, SHARD_B, SHARD_C, SHARD_D)
+        val masks = arrayOf(MASK_A, MASK_B, MASK_C, MASK_D)
+        var idx = 0
+        for (s in 0 until 4) {
+            val shard = shards[s]
+            val mask = masks[s]
+            for (i in 0 until 8) {
+                val v = shard[i] xor mask[i] xor ((idx * 17 + 5) and 0xFF)
+                out[idx] = (v and 0xFF).toByte()
+                idx++
+            }
+        }
+        return out
+    }
+
+    private fun decryptAssetLines(context: Context, assetName: String): List<String> {
+        val rawBytes = context.assets.open(assetName).use { it.readBytes() }
+        if (rawBytes.size <= GCM_IV_LEN + 16) return emptyList()
+
+        val iv = rawBytes.copyOfRange(0, GCM_IV_LEN)
+        val ciphertext = rawBytes.copyOfRange(GCM_IV_LEN, rawBytes.size)
+        val keyBytes = reconstructKeyBytes()
+        val gzipped = try {
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, SecretKeySpec(keyBytes, "AES"), GCMParameterSpec(GCM_TAG_BITS, iv))
+            cipher.doFinal(ciphertext)
+        } finally {
+            keyBytes.fill(0)
+        }
+
+        val lines = ArrayList<String>()
+        BufferedReader(InputStreamReader(GZIPInputStream(ByteArrayInputStream(gzipped)), Charsets.UTF_8)).use { br ->
+            var line: String?
+            while (br.readLine().also { line = it } != null) {
+                val trimmed = line?.trim().orEmpty()
+                if (trimmed.isNotEmpty()) lines.add(trimmed)
+            }
+        }
+        return lines
+    }
+
+    fun normalizeHost(rawToken: String): String? {
+        if (rawToken.isBlank()) return null
+        val decoded = runCatching { URLDecoder.decode(rawToken.trim(), "UTF-8") }.getOrDefault(rawToken.trim())
+        var s = decoded.trim().lowercase()
+        val schemeIdx = s.indexOf("://")
+        if (schemeIdx >= 0) {
+            s = s.substring(schemeIdx + 3)
+        }
+        val pathIdx = s.indexOfAny(charArrayOf('/', '?', '#'))
+        if (pathIdx >= 0) {
+            s = s.substring(0, pathIdx)
+        }
+        val atIdx = s.lastIndexOf('@')
+        if (atIdx >= 0) {
+            s = s.substring(atIdx + 1)
+        }
+        val colonIdx = s.indexOf(':')
+        if (colonIdx >= 0) {
+            s = s.substring(0, colonIdx)
+        }
+        s = s.trimEnd('.').removePrefix("www.")
+        if (s.isEmpty() || ' ' in s || '.' !in s) return null
+        return s
+    }
+
+    fun extractCandidateHosts(rawInput: String): List<String> {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return emptyList()
+        val out = ArrayList<String>(4)
+        normalizeHost(trimmed)?.let { out.add(it) }
+        if (trimmed.any { it.isWhitespace() }) {
+            for (part in trimmed.split(WHITESPACE_REGEX)) {
+                if ('.' !in part) continue
+                normalizeHost(part)?.let { h ->
+                    if (h !in out) out.add(h)
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * O(1) HashSet domain lookup checking exact host + stripped `m.` + parent domain suffixes.
+     */
+    fun findMatchingDomain(host: String, customDomains: Set<String> = emptySet()): String? {
+        val builtin = current.domainSet
+        if (builtin.isEmpty() && customDomains.isEmpty()) return null
+
+        val clean = host.trim().lowercase().trimEnd('.').removePrefix("www.")
+        if (clean.isEmpty() || '.' !in clean) return null
+
+        fun walkSuffixes(startHost: String): String? {
+            var d = startHost
+            while (true) {
+                if (d in builtin || d in customDomains) return clean
+                val dot = d.indexOf('.')
+                if (dot < 0) break
+                val next = d.substring(dot + 1)
+                if ('.' !in next) break
+                d = next
+            }
+            return null
+        }
+
+        walkSuffixes(clean)?.let { return it }
+        if (clean.startsWith("m.") && clean.length > 2) {
+            walkSuffixes(clean.substring(2))?.let { return it }
+        }
+        return null
+    }
+
+    fun findBlockedDomainInInput(rawInput: String, customDomains: Set<String> = emptySet()): String? {
+        for (host in extractCandidateHosts(rawInput)) {
+            findMatchingDomain(host, customDomains)?.let { return it }
+        }
+        return null
+    }
+
+    /**
+     * O(1) keyword lookup across host slug segments / concatenated subdomains.
+     */
+    fun findBlockedKeywordInHost(
+        host: String,
+        customKeywords: Set<String> = emptySet(),
+        whitelist: Set<String> = emptySet()
+    ): String? {
+        val lowerHost = host.trim().lowercase()
+        if (lowerHost.isEmpty()) return null
+        if (whitelist.any { it.isNotEmpty() && lowerHost.contains(it) }) {
+            // Only bypass if all matching keywords are shielded by whitelist; check segment-level cleanly
+            val normAll = lowerHost.replace("-", "").replace("_", "")
+            val hit = findBlockedKeywordInText(lowerHost, customKeywords, whitelist)
+            if (hit != null) return hit
+            if (isMatchShieldedByWhitelist(normAll, normAll, whitelist)) return null
+        }
+
+        val state = current
+        // 1. O(1) check on host segments split by dots, hyphens, underscores
+        var i = 0
+        while (i < lowerHost.length) {
+            if (!lowerHost[i].isLetterOrDigit()) {
+                i++
+                continue
+            }
+            var j = i
+            while (j < lowerHost.length && lowerHost[j].isLetterOrDigit()) j++
+            val seg = lowerHost.substring(i, j)
+            if ((seg in state.singleKeywordSet || seg in customKeywords) &&
+                !isMatchShieldedByWhitelist(lowerHost, seg, whitelist)
+            ) {
+                return seg
+            }
+            i = j
+        }
+
+        // 2. Concatenated slug check (e.g., hyphen/underscore stripped hostname)
+        val norm = lowerHost.replace("-", "").replace("_", "")
+        if (!whitelist.any { it.isNotEmpty() && lowerHost.contains(it) }) {
+            for (kw in state.keywordSet) {
+                if (kw.length >= 4 && kw in norm) return kw
+            }
+            for (kw in customKeywords) {
+                if (kw.length >= 4 && kw in norm) return kw
+            }
+        }
+        return null
+    }
+
+    fun findBlockedKeywordInText(
+        textLower: String,
+        customKeywords: Set<String> = emptySet(),
+        whitelist: Set<String> = emptySet()
+    ): String? {
+        if (textLower.isEmpty()) return null
+        val state = current
+        if (state.keywordSet.isEmpty() && customKeywords.isEmpty()) return null
+
+        val safeRanges = buildWhitelistRanges(textLower, whitelist)
+
+        // 1. O(1) per-token check for single-word built-in and custom keywords
+        val customSingles = HashSet<String>(customKeywords.size + 4)
+        val customPhrases = ArrayList<String>()
+        for (ck in customKeywords) {
+            val clean = ck.trim().lowercase()
+            if (clean.isEmpty() || clean in RETIRED_KEYWORDS) continue
+            when {
+                hasCjkOrKana(clean) -> if (clean in textLower) return clean
+                clean.any { !it.isLetterOrDigit() } -> customPhrases.add(clean)
+                else -> customSingles.add(clean)
+            }
+        }
+
+        var i = 0
+        while (i < textLower.length) {
+            if (!textLower[i].isLetterOrDigit()) {
+                i++
+                continue
+            }
+            var j = i
+            while (j < textLower.length && textLower[j].isLetterOrDigit()) j++
+            val token = textLower.substring(i, j)
+            if (token in state.singleKeywordSet || token in customSingles) {
+                if (safeRanges.none { it.first <= i && j <= it.last + 1 }) {
+                    return token
+                }
+            }
+            i = j
+        }
+
+        // 2. CJK / Japanese non-space script keywords
+        for (kw in state.cjkKeywordList) {
+            if (kw in textLower && !isIndexRangeShielded(textLower, kw, safeRanges)) {
+                return kw
+            }
+        }
+
+        // 3. Multi-word / punctuated phrases with word boundary enforcement
+        for (kw in state.phraseKeywordList) {
+            if (hasWholePhraseMatch(textLower, kw, safeRanges)) return kw
+        }
+        for (kw in customPhrases) {
+            if (hasWholePhraseMatch(textLower, kw, safeRanges)) return kw
+        }
+
+        return null
+    }
+
+    fun isMatchShieldedByWhitelist(fullTextLower: String, matchedRule: String, whitelist: Set<String>): Boolean {
+        if (whitelist.isEmpty()) return false
+        val safe = buildWhitelistRanges(fullTextLower, whitelist)
+        if (safe.isEmpty()) return false
+        return isIndexRangeShielded(fullTextLower, matchedRule.lowercase(), safe)
+    }
+
+    fun checkInputOrText(
+        rawInput: String,
+        customDomains: Set<String> = emptySet(),
+        customKeywords: Set<String> = emptySet(),
+        whitelist: Set<String> = emptySet(),
+        tlds: Set<String> = emptySet()
+    ): Pair<String, Boolean>? {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return null
+        val hosts = extractCandidateHosts(trimmed)
+        for (h in hosts) {
+            findMatchingDomain(h, customDomains)?.let { return Pair(it, true) }
+            if (tlds.any { tld -> tld.isNotEmpty() && h.endsWith(tld) }) {
+                return Pair(h, true)
+            }
+            findBlockedKeywordInHost(h, customKeywords, whitelist)?.let { return Pair(it, false) }
+        }
+        findBlockedKeywordInText(trimmed.lowercase(), customKeywords, whitelist)?.let {
+            return Pair(it, false)
+        }
+        return null
+    }
+
+    private fun hasCjkOrKana(s: String): Boolean {
+        for (c in s) {
+            val code = c.code
+            if ((code in 0x3040..0x30FF) || (code in 0x4E00..0x9FFF) || (code in 0xFF66..0xFF9F)) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun buildWhitelistRanges(textLower: String, whitelist: Set<String>): List<IntRange> {
+        if (whitelist.isEmpty()) return emptyList()
+        val safe = ArrayList<IntRange>()
+        for (w in whitelist) {
+            val lw = w.lowercase()
+            if (lw.isEmpty() || lw !in textLower) continue
+            var from = 0
+            while (true) {
+                val idx = textLower.indexOf(lw, from)
+                if (idx < 0) break
+                safe.add(idx until (idx + lw.length))
+                from = idx + 1
+            }
+        }
+        return safe
+    }
+
+    private fun isIndexRangeShielded(textLower: String, rule: String, safeRanges: List<IntRange>): Boolean {
+        if (safeRanges.isEmpty() || rule.isEmpty()) return false
+        var from = 0
+        var hasUnshieldedHit = false
+        while (from < textLower.length) {
+            val idx = textLower.indexOf(rule, from)
+            if (idx < 0) break
+            val endIdx = idx + rule.length
+            val startBoundary = hasCjkOrKana(rule) || idx == 0 || !textLower[idx - 1].isLetterOrDigit()
+            val endBoundary = hasCjkOrKana(rule) || endIdx == textLower.length || !textLower[endIdx].isLetterOrDigit()
+            if (startBoundary && endBoundary) {
+                val shielded = safeRanges.any { s -> !(endIdx <= s.first || idx >= s.last + 1) }
+                if (!shielded) {
+                    hasUnshieldedHit = true
+                    break
+                }
+            }
+            from = idx + 1
+        }
+        return !hasUnshieldedHit
+    }
+
+    private fun hasWholePhraseMatch(textLower: String, phrase: String, safeRanges: List<IntRange>): Boolean {
+        if (phrase.isEmpty() || phrase !in textLower) return false
+        var from = 0
+        while (from < textLower.length) {
+            val idx = textLower.indexOf(phrase, from)
+            if (idx < 0) break
+            val endIdx = idx + phrase.length
+            val startBoundary = idx == 0 || !textLower[idx - 1].isLetterOrDigit()
+            val endBoundary = endIdx == textLower.length || !textLower[endIdx].isLetterOrDigit()
+            if (startBoundary && endBoundary) {
+                val shielded = safeRanges.any { s -> !(endIdx <= s.first || idx >= s.last + 1) }
+                if (!shielded) return true
+            }
+            from = idx + 1
+        }
+        return false
+    }
+}

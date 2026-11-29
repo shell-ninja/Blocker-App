@@ -482,25 +482,54 @@ fun LockBar(
 ) {
     if (pendingUntil <= 0L && guardOpenUntil <= 0L) return
 
-    var localNow by remember { mutableStateOf(System.currentTimeMillis()) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val initialPendingRemMs = remember(pendingUntil) {
+        if (com.blocker.MonotonicClockGuard.hasTimer(context, "pending_protection")) {
+            com.blocker.MonotonicClockGuard.getRemainingMs(context, "pending_protection")
+        } else {
+            (pendingUntil - System.currentTimeMillis()).coerceAtLeast(0L)
+        }
+    }
+    val initialGuardRemMs = remember(guardOpenUntil) {
+        if (com.blocker.MonotonicClockGuard.hasTimer(context, "open_protection")) {
+            com.blocker.MonotonicClockGuard.getRemainingMs(context, "open_protection")
+        } else {
+            (guardOpenUntil - System.currentTimeMillis()).coerceAtLeast(0L)
+        }
+    }
+    val anchorElapsedMs = remember(pendingUntil, guardOpenUntil) { android.os.SystemClock.elapsedRealtime() }
+    var elapsedNowMs by remember(pendingUntil, guardOpenUntil) { mutableStateOf(anchorElapsedMs) }
+    var autoTimeDisabled by remember { mutableStateOf(com.blocker.MonotonicClockGuard.isAutoTimeDisabled(context)) }
 
     LaunchedEffect(pendingUntil, guardOpenUntil) {
         while (isActive) {
-            localNow = System.currentTimeMillis()
+            elapsedNowMs = android.os.SystemClock.elapsedRealtime()
+            autoTimeDisabled = com.blocker.MonotonicClockGuard.isAutoTimeDisabled(context)
             delay(500L)
         }
     }
 
-    val currentNow = if (nowMillis > 0L) nowMillis else localNow
+    val deltaSinceAnchor = (elapsedNowMs - anchorElapsedMs).coerceAtLeast(0L)
+    val liveGuardRemMs = if (com.blocker.MonotonicClockGuard.hasTimer(context, "open_protection")) {
+        com.blocker.MonotonicClockGuard.getRemainingMs(context, "open_protection")
+    } else if (guardOpenUntil > 0L) {
+        (initialGuardRemMs - deltaSinceAnchor).coerceAtLeast(0L)
+    } else 0L
 
-    val isGuardOpen = guardOpenUntil > 0L && currentNow < guardOpenUntil
-    val isPendingReady = pendingUntil > 0L && currentNow >= pendingUntil
+    val livePendingRemMs = if (com.blocker.MonotonicClockGuard.hasTimer(context, "pending_protection")) {
+        com.blocker.MonotonicClockGuard.getRemainingMs(context, "pending_protection")
+    } else if (pendingUntil > 0L) {
+        (initialPendingRemMs - deltaSinceAnchor).coerceAtLeast(0L)
+    } else 0L
+
+    val isGuardOpen = guardOpenUntil > 0L && liveGuardRemMs > 0L
+    val isPendingReady = pendingUntil > 0L && livePendingRemMs <= 0L
     val isReady = isGuardOpen || isPendingReady
 
     val shape = RoundedCornerShape(18.dp)
 
     if (isReady) {
-        val guardRemainingMs = if (guardOpenUntil > 0L) (guardOpenUntil - currentNow).coerceAtLeast(0L) else 0L
+        val guardRemainingMs = liveGuardRemMs
         val guardMins = (guardRemainingMs / 1000L) / 60L
         val guardSecs = (guardRemainingMs / 1000L) % 60L
         val windowText = if (guardRemainingMs > 0L) {
@@ -582,7 +611,7 @@ fun LockBar(
             }
         }
     } else {
-        val remainingMs = (pendingUntil - currentNow).coerceAtLeast(0L)
+        val remainingMs = livePendingRemMs
         val remainingSec = remainingMs / 1000L
         val hours = remainingSec / 3600L
         val minutes = (remainingSec % 3600L) / 60L
@@ -671,6 +700,15 @@ fun LockBar(
                 fontSize = 12.sp,
                 lineHeight = 17.sp
             )
+            if (autoTimeDisabled) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = "Clock tamper protection active — monotonic timer running",
+                    color = NordicColors.AlertMuted,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
     }
 }

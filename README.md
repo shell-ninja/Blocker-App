@@ -2,17 +2,17 @@
   <img src="assets/app-icon-source.png" alt="Blocker icon" width="120" />
 </p>
 
-# Blocker `v1.0.7`
+# Blocker `1.0.7.1`
 
-> **Current Version:** `v1.0.7` | **Platform:** Android 8.0+ (API 26+) | **License:** Open Source
+> **Current Version:** `1.0.7.1` | **Platform:** Android 8.0+ (API 26+) | **License:** Open Source
 
 A privacy-focused, zero-telemetry Android distraction and content blocker built with Pure Kotlin, Jetpack Compose, a native C++ matching engine, and Android Accessibility Services.
 
 > [!IMPORTANT]
 > **Recommendation: Install the Debug Version First!**  
-> We strongly recommend installing and testing the **Debug version** (`Blocker-debug-1.0.7.apk`) before installing the Release build.  
+> We strongly recommend installing and testing the **Debug version** (`Blocker-debug-1.0.7.1.apk`) before installing the Release build.  
 > - **Test with 3-Second Timers:** The Debug build uses short **3-second** unlock delay timers, allowing you to freely explore, configure your custom blocklists, test focus schedules, and adjust settings without risk of accidentally locking yourself out.  
-> - **Upgrade When Ready:** Once you have thoroughly tested the app and confirmed everything suits your exact needs, proceed to install the **Release version** (`Blocker-release-1.0.7.apk`), which enforces real **1 to 30 day** / 24-hour covenant delayed-unlock timers with strict anti-tamper security and no backdoors.
+> - **Upgrade When Ready:** Once you have thoroughly tested the app and confirmed everything suits your exact needs, proceed to install the **Release version** (`Blocker-release-1.0.7.1.apk`), which enforces real **1 to 30 day** / 24-hour covenant delayed-unlock timers with strict anti-tamper security and no backdoors.
 
 > [!WARNING]
 > **Play Protect Warning During Installation**  
@@ -27,6 +27,20 @@ A privacy-focused, zero-telemetry Android distraction and content blocker built 
 ---
 
 Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetry, and no account required. It blocks distracting websites, full-screen short-form video players (YouTube Shorts, Instagram Reels, Facebook Reels), and adult domains across browsers and apps.
+
+---
+
+## What's New in 1.0.7.1
+
+- **Zero-Race Tamper Guard & Anti-Bypass Hardening:**
+  - **0ms Tamper Curtain & Home Kick:** Instant `TamperCurtainOverlay` + `GLOBAL_ACTION_HOME` kick on Developer Options, USB/Wireless Debugging, and Date & Time settings, backed by `android:notificationTimeout="0"` and native single-IPC detection.
+  - **Forceful USB & Wireless Debugging Auto-Disabler:** Automatically disables USB Debugging and Wireless Debugging via `SystemSettingsTamperObserver` while preserving full Uninstall Protection.
+  - **Monotonic Clock Guard:** Added `MonotonicClockGuard` and `TimeTamperReceiver` to prevent clock-rollback bypasses on covenant unlock timers.
+  - **0ms Recents Exclusion:** Eliminated the Recents/minimize uninstall gap (`excludeFromRecents` + `finishAndRemoveTask()`).
+- **Encrypted & Expanded Blocklists (`bl_d.enc` & `bl_k.enc`):**
+  - Migrated blocklist assets to AES-256-GCM encryption: **67,218** unique domains (including StevenBlack `porn-only`, existing domains, and 153 curated Japanese/Arabic/Anime domains) and **148** keywords.
+- **WhatsApp Contact Integration:**
+  - Added a WhatsApp "Contact Me" button with a custom SVG icon (`ic_whatsapp.xml`).
 
 ---
 

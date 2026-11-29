@@ -602,43 +602,9 @@ uint64_t engine_evaluate_screen(const uint8_t* buffer, size_t buffer_len) {
             contains_ci(pkg, "freezer") || contains_ci(pkg, "lool");
 
         if (is_settings) {
-            // Check for Developer Options & Debugging
-            bool has_dev_opts =
-                contains_ci(cls, "DevelopmentSettings") ||
-                contains_ci(cls, "DevelopmentSettingsDashboardActivity");
-
-            if (!has_dev_opts) {
-                for (size_t i = 0; i < node_count; ++i) {
-                    std::string_view t = nodes[i].text;
-                    if (contains_ci(t, "developer options") || contains_ci(t, "development settings") ||
-                        contains_ci(t, "wireless debugging") || contains_ci(t, "usb debugging")) {
-                        has_dev_opts = true;
-                        break;
-                    }
-                }
-            }
-            if (has_dev_opts) {
-                return pack_verdict(ACTION_TAMPER_DETECTED, REASON_DEV_OPTIONS_TAMPER, 0xFFFF, 0, 1);
-            }
-
-            // Check for Date & Time Clock Tampering
-            if (block_date_time) {
-                bool has_date_time =
-                    contains_ci(cls, "DateTimeSettings") || contains_ci(cls, "ZonePicker");
-                if (!has_date_time) {
-                    for (size_t i = 0; i < node_count; ++i) {
-                        std::string_view t = nodes[i].text;
-                        if (contains_ci(t, "date & time") || contains_ci(t, "automatic date & time") ||
-                            contains_ci(t, "set time automatically") || contains_ci(t, "use network-provided time")) {
-                            has_date_time = true;
-                            break;
-                        }
-                    }
-                }
-                if (has_date_time) {
-                    return pack_verdict(ACTION_TAMPER_DETECTED, REASON_DATE_TIME_TAMPER, 0xFFFF, 0, 1);
-                }
-            }
+            // NOTE: Developer Options / Wireless Debugging & Date & Time tamper enforcement
+            // is handled in BlockerAccessibilityService so Developer Options can remain open & scrollable
+            // with muted USB/Wireless debugging buttons, and Date & Time uses non-freezing BACK + 380ms check.
 
             // Check for Device Admin Screens
             bool is_admin_screen =

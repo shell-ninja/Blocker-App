@@ -50,17 +50,8 @@ class BlockerVpnService : VpnService() {
             vpnInterface = builder.establish()
             val tunPfd = vpnInterface ?: return START_STICKY
 
-            // Ensure native engine is loaded
+            com.blocker.data.EncryptedBlocklistLoader.initAsync(this)
             val binFile = File(filesDir, "blocklist.bin")
-            if (!binFile.exists()) {
-                try {
-                    assets.open("blocklist.bin").use { input ->
-                        binFile.outputStream().use { output ->
-                            input.copyTo(output)
-                        }
-                    }
-                } catch (_: Throwable) {}
-            }
             if (binFile.exists() && !NativeBlockerBridge.isEngineReady()) {
                 NativeBlockerBridge.load(binFile)
             }

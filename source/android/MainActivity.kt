@@ -46,8 +46,19 @@ class MainActivity : ComponentActivity() {
 
     private lateinit var repo: BlockerRepository
 
+    private fun isLeavingForAllowedSystemFlow(): Boolean =
+        PermissionFlowTracker.isLaunchingPermissionIntent
+
+    private fun enforceRecentsExclusion() {
+        runCatching {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            am?.appTasks?.forEach { it.setExcludeFromRecents(true) }
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        enforceRecentsExclusion()
         WindowCompat.setDecorFitsSystemWindows(window, false)
 
         val tab = intent?.getStringExtra("tab")
@@ -76,6 +87,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         BlockerStore.autoClampStuckTimers(this)
         PermissionFlowTracker.isLaunchingPermissionIntent = false
+        enforceRecentsExclusion()
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
         if (nm?.isNotificationPolicyAccessGranted == true) {
             PermissionFlowTracker.lastDndPermissionRequestMs = 0L
@@ -87,10 +99,6 @@ class MainActivity : ComponentActivity() {
         if (pm?.isIgnoringBatteryOptimizations(packageName) == true) {
             PermissionFlowTracker.lastBatteryPermissionRequestMs = 0L
         }
-        val isActivated = BlockerStore.isInitialSetupActivated(this)
-        val shouldKeepAlive = !isActivated || PermissionFlowTracker.isOnPermissionSetupScreen || PermissionFlowTracker.isLaunchingPermissionIntent
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        am?.appTasks?.forEach { runCatching { it.setExcludeFromRecents(!shouldKeepAlive) } }
         if (::repo.isInitialized) {
             repo.refreshAll()
         }
@@ -105,38 +113,44 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun onStop() {
-        super.onStop()
-        val isActivated = BlockerStore.isInitialSetupActivated(this)
-        val shouldKeepAlive = !isActivated || PermissionFlowTracker.isOnPermissionSetupScreen || PermissionFlowTracker.isLaunchingPermissionIntent
-        val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-        if (shouldKeepAlive) {
-            am?.appTasks?.forEach { runCatching { it.setExcludeFromRecents(false) } }
-            // Keep alive and visible in Recents so user can switch between Settings and App
-            return
-        }
-        am?.appTasks?.forEach { runCatching { it.setExcludeFromRecents(true) } }
-        if (!isChangingConfigurations) {
-            finish()
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (!isLeavingForAllowedSystemFlow() && BlockerStore.isInitialSetupActivated(this)) {
+            enforceRecentsExclusion()
+            finishAndRemoveTask()
         }
     }
 
-    override fun onUserLeaveHint() {
-        super.onUserLeaveHint()
-        val isActivated = BlockerStore.isInitialSetupActivated(this)
-        val shouldKeepAlive = !isActivated || PermissionFlowTracker.isOnPermissionSetupScreen || PermissionFlowTracker.isLaunchingPermissionIntent
-        if (shouldKeepAlive) return
-        finish()
+    override fun onPause() {
+        super.onPause()
+        if (!isChangingConfigurations &&
+            !isLeavingForAllowedSystemFlow() &&
+            BlockerStore.isInitialSetupActivated(this)
+        ) {
+            enforceRecentsExclusion()
+            finishAndRemoveTask()
+        }
+    }
+
+    override fun onStop() {
+        super.onStop()
+        enforceRecentsExclusion()
+        if (!isChangingConfigurations &&
+            !isLeavingForAllowedSystemFlow() &&
+            BlockerStore.isInitialSetupActivated(this)
+        ) {
+            finishAndRemoveTask()
+        }
     }
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val isActivated = BlockerStore.isInitialSetupActivated(this)
-        val shouldKeepAlive = !isActivated || PermissionFlowTracker.isOnPermissionSetupScreen
-        if (shouldKeepAlive) {
+        if (!isActivated || PermissionFlowTracker.isOnPermissionSetupScreen) {
             moveTaskToBack(true)
             return
         }
-        finish()
+        enforceRecentsExclusion()
+        finishAndRemoveTask()
     }
 }

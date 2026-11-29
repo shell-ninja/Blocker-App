@@ -54,33 +54,75 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     companion object {
         const val TAG = "BlockerA11y"
-        // package -> URL bar view IDs (add a line to support another browser)
+        // package -> URL bar view IDs (all 27 approved browser families)
         val BROWSER_URL_IDS: Map<String, List<String>> = mapOf(
+            // Chrome
             "com.android.chrome" to listOf("com.android.chrome:id/url_bar"),
             "com.chrome.beta" to listOf("com.chrome.beta:id/url_bar"),
-            "com.microsoft.emmx" to listOf("com.microsoft.emmx:id/url_bar"),
-            "com.brave.browser" to listOf("com.brave.browser:id/url_bar"),
-            "org.mozilla.firefox" to listOf(
-                "org.mozilla.firefox:id/mozac_browser_toolbar_url_view",
-                "org.mozilla.firefox:id/url_bar_title"
-            ),
-            "org.mozilla.fenix" to listOf(
-                "org.mozilla.fenix:id/mozac_browser_toolbar_url_view",
-                "org.mozilla.fenix:id/url_bar_title"
-            ),
+            "com.chrome.dev" to listOf("com.chrome.dev:id/url_bar"),
+            "com.chrome.canary" to listOf("com.chrome.canary:id/url_bar"),
+            // Samsung Internet
+            "com.sec.android.app.sbrowser" to listOf("com.sec.android.app.sbrowser:id/location_bar_edit_text"),
+            "com.sec.android.app.sbrowser.beta" to listOf("com.sec.android.app.sbrowser.beta:id/location_bar_edit_text"),
+            // Opera & Opera Mini
             "com.opera.browser" to listOf("com.opera.browser:id/url_field"),
             "com.opera.browser.beta" to listOf("com.opera.browser.beta:id/url_field"),
-            "com.opera.mini.native" to listOf("com.opera.mini.native:id/url_field"),
             "com.opera.gx" to listOf("com.opera.gx:id/url_field"),
-            "com.sec.android.app.sbrowser" to listOf(
-                "com.sec.android.app.sbrowser:id/location_bar_edit_text"
-            ),
-            "com.duckduckgo.mobile.android" to listOf(
-                "com.duckduckgo.mobile.android:id/omnibarTextInput"
-            ),
+            "com.opera.touch" to listOf("com.opera.touch:id/url_field", "com.opera.touch:id/url_bar"),
+            "com.opera.mini.native" to listOf("com.opera.mini.native:id/url_field"),
+            "com.opera.mini.native.beta" to listOf("com.opera.mini.native.beta:id/url_field"),
+            // Firefox & Fenix
+            "org.mozilla.firefox" to listOf("org.mozilla.firefox:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox:id/url_bar_title"),
+            "org.mozilla.firefox_beta" to listOf("org.mozilla.firefox_beta:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox_beta:id/url_bar_title"),
+            "org.mozilla.fenix" to listOf("org.mozilla.fenix:id/mozac_browser_toolbar_url_view", "org.mozilla.fenix:id/url_bar_title"),
+            "org.mozilla.firefox_nightly" to listOf("org.mozilla.firefox_nightly:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox_nightly:id/url_bar_title"),
+            // Microsoft Edge
+            "com.microsoft.emmx" to listOf("com.microsoft.emmx:id/url_bar"),
+            "com.microsoft.emmx.beta" to listOf("com.microsoft.emmx.beta:id/url_bar"),
+            "com.microsoft.emmx.canary" to listOf("com.microsoft.emmx.canary:id/url_bar"),
+            // Brave
+            "com.brave.browser" to listOf("com.brave.browser:id/url_bar"),
+            "com.brave.browser_beta" to listOf("com.brave.browser_beta:id/url_bar"),
+            "com.brave.browser_nightly" to listOf("com.brave.browser_nightly:id/url_bar"),
+            // DuckDuckGo & Ecosia & Kiwi & Vivaldi
+            "com.duckduckgo.mobile.android" to listOf("com.duckduckgo.mobile.android:id/omnibarTextInput"),
+            "com.ecosia.android" to listOf("com.ecosia.android:id/url_bar"),
             "com.vivaldi.browser" to listOf("com.vivaldi.browser:id/url_bar"),
+            "com.vivaldi.browser.snapshot" to listOf("com.vivaldi.browser.snapshot:id/url_bar"),
             "com.kiwibrowser.browser" to listOf("com.kiwibrowser.browser:id/url_bar"),
-            "com.mi.globalbrowser" to listOf("com.mi.globalbrowser:id/url")
+            // Tor & Spin
+            "org.torproject.torbrowser" to listOf("org.torproject.torbrowser:id/mozac_browser_toolbar_url_view", "org.torproject.torbrowser:id/url_bar_title"),
+            "org.torproject.torbrowser_alpha" to listOf("org.torproject.torbrowser_alpha:id/mozac_browser_toolbar_url_view", "org.torproject.torbrowser_alpha:id/url_bar_title"),
+            "com.nationaledtech.spinbrowser" to listOf("com.nationaledtech.spinbrowser:id/mozac_browser_toolbar_url_view", "com.nationaledtech.spinbrowser:id/url_bar"),
+            // Dolphin
+            "mobi.mgeek.TunnyBrowser" to listOf("mobi.mgeek.TunnyBrowser:id/url_bar", "mobi.mgeek.TunnyBrowser:id/search_text"),
+            "com.dolphin.browser.zero" to listOf("com.dolphin.browser.zero:id/url_bar"),
+            "com.dolphin.browser.express.web" to listOf("com.dolphin.browser.express.web:id/url_bar"),
+            // UC Browser
+            "com.ucmobile.intl" to listOf("com.ucmobile.intl:id/url_bar"),
+            "com.uc.browser.en" to listOf("com.uc.browser.en:id/url_bar"),
+            "com.uc.browser.hd" to listOf("com.uc.browser.hd:id/url_bar"),
+            "com.uc.browser.mini" to listOf("com.uc.browser.mini:id/url_bar"),
+            // Phoenix / QQ / 360 / Mi / Huawei / Baidu / Yandex / Maxthon / Aloha / Via
+            "com.transsion.phoenix" to listOf("com.transsion.phoenix:id/url", "com.transsion.phoenix:id/url_bar"),
+            "com.tencent.mtt" to listOf("com.tencent.mtt:id/url", "com.tencent.mtt:id/url_bar"),
+            "com.qihoo.browser" to listOf("com.qihoo.browser:id/url", "com.qihoo.browser:id/url_bar"),
+            "com.qihoo.contents" to listOf("com.qihoo.contents:id/url", "com.qihoo.contents:id/url_bar"),
+            "com.mi.globalbrowser" to listOf("com.mi.globalbrowser:id/url"),
+            "com.android.browser" to listOf("com.android.browser:id/url"),
+            "com.huawei.browser" to listOf("com.huawei.browser:id/url_bar", "com.huawei.browser:id/url"),
+            "com.baidu.browser.apps" to listOf("com.baidu.browser.apps:id/url_bar"),
+            "com.baidu.searchbox" to listOf("com.baidu.searchbox:id/url_bar"),
+            "com.yandex.browser" to listOf("com.yandex.browser:id/bro_omnibar_address_title_text", "com.yandex.browser:id/url_bar"),
+            "com.yandex.browser.beta" to listOf("com.yandex.browser.beta:id/bro_omnibar_address_title_text", "com.yandex.browser.beta:id/url_bar"),
+            "com.yandex.browser.lite" to listOf("com.yandex.browser.lite:id/bro_omnibar_address_title_text", "com.yandex.browser.lite:id/url_bar"),
+            "com.mx.browser" to listOf("com.mx.browser:id/url", "com.mx.browser:id/url_bar"),
+            "com.mx.browser.star" to listOf("com.mx.browser.star:id/url", "com.mx.browser.star:id/url_bar"),
+            "com.aloha.browser" to listOf("com.aloha.browser:id/url_bar", "com.aloha.browser:id/url_field"),
+            "com.alohamobile.browser" to listOf("com.alohamobile.browser:id/url_bar", "com.alohamobile.browser:id/url_field"),
+            "com.alohamobile.browser.lite" to listOf("com.alohamobile.browser.lite:id/url_bar", "com.alohamobile.browser.lite:id/url_field"),
+            "mark.via.gp" to listOf("mark.via.gp:id/url", "mark.via.gp:id/url_bar"),
+            "mark.via" to listOf("mark.via:id/url", "mark.via:id/url_bar")
         )
 
         private val EMERGENCY_CALL_PKGS = setOf(
@@ -325,7 +367,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             "com.google.android.permissioncontroller", "com.android.intentresolver", "com.android.documentsui",
             "com.google.android.documentsui", "com.google.android.providers.media.module", "com.google.android.gms"
         )
-        private val RELOAD_KEYS = setOf("domains", "keywords", "tlds", "whitelist", "apps", "scan_exempt", "focus_apps", "block_fb_reels", "block_insta_reels", "block_insta_search", "block_yt_shorts", "block_incognito_mode", "enforce_safesearch_guard", "suppress_notifications_in_focus", "active", "shield", "admin_disable_requested", "app_limits")
+        private val RELOAD_KEYS = setOf("domains", "keywords", "tlds", "whitelist", "apps", "scan_exempt", "focus_apps", "block_fb_reels", "block_insta_reels", "block_insta_search", "block_yt_shorts", "block_incognito_mode", "enforce_safesearch_guard", "suppress_notifications_in_focus", "enforce_browser_whitelist", "approved_browsers", "active", "shield", "admin_disable_requested", "app_limits")
         // Window titles (as shown on screen) that signal a dangerous settings screen — OEM-agnostic
         private val ADMIN_SCREEN_TITLES = setOf(
             "device admin apps", "device administrators", "device admin",
@@ -395,6 +437,17 @@ class BlockerAccessibilityService : AccessibilityService() {
         private const val BIT_ACTION = 1
         private const val BIT_NAME = 2
         private const val BITS_ALL = BIT_ACTION or BIT_NAME
+        private val DATE_TIME_CLICK_REGEX = Regex(
+            "\\b(date\\s*&\\s*time|date\\s+and\\s+time|time\\s*&\\s*date|set\\s+date|set\\s+time|set\\s+time\\s+automatically|auto[-\\s]set\\s+time|automatic\\s+date\\s*&\\s*time|automatic\\s+date\\s+and\\s+time|time\\s*zone|timezone|select\\s+time\\s+zone)\\b"
+        )
+        private val DATE_TIME_SCREEN_NODE_REGEX = Regex(
+            "\\b(set\\s+time\\s+automatically|auto[-\\s]set\\s+time|automatic\\s+date\\s*&\\s*time|automatic\\s+date\\s+and\\s+time|use\\s+network[-\\s]provided\\s+time(?:\\s+zone)?|set\\s+time\\s+zone\\s+automatically|set\\s+timezone\\s+automatically|auto[-\\s]set\\s+time\\s+zone|automatic\\s+time\\s*zone|use\\s+24[-\\s]hour\\s+format|24[-\\s]hour\\s+format)\\b"
+        )
+        private val DEV_CLICK_FOCUS_REGEX = Regex(
+            "\\b(developer\\s+options|usb\\s+debugging|wireless\\s+debugging|wireless\\s+adb)\\b"
+        )
+        private val SEARCH_DEV_SUBSTRINGS = listOf("developer option", "usb debug", "wireless debug", "wireless adb")
+        private val SEARCH_DATE_TIME_SUBSTRINGS = listOf("date & time", "date and time", "time & date", "set time", "set date", "time zone")
 
         /** Set by BlockerDeviceAdminReceiver.onDisableRequested() to signal an instant kick. */
         @Volatile
@@ -402,6 +455,69 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         @Volatile
         var instance: BlockerAccessibilityService? = null
+
+        @Volatile
+        var autoDisableAdbInProgress: Boolean = false
+            private set
+
+        @Volatile
+        private var autoDisableAdbDeadlineElapsedMs = 0L
+
+        @Volatile
+        private var lastAutoDisableEndElapsedMs = 0L
+
+        @Volatile
+        private var autoDisableAttemptCount = 0
+
+        @Volatile
+        private var autoDisableScrollCount = 0
+
+        @Volatile
+        private var wasInAutoDisableAdbSession = false
+
+        fun isAutoDisableAdbModeActive(): Boolean {
+            if (!autoDisableAdbInProgress) return false
+            if (SystemClock.elapsedRealtime() >= autoDisableAdbDeadlineElapsedMs) {
+                autoDisableAdbInProgress = false
+                autoDisableAdbDeadlineElapsedMs = 0L
+                return false
+            }
+            return true
+        }
+
+        fun stopAutoDisableAdbFlow() {
+            autoDisableAdbInProgress = false
+            autoDisableAdbDeadlineElapsedMs = 0L
+            wasInAutoDisableAdbSession = false
+            instance?.cancelAutoDisableRetries()
+        }
+
+        fun startAutoDisableAdbFlow(context: Context, forceImmediate: Boolean = true) {
+            if (!TamperGuardPolicy.isDebuggingOrTimeLockActive(context)) return
+            val svc = instance
+            if (svc != null && svc.isProtectedSelfTamperContextNow()) return
+            val now = SystemClock.elapsedRealtime()
+            if (isAutoDisableAdbModeActive()) {
+                svc?.triggerAutoDisableAdbStep()
+                return
+            }
+            if (!forceImmediate && (now - lastAutoDisableEndElapsedMs) < 12_000L) {
+                return
+            }
+            autoDisableAdbInProgress = true
+            autoDisableAdbDeadlineElapsedMs = now + 6_000L
+            autoDisableAttemptCount = 0
+            autoDisableScrollCount = 0
+            wasInAutoDisableAdbSession = true
+            TamperCurtainOverlay.dismissAdbLockdownShield(context)
+            runCatching {
+                val devIntent = Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                }
+                context.startActivity(devIntent)
+            }
+            svc?.startAutoDisableRetryLoop()
+        }
     }
 
     private val main = Handler(Looper.getMainLooper())
@@ -452,6 +568,11 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var appInfoWatchPkg = ""                     // main thread only
     private var appInfoWatchUntil = 0L                   // main thread only
     @Volatile private var currentSettingsScreenTitle = "" // main thread only: title of current settings screen
+    @Volatile private var lastSettingsWindowClass = ""
+    private var lastTamperStatIncrElapsedMs = 0L
+    private var lastDevUsbToggleElapsedMs = 0L
+    private var lastDevWifiToggleElapsedMs = 0L
+    private var lastAutoDisableScrollElapsedMs = 0L
     private val appInfoLoop = object : Runnable {
         override fun run() {
             val now = SystemClock.uptimeMillis()
@@ -476,30 +597,73 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (shieldEngaged()) scanAppInfoOnce(pkg, deep = false)
     }
 
-    // USB-debugging lock state (main thread)
+    // USB/Wireless-debugging lock & OS ContentObserver state (main thread)
     private var lastAdbEnforce = 0L
     private var lastAdbNotice = 0L
     private var adbPermWarned = false
-    private var adbFixUntil = 0L
-    private var adbFixScrolls = 0
-    private var lastAdbFixClick = 0L
-    private val adbFixStarts = ArrayList<Long>()
-    private val adbFixTick = object : Runnable {
+
+    private val autoDisableRetryRunnable = object : Runnable {
         override fun run() {
-            if (!adbFixActive()) return
-            if (!shieldEngaged() || !adbIsOn()) {
-                finishAdbUiFix()
+            if (!autoDisableAdbInProgress) return
+            if (!shouldProtectDebugging()) {
+                stopAutoDisableAdbFlow()
                 return
             }
-            stepAdbUiFix()
-            main.postDelayed(this, ADB_FIX_STEP_GAP_MS)
+            if (!TamperGuardPolicy.isUsbDebuggingOn(this@BlockerAccessibilityService) &&
+                !TamperGuardPolicy.isWirelessDebuggingOn(this@BlockerAccessibilityService)
+            ) {
+                completeAutoDisableAdbSuccess()
+                return
+            }
+            if (SystemClock.elapsedRealtime() >= autoDisableAdbDeadlineElapsedMs || autoDisableAttemptCount >= 12) {
+                handleAutoDisableTimeoutFailSafe()
+                return
+            }
+            autoDisableAttemptCount++
+            val r = runCatching { rootInActiveWindow }.getOrNull()
+            try {
+                if (r != null) {
+                    val rPkg = r.packageName?.toString().orEmpty()
+                    if (isProtectedSelfTamperContext(r, null, rPkg)) {
+                        stopAutoDisableAdbFlow()
+                        return
+                    }
+                    if (rPkg != packageName && isSettingsPkg(rPkg)) {
+                        stepAutoDisableAdbOnRoot(r)
+                    }
+                }
+            } finally {
+                recycleNode(r)
+            }
+            if (autoDisableAdbInProgress) {
+                if (!TamperGuardPolicy.isUsbDebuggingOn(this@BlockerAccessibilityService) &&
+                    !TamperGuardPolicy.isWirelessDebuggingOn(this@BlockerAccessibilityService)
+                ) {
+                    completeAutoDisableAdbSuccess()
+                } else if (SystemClock.elapsedRealtime() >= autoDisableAdbDeadlineElapsedMs || autoDisableAttemptCount >= 12) {
+                    handleAutoDisableTimeoutFailSafe()
+                } else {
+                    main.postDelayed(this, 250L)
+                }
+            }
         }
     }
-    private val adbObserver = object : ContentObserver(main) {
-        override fun onChange(selfChange: Boolean) {
-            enforceAdbOff(notify = true)
+
+    fun startAutoDisableRetryLoop() {
+        main.post {
+            main.removeCallbacks(autoDisableRetryRunnable)
+            if (isAutoDisableAdbModeActive()) {
+                main.postDelayed(autoDisableRetryRunnable, 250L)
+            }
         }
     }
+
+    fun cancelAutoDisableRetries() {
+        main.post {
+            main.removeCallbacks(autoDisableRetryRunnable)
+        }
+    }
+    private var tamperObserver: SystemSettingsTamperObserver? = null
 
     fun kickToHomeAndCancel() {
         main.post {
@@ -579,7 +743,9 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun kickToHome() {
-        SystemExemptions.lastFocusHomeKickElapsedMs = SystemClock.elapsedRealtime()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        TamperGuardPolicy.lastTamperHomeKickElapsedMs = nowElapsed
+        SystemExemptions.lastFocusHomeKickElapsedMs = nowElapsed
         performGlobalAction(GLOBAL_ACTION_HOME)
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
@@ -592,7 +758,8 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var settingsPollActive = false
     private val settingsPollRunnable = object : Runnable {
         override fun run() {
-            val guardActive = shouldBlockDateTime() || shouldBlockScheduledPower() || selfProtectionActive()
+            val guardActive = shouldBlockDateTime() || shouldBlockScheduledPower() ||
+                selfProtectionActive() || shouldProtectDebugging()
 
             if (!guardActive) {
                 settingsPollActive = false
@@ -623,7 +790,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 // Polling is active while in Settings/Installer OR while the timer is live (covers
                 // the case where device admin was deactivated and the uninstall dialog is about to appear).
                 val nowTs = System.currentTimeMillis()
-                val inSettings = pkg != null && (isSettingsPkg(pkg) || isInstallerPkg(pkg) || pkg == "android")
+                val inSettings = pkg != null && (isSettingsPkg(pkg) || isInstallerPkg(pkg) || pkg == "android" || pkg == "com.android.systemui")
                 val timerActive = nowTs < viewingBlockerSettingsUntil
                 if (!inSettings && !timerActive) {
                     outsideSettingsCount++
@@ -637,7 +804,9 @@ class BlockerAccessibilityService : AccessibilityService() {
                 }
 
                 outsideSettingsCount = 0
-                performSettingsScreenGuard(root)
+                if (root != null) {
+                    performSettingsScreenGuard(root)
+                }
 
                 // Scan all windows in Z-order for overlay / confirmation dialogs
                 val wins = runCatching { windows }.getOrNull()
@@ -726,20 +895,39 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     /**
-     * Called every ~150 ms while the foreground window belongs to a settings package.
+     * Called every ~250 ms while the foreground window belongs to a settings package.
      * Scans the root node tree directly — no event timing dependency.
      */
     private fun performSettingsScreenGuard(root: android.view.accessibility.AccessibilityNodeInfo) {
         val rootPkg = root.packageName?.toString().orEmpty()
         if (rootPkg == packageName) return
-        if (rootPkg.isNotEmpty() && !isSettingsPkg(rootPkg) && !isInstallerPkg(rootPkg) && rootPkg != "android") return
-        if (!shieldEngaged() && !shouldBlockDateTime() && !shouldBlockScheduledPower()) return
+        if (rootPkg.isNotEmpty() && !isSettingsPkg(rootPkg) && !isInstallerPkg(rootPkg) && rootPkg != "android" && rootPkg != "com.android.systemui") {
+            return
+        }
+        val shieldOn = shieldEngaged()
+        val dtOn = shouldBlockDateTime()
+        val schOn = shouldBlockScheduledPower()
+        val dbgOn = shouldProtectDebugging()
+        if (!shieldOn && !dtOn && !schOn && !dbgOn) return
+
+        val cls = root.className?.toString().orEmpty()
+
+        // 0. Top-priority: ADB confirmation AlertDialog rejection & Date & Time / Dev Debugging guards
+        if (dbgOn && checkAdbConfirmationDialog(null, rootPkg)) {
+            return
+        }
+        if (dtOn && enforceDateTimeScreenBlock(root, "", cls)) {
+            return
+        }
+        if (dbgOn && enforceDevOrDebuggingScreenBlock(null, rootPkg, root)) {
+            return
+        }
 
         // Allow Android's legitimate Do Not Disturb access grant flow (Rule A & Rule B)
         val (isDndFlow, dndAllowed) = evaluateDndFlowAccess(rootPkg, null, root)
         if (isDndFlow) {
             if (dndAllowed) return
-            if (shieldEngaged() || BlockerStore.studyActive(this)) {
+            if (shieldOn || BlockerStore.studyActive(this)) {
                 autoCancelDialog(root)
                 pollKick(if (isBangla()) "সুরক্ষা বা স্টাডি মোড চলাকালীন DND অনুমতি বন্ধ করা যাবে না।" else "Do Not Disturb access for Blocker cannot be modified while Protection or Study Mode is active.")
                 return
@@ -750,7 +938,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         val (isNotifFlow, notifAllowed) = evaluateNotificationAccessFlowAccess(rootPkg, null, root)
         if (isNotifFlow) {
             if (notifAllowed) return
-            if (shieldEngaged() || BlockerStore.studyActive(this) || BlockerStore.focusActive(this)) {
+            if (shieldOn || BlockerStore.studyActive(this) || BlockerStore.focusActive(this)) {
                 autoCancelDialog(root)
                 pollKick(if (isBangla()) "সুরক্ষা বা ফোকাস মোড চলাকালীন নোটিফিকেশন অ্যাক্সেস পরিবর্তন করা যাবে না।" else "Notification access for Blocker cannot be modified while Protection or Focus Mode is active.")
                 return
@@ -758,15 +946,16 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         // If an install or update dialog is in foreground, allow it:
-        if (isInstallOrUpdateDialog(root = root)) return
+        if (isInstallOrUpdateDialog(root = root)) {
+            return
+        }
 
         // Keeps the App Info scanner alive for as long as the user is sitting inside Settings, even if no
         // accessibility event arrives (e.g. when a slow handler delayed it).
-        if (rootPkg.isNotEmpty()) armAppInfoScan(rootPkg, fresh = false, holdMs = APP_INFO_HOLD_ACTIVE_MS)
-        val cls = root.className?.toString().orEmpty()
+        if (rootPkg.isNotEmpty() && shieldOn) armAppInfoScan(rootPkg, fresh = false, holdMs = APP_INFO_HOLD_ACTIVE_MS)
 
         // ── Device Admin: ONLY block if our admin is ALREADY active AND this is an explicit deactivation attempt! ──
-        if (shieldEngaged() && isOurAdminActive()) {
+        if (shieldOn && isOurAdminActive()) {
             val isDeactCls = DEVICE_ADMIN_DETAIL_CLASSES.any { cls.contains(it, ignoreCase = true) } ||
                 cls.contains("DeviceAdminAdd", ignoreCase = true) || cls.contains("DeviceAdmin", ignoreCase = true)
             if (isDeactCls && isExplicitDeviceAdminDeactivation(root, "")) {
@@ -801,7 +990,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (!isOurAdminActive()) {
                 return // Activating Blocker's admin: ALLOW 100%
             }
-            if (shieldEngaged() && isExplicitDeviceAdminDeactivation(root, t)) {
+            if (shieldOn && isExplicitDeviceAdminDeactivation(root, t)) {
                 viewingBlockerSettingsUntil = System.currentTimeMillis() + 30_000L
                 autoCancelDialog(root)
                 pollKick("Device Admin deactivation is locked while Protection Mode is active.")
@@ -810,24 +999,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Developer Options
-        val hasDevTitle = "developer options" in t || "development settings" in t || "developer mode" in t
-        val hasDevMarker = "wireless debugging" in t ||
-            "logger buffer" in t || "stay awake" in t || "desktop backup password" in t
-        if (shieldEngaged() && (hasDevTitle || hasDevMarker)) {
-            if (adbFixActive()) return // allow automated USB debugging fix
-            pollKick("Developer options are locked while Protection Mode is active.")
-            return
-        }
-
-        // Date & Time settings guard: strictly blocks system clock alteration
-        if (shouldBlockDateTime() && isDateTimeSettingsScreen(root, t)) {
-            pollKick("Date & Time settings are locked while protection is active to prevent clock tampering.")
-            return
-        }
-
         // Scheduled Power Off guard: strictly blocks scheduled shutdown configuration
-        if (shouldBlockScheduledPower() && isScheduledPowerSettingsScreen(root, t, "", rootPkg)) {
+        if (schOn && isScheduledPowerSettingsScreen(root, t, "", rootPkg)) {
             pollKick("Scheduled power off is locked while protection is active.")
             return
         }
@@ -1012,6 +1185,15 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key != null && key in RELOAD_KEYS) reloadKey(key)
+        if (key == "active" || key == "initial_setup_activated" || key == "focus_active" || key == "study_active" || key == "shield") {
+            main.post {
+                if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this@BlockerAccessibilityService) &&
+                    !isProtectedSelfTamperContextNow()
+                ) {
+                    tamperObserver?.evaluateNow(fromStartupOrUnlock = true, fromObserverChange = false)
+                }
+            }
+        }
         // Instant kick when DeviceAdminReceiver signals a deactivation attempt
         if (key == "admin_disable_requested") {
             val ts = prefs.getLong("admin_disable_requested_ts", 0L)
@@ -1023,11 +1205,23 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    private val packageChangeReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            BrowserRegistry.invalidateCache()
+            main.post {
+                BrowserRegistry.refresh(this@BlockerAccessibilityService)
+                updateMonitoredPackages()
+            }
+        }
+    }
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
+                    MonotonicClockGuard.checkpointAll(this@BlockerAccessibilityService, fromShutdown = true)
+                    TamperCurtainOverlay.dismissImmediately(this@BlockerAccessibilityService)
                     if (currentFgPkg != null && fgStartTime > 0L) {
                         val delta = (System.currentTimeMillis() - fgStartTime).coerceAtLeast(0L)
                         if (delta > 0L) {
@@ -1047,6 +1241,9 @@ class BlockerAccessibilityService : AccessibilityService() {
                     if (instance == null) {
                         instance = this@BlockerAccessibilityService
                     }
+                    MonotonicClockGuard.checkpointAll(this@BlockerAccessibilityService)
+                    enforceAdbOff(notify = false, forceWrite = true)
+                    tamperObserver?.evaluateNow(fromStartupOrUnlock = true)
                     runCatching {
                         main.removeCallbacks(appBlockWatchdog)
                         main.post(appBlockWatchdog)
@@ -1105,6 +1302,11 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     override fun onUnbind(intent: Intent?): Boolean {
         try {
+            stopAutoDisableAdbFlow()
+            tamperObserver?.unregister()
+            tamperObserver = null
+            TamperCurtainOverlay.dismissImmediately(this)
+            TamperCurtainOverlay.cleanup(this)
             OverlayHudManager.cleanup()
             TamperShieldManager.cleanup()
             removeOverlay()
@@ -1118,6 +1320,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         try {
             super.onServiceConnected()
             instance = this
+            MonotonicClockGuard.onBootCompleted(this)
             com.blocker.engine.tamper.AccessibilityPauseController.cancelExpiryAlarm(this)
             com.blocker.engine.tamper.AccessibilityPauseState.clearAllOnAccessibilityReconnected(this)
             com.blocker.engine.tamper.AccessibilityPauseGuardService.stop(this)
@@ -1151,17 +1354,21 @@ class BlockerAccessibilityService : AccessibilityService() {
             DeviceOwnerHelper.enforceDisallowSafeBoot(this)
             loadAppIdentity()
             BlockerStore.seedDefaultApps(this)   // default app blocks work even before Blocker's own UI is ever opened
+            BlockerStore.seedDefaultKeywordsMigration(this)
             refreshLauncherPackages()
             refreshImePackages()
             neverBlock = neverBlock + launcherPackages() + cameraPackages()
             reload()
             runCatching {
                 val info = serviceInfo ?: AccessibilityServiceInfo()
-                info.notificationTimeout = 20L
+                info.notificationTimeout = 0L
                 info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                     AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
                     AccessibilityEvent.TYPE_VIEW_CLICKED or
-                    AccessibilityEvent.TYPE_VIEW_LONG_CLICKED
+                    AccessibilityEvent.TYPE_VIEW_LONG_CLICKED or
+                    AccessibilityEvent.TYPE_VIEW_SCROLLED or
+                    AccessibilityEvent.TYPE_VIEW_FOCUSED or
+                    AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
                 info.flags = AccessibilityServiceInfo.DEFAULT or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
                     AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
@@ -1181,9 +1388,21 @@ class BlockerAccessibilityService : AccessibilityService() {
                 registerReceiver(screenReceiver, filter)
             }
             runCatching {
-                for (k in ADB_SETTING_KEYS) contentResolver.registerContentObserver(Settings.Global.getUriFor(k), false, adbObserver)
+                val pkgFilter = IntentFilter().apply {
+                    addAction(Intent.ACTION_PACKAGE_ADDED)
+                    addAction(Intent.ACTION_PACKAGE_REMOVED)
+                    addAction(Intent.ACTION_PACKAGE_REPLACED)
+                    addDataScheme("package")
+                }
+                registerReceiver(packageChangeReceiver, pkgFilter)
             }
-            enforceAdbOff(notify = false)
+            BrowserRegistry.refresh(this)
+            tamperObserver?.unregister()
+            tamperObserver = SystemSettingsTamperObserver(applicationContext, main).also {
+                it.register()
+                it.evaluateNow(fromStartupOrUnlock = true)
+            }
+            enforceAdbOff(notify = false, forceWrite = true)
             com.blocker.data.MappedBlocklistEngine.load(this)
             initPreInflatedOverlay()
             main.post(appLimitWatchdog)
@@ -1197,10 +1416,13 @@ class BlockerAccessibilityService : AccessibilityService() {
         try {
             main.removeCallbacks(appLimitWatchdog)
             main.removeCallbacks(appBlockWatchdog)
+            stopAutoDisableAdbFlow()
             if (instance === this) instance = null
             BlockerStore.prefs(this).unregisterOnSharedPreferenceChangeListener(prefListener)
             runCatching { unregisterReceiver(screenReceiver) }
-            runCatching { contentResolver.unregisterContentObserver(adbObserver) }
+            runCatching { unregisterReceiver(packageChangeReceiver) }
+            tamperObserver?.unregister()
+            tamperObserver = null
             synchronized(appInfoLock) {
                 appInfoBg?.removeCallbacks(appInfoLoop)
                 appInfoThread?.quitSafely()
@@ -1213,6 +1435,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                 runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(v) }
             }
             preInflatedOverlay = null
+            TamperCurtainOverlay.dismissImmediately(this)
+            TamperCurtainOverlay.cleanup(this)
             OverlayHudManager.cleanup()
             TamperShieldManager.cleanup()
             NativeBlockerBridge.unload()
@@ -1224,6 +1448,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         try {
+            TamperCurtainOverlay.dismissImmediately(this)
             OverlayHudManager.hide()
             TamperShieldManager.hideShield()
         } catch (t: Throwable) {
@@ -1525,23 +1750,30 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         val evCls = ev?.className?.toString().orEmpty()
         val rootCls = root?.className?.toString().orEmpty()
+        if (TamperGuardPolicy.isDateTimeClassName(evCls) ||
+            TamperGuardPolicy.isDateTimeClassName(rootCls) ||
+            TamperGuardPolicy.isWirelessDebuggingClassName(evCls) ||
+            TamperGuardPolicy.isWirelessDebuggingClassName(rootCls)
+        ) {
+            return false to true
+        }
         val text = preCollectedText?.lowercase() ?: gatherSettingsContextText(root, ev)
         val isDndScreen = isDndPermissionScreen(packageName, evCls, text) ||
             isDndPermissionScreen(packageName, rootCls, text)
+        if (!isDndScreen) return false to true
 
         val elapsed = SystemClock.elapsedRealtime() - PermissionFlowTracker.lastDndPermissionRequestMs
         val inRecentDndGrantWindow = PermissionFlowTracker.lastDndPermissionRequestMs > 0L && elapsed in 0L..60_000L
         val isDndGranted = isDndAccessGranted()
 
-        // Rule A: DND not yet granted -> ALWAYS allow DND flow or within 60s of request
-        if (!isDndGranted && (isDndScreen || inRecentDndGrantWindow || PermissionFlowTracker.isLaunchingPermissionIntent)) {
+        // Rule A: DND not yet granted -> allow DND screen
+        if (!isDndGranted) {
             return true to true
         }
         // Keep the active 60s grant session uninterrupted if user just toggled DND ON
-        if (isDndScreen && (inRecentDndGrantWindow || PermissionFlowTracker.isLaunchingPermissionIntent)) {
+        if (inRecentDndGrantWindow || PermissionFlowTracker.isLaunchingPermissionIntent) {
             return true to true
         }
-        if (!isDndScreen) return false to true
 
         // Rule B: DND already granted -> allow general DND list; block ONLY Blocker DND detail toggle when armed
         val isSelfDetail = isBlockerDndDetailScreen(packageName, evCls, text) ||
@@ -1609,23 +1841,30 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         val evCls = ev?.className?.toString().orEmpty()
         val rootCls = root?.className?.toString().orEmpty()
+        if (TamperGuardPolicy.isDateTimeClassName(evCls) ||
+            TamperGuardPolicy.isDateTimeClassName(rootCls) ||
+            TamperGuardPolicy.isWirelessDebuggingClassName(evCls) ||
+            TamperGuardPolicy.isWirelessDebuggingClassName(rootCls)
+        ) {
+            return false to true
+        }
         val text = preCollectedText?.lowercase() ?: gatherSettingsContextText(root, ev)
         val isNotifScreen = isNotificationAccessScreen(packageName, evCls, text) ||
             isNotificationAccessScreen(packageName, rootCls, text)
+        if (!isNotifScreen) return false to true
 
         val elapsed = SystemClock.elapsedRealtime() - PermissionFlowTracker.lastNotificationAccessRequestMs
         val inRecentGrantWindow = PermissionFlowTracker.lastNotificationAccessRequestMs > 0L && elapsed in 0L..60_000L
         val isGranted = isNotificationListenerGranted()
 
-        // Rule A: Notification Access not yet granted -> ALWAYS allow Notification Access flow or within 60s of request
-        if (!isGranted && (isNotifScreen || inRecentGrantWindow || PermissionFlowTracker.isLaunchingPermissionIntent)) {
+        // Rule A: Notification Access not yet granted -> allow Notification Access screen
+        if (!isGranted) {
             return true to true
         }
         // Keep the active 60s grant session uninterrupted if user just toggled access ON
-        if (isNotifScreen && (inRecentGrantWindow || PermissionFlowTracker.isLaunchingPermissionIntent)) {
+        if (inRecentGrantWindow || PermissionFlowTracker.isLaunchingPermissionIntent) {
             return true to true
         }
-        if (!isNotifScreen) return false to true
 
         // Rule B: Already granted -> allow general list; block Blocker row click OR Blocker detail page when armed
         val armed = selfProtectionActive() || BlockerStore.studyActive(this) || BlockerStore.focusActive(this)
@@ -1686,6 +1925,21 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         val t = sb.toString().lowercase()
         val rootCls = root?.className?.toString()?.lowercase().orEmpty()
+
+        if (TamperGuardPolicy.isDateTimeClassName(rootCls) ||
+            TamperGuardPolicy.isDevOrDebuggingClassName(rootCls) ||
+            "date & time" in t || "date and time" in t || "time & date" in t ||
+            "set time automatically" in t || "auto-set time" in t || "auto set time" in t ||
+            "automatic date & time" in t || "automatic date and time" in t ||
+            "use network-provided time" in t || "set time zone" in t || "automatic time zone" in t ||
+            "use 24-hour format" in t || "select time zone" in t ||
+            "developer options" in t || "use developer options" in t ||
+            "usb debugging" in t || "wireless debugging" in t || "use wireless debugging" in t ||
+            "wireless adb" in t || "revoke usb debugging authorizations" in t ||
+            "stay awake" in t || "oem unlocking" in t || "bug report shortcut" in t
+        ) {
+            return false
+        }
 
         if (shouldAllowDndScreen("com.android.settings", rootCls, t)) {
             return true
@@ -1771,74 +2025,523 @@ class BlockerAccessibilityService : AccessibilityService() {
         return isDnd || isBattery || isUnknownApps || isUsage || isSpecialAccess
     }
 
-    private fun shouldBlockDateTime(): Boolean {
-        if (BlockerStore.studyActive(this)) return true
-        if (BlockerStore.focusActive(this)) return true
-        if (shieldEngaged()) return true
+    private fun shouldBlockDateTime(): Boolean =
+        TamperGuardPolicy.isDebuggingOrTimeLockActive(this)
+
+    private fun shouldProtectDebugging(): Boolean =
+        TamperGuardPolicy.isDebuggingOrTimeLockActive(this)
+
+    private fun normalizeUiLabel(cs: CharSequence?): String =
+        cs?.toString()?.trim()?.lowercase()?.replace(Regex("\\s+"), " ").orEmpty()
+
+    private fun firstLineLabel(cs: CharSequence?): String =
+        cs?.toString()?.lineSequence()?.firstOrNull()?.trim()?.lowercase()?.replace(Regex("\\s+"), " ").orEmpty()
+
+    private fun hasScrollableAncestor(node: AccessibilityNodeInfo): Boolean {
+        var cur: AccessibilityNodeInfo? = runCatching { node.parent }.getOrNull()
+        var hops = 0
+        while (cur != null && hops++ < 8) {
+            val current = cur
+            val isScroll = runCatching { current.isScrollable }.getOrDefault(false)
+            val cls = current.safeClassName()?.toString().orEmpty().lowercase()
+            if (isScroll || cls.contains("recyclerview") || cls.contains("listview") || cls.contains("scrollview")) {
+                if (current !== node) recycleNode(current)
+                return true
+            }
+            val next = runCatching { current.parent }.getOrNull()
+            recycleNode(current)
+            cur = next
+        }
         return false
     }
 
-    private fun isDateTimeSettingsScreen(root: AccessibilityNodeInfo?, text: String): Boolean {
-        val t = text.lowercase()
-
-        // If the screen contains parent menu items, it is a settings list (e.g. System, General Management, Main Settings), NOT the Date & Time subpage!
-        val isParentMenu = "language" in t || "gesture" in t || "backup" in t || "reset" in t ||
-            "keyboard" in t || "system update" in t || "about phone" in t || "battery" in t ||
-            "display" in t || "sound" in t || "network & internet" in t || "connected devices" in t ||
-            "wallpaper" in t || "apps & notifications" in t || "accessibility" in t
-        if (isParentMenu) return false
-
-        // 1. Standard automatic network date/time toggles across all Android versions/OEMs (only on actual Date & Time subscreen)
-        if ("set time automatically" in t || "automatic date & time" in t || "automatic date and time" in t ||
-            "use network-provided time" in t || "use network-provided time zone" in t || "automatic time zone" in t ||
-            "set time zone automatically" in t || "set automatically" in t) {
-            return true
+    private fun matchDateTimeSettingBucket(label: String): Int? {
+        if (label.isEmpty()) return null
+        return when (label) {
+            "set time automatically" -> 0
+            "automatic date & time", "automatic date and time" -> 1
+            "use network-provided time" -> 2
+            "set date", "change date" -> 3
+            "set time", "change time" -> 4
+            "set time zone automatically", "set timezone automatically" -> 5
+            "automatic time zone", "automatic timezone" -> 6
+            "time zone", "timezone" -> 7
+            "select time zone", "select timezone" -> 8
+            "use 24-hour format", "24-hour format" -> 9
+            "use locale default" -> 10
+            else -> null
         }
+    }
 
-        // 2. Date & time setting actions/controls
-        if (("set date" in t || "change date" in t) && ("set time" in t || "change time" in t)) {
-            return true
-        }
-        if (("time zone" in t || "select time zone" in t) && ("set date" in t || "set time" in t || "automatic" in t || "24-hour" in t || "24 hour" in t)) {
-            return true
-        }
-        if (("24-hour" in t || "24 hour" in t) && ("date" in t || "time" in t) &&
-            ("automatic" in t || "network" in t || "format" in t || "clock" in t || "zone" in t)) {
-            return true
-        }
+    private fun collectSettingsRootsToInspect(
+        passedRoot: AccessibilityNodeInfo?
+    ): Pair<List<AccessibilityNodeInfo>, List<AccessibilityNodeInfo>> {
+        val roots = ArrayList<AccessibilityNodeInfo>(4)
+        val owned = ArrayList<AccessibilityNodeInfo>(4)
 
-        // 3. Exact title on a subscreen without other setting sections
-        val isDateTimeTitle = t.startsWith("date & time") || t.startsWith("date and time") ||
-            t == "date & time" || t == "date and time" ||
-            "date & time settings" in t || "date and time settings" in t
-        if (isDateTimeTitle && ("time" in t || "date" in t || "clock" in t || "zone" in t)) {
-            if ("set" in t || "automatic" in t || "network" in t || "zone" in t || "format" in t || "hour" in t || "am" in t || "pm" in t) {
-                return true
+        val liveActiveRoot = runCatching { rootInActiveWindow }.getOrNull()
+        val primary = passedRoot ?: liveActiveRoot
+        if (primary != null && primary.packageName?.toString() != packageName) {
+            roots.add(primary)
+            if (primary !== passedRoot) owned.add(primary)
+        } else if (primary != null && primary !== passedRoot) {
+            recycleNode(primary)
+        }
+        if (passedRoot != null && liveActiveRoot != null && liveActiveRoot !== passedRoot) {
+            val livePkg = liveActiveRoot.packageName?.toString()
+            if (livePkg != packageName && roots.none { it == liveActiveRoot }) {
+                roots.add(liveActiveRoot)
+                owned.add(liveActiveRoot)
+            } else {
+                recycleNode(liveActiveRoot)
             }
         }
 
-        // 4. Fast native node lookup on the view tree for actual controls (never match generic list titles)
-        if (root != null) {
-            val terms = listOf(
-                "Set time automatically", "Automatic date & time", "Automatic date and time",
-                "Use network-provided time", "Use network-provided time zone",
-                "Set time zone automatically", "Automatic time zone", "Select time zone",
-                "Set date", "Set time", "Use 24-hour format"
+        val wins = runCatching { windows }.getOrNull()
+        if (!wins.isNullOrEmpty()) {
+            for (w in wins) {
+                if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION &&
+                    w.type != AccessibilityWindowInfo.TYPE_SYSTEM
+                ) {
+                    continue
+                }
+                val wr = runCatching { w.root }.getOrNull() ?: continue
+                val wPkg = wr.packageName?.toString().orEmpty()
+                if (wPkg == packageName || roots.any { it == wr }) {
+                    recycleNode(wr)
+                    continue
+                }
+                roots.add(wr)
+                owned.add(wr)
+            }
+        }
+        return roots to owned
+    }
+
+    private fun isDateTimeHeaderMatch(label: String): Boolean {
+        if (label.isEmpty()) return false
+        return label == "date & time" ||
+            label == "date and time" ||
+            label == "time & date" ||
+            label == "select time zone" ||
+            label == "select timezone" ||
+            label == "set time" ||
+            label == "set date" ||
+            label == "date & time settings" ||
+            label == "date and time settings"
+    }
+
+    fun isProtectedSelfTamperContextNow(): Boolean {
+        if (System.currentTimeMillis() < viewingBlockerSettingsUntil) return true
+        val nowUp = SystemClock.uptimeMillis()
+        if (nowUp - lastBlockerLongPressUp < 3_000L) return true
+        val r = runCatching { rootInActiveWindow }.getOrNull() ?: return false
+        return try {
+            isProtectedSelfTamperContext(r, null, r.packageName?.toString().orEmpty())
+        } finally {
+            recycleNode(r)
+        }
+    }
+
+    private fun isProtectedSelfTamperContext(
+        root: AccessibilityNodeInfo?,
+        ev: AccessibilityEvent?,
+        pkg: String
+    ): Boolean {
+        if (System.currentTimeMillis() < viewingBlockerSettingsUntil) return true
+        val nowUp = SystemClock.uptimeMillis()
+        if (nowUp - lastBlockerLongPressUp < 3_000L || nowUp < appInfoWatchUntil) return true
+
+        val activePkg = pkg.ifEmpty { root?.packageName?.toString().orEmpty() }
+        if (activePkg == packageName) return false
+
+        if (ev != null && (titleIsAppName(ev) || isSelfMentioned(ev))) return true
+
+        if (isInstallerPkg(activePkg) ||
+            activePkg == "com.android.vending" ||
+            activePkg.contains("packageinstaller", ignoreCase = true)
+        ) {
+            if (!isInstallOrUpdateDialog(ev, root)) return true
+        }
+
+        val evCls = ev?.className?.toString()?.lowercase().orEmpty()
+        val rootCls = root?.safeClassName()?.toString()?.lowercase().orEmpty()
+        if ("uninstall" in evCls || "uninstall" in rootCls) return true
+
+        if (root != null && root.packageName?.toString() != packageName) {
+            if (isBlockerAppInfoScreen(root, ev)) return true
+            if (isBlockerAccessibilityDetailsScreen(root, ev, "")) return true
+            if (isOurAdminActive() &&
+                (DEVICE_ADMIN_CLASS_HINTS.any { it in evCls || it in rootCls } || isExplicitDeviceAdminDeactivation(root, "")) &&
+                isBlockerDeviceAdminDetail(root, ev, "")
+            ) {
+                return true
+            }
+        }
+        return false
+    }
+
+    private fun isDateTimeSettingsScreen(
+        root: AccessibilityNodeInfo?,
+        text: String = "",
+        evCls: String = "",
+        rootCls: String = ""
+    ): Boolean {
+        val activeRootCls = rootCls.ifEmpty { root?.safeClassName()?.toString().orEmpty() }
+        val activePkg = root?.packageName?.toString().orEmpty()
+        val settingsWindowCls = if (isSettingsPkg(activePkg) || activePkg.isEmpty()) lastSettingsWindowClass else ""
+
+        // Signature A: Activity / Dialog className
+        if (TamperGuardPolicy.isDateTimeClassName(evCls) ||
+            TamperGuardPolicy.isDateTimeClassName(activeRootCls) ||
+            TamperGuardPolicy.isDateTimeClassName(settingsWindowCls)
+        ) {
+            return true
+        }
+
+        val (rootsToInspect, ownedRoots) = collectSettingsRootsToInspect(root)
+        try {
+            val dm = resources.displayMetrics
+            val screenH = dm.heightPixels.coerceAtLeast(1)
+            val headerLimitY = (screenH * 0.28f).toInt()
+            val rect = Rect()
+
+            val matchedBuckets = HashSet<Int>()
+            var hasFixedTopHeader = false
+            var hasScrollableTopHeader = false
+            var hasOtherToolbarTitle = false
+            var hasParentMenuItems = false
+            var hasSetDate = false
+            var hasSetTime = false
+
+            val nonDateTimeTitles = setOf(
+                "system", "general management", "additional settings", "settings",
+                "search settings", "display", "sound", "sound & vibration", "battery",
+                "accessibility", "notifications", "digital wellbeing", "do not disturb",
+                "apps", "apps & notifications", "developer options", "network & internet"
             )
-            for (term in terms) {
-                val nodes = root.findAccessibilityNodeInfosByText(term)
-                if (!nodes.isNullOrEmpty()) {
-                    nodes.forEach { runCatching { it.safeRecycle() } }
-                    return true
+            val parentMenuTokens = setOf(
+                "languages", "language", "gestures", "backup", "reset options",
+                "system update", "about phone", "keyboard", "developer options"
+            )
+
+            for (scanRoot in rootsToInspect) {
+                val stack = java.util.ArrayDeque<AccessibilityNodeInfo>(128)
+                val visited = HashSet<Int>(160)
+                stack.addLast(scanRoot)
+                visited.add(System.identityHashCode(scanRoot))
+                var remainingVisibleBudget = 250
+
+                while (stack.isNotEmpty() && remainingVisibleBudget > 0) {
+                    val node = stack.removeLast()
+                    val isOwned = node !== scanRoot
+                    try {
+                        val visible = runCatching { node.isVisibleToUser }.getOrDefault(true)
+                        if (!visible && node !== scanRoot) continue
+                        remainingVisibleBudget--
+
+                        val nCls = node.safeClassName()?.toString().orEmpty()
+                        if (TamperGuardPolicy.isDateTimeClassName(nCls) ||
+                            nCls.contains("DatePicker", ignoreCase = true) ||
+                            nCls.contains("TimePicker", ignoreCase = true)
+                        ) {
+                            return true
+                        }
+
+                        val rawText = node.safeText()
+                        val rawDesc = node.safeDesc()
+                        val labelT = normalizeUiLabel(rawText)
+                        val lineT = firstLineLabel(rawText)
+                        val labelD = normalizeUiLabel(rawDesc)
+                        val lineD = firstLineLabel(rawDesc)
+
+                        val isEditText = nCls.contains("EditText", ignoreCase = true)
+                        if (!isEditText) {
+                            for (candidate in listOf(labelT, lineT, labelD, lineD)) {
+                                if (candidate.isEmpty()) continue
+                                if (candidate in parentMenuTokens) hasParentMenuItems = true
+                                if ("set date" in candidate || "change date" in candidate) hasSetDate = true
+                                if ("set time" in candidate || "change time" in candidate) hasSetTime = true
+                                matchDateTimeSettingBucket(candidate)?.let { matchedBuckets.add(it) }
+                                if (isDateTimeScreenNodeText(candidate)) return true
+                            }
+                            if (hasSetDate && hasSetTime) return true
+
+                            val primary = labelT.ifEmpty { labelD }
+                            val primaryLine = lineT.ifEmpty { lineD }
+                            if (primary.isNotEmpty()) {
+                                runCatching { node.getBoundsInScreen(rect) }
+                                if (rect.top in 0 until headerLimitY && rect.bottom > 0) {
+                                    val inScroller = hasScrollableAncestor(node)
+                                    val headerHit = isDateTimeHeaderMatch(primary) || isDateTimeHeaderMatch(primaryLine) ||
+                                        primary.contains("date & time") || primary.contains("date and time") ||
+                                        primary.contains("time & date") || primary.contains("select time zone") ||
+                                        Regex("\\bset\\s+(date|time)\\b").containsMatchIn(primary)
+                                    if (headerHit) {
+                                        if (!inScroller) {
+                                            hasFixedTopHeader = true
+                                        } else {
+                                            hasScrollableTopHeader = true
+                                        }
+                                    } else if (!inScroller && (primary in nonDateTimeTitles || primaryLine in nonDateTimeTitles)) {
+                                        hasOtherToolbarTitle = true
+                                    }
+                                }
+                            }
+                        }
+
+                        if (hasFixedTopHeader) {
+                            return true
+                        }
+
+                        val cCount = node.safeChildCount()
+                        for (i in 0 until cCount) {
+                            val child = node.safeGetChild(i) ?: continue
+                            val childVisible = runCatching { child.isVisibleToUser }.getOrDefault(false)
+                            if (!childVisible) {
+                                recycleNode(child)
+                                continue
+                            }
+                            if (visited.add(System.identityHashCode(child))) {
+                                stack.addLast(child)
+                            } else {
+                                recycleNode(child)
+                            }
+                        }
+                    } finally {
+                        if (isOwned) recycleNode(node)
+                    }
+                }
+                while (stack.isNotEmpty()) {
+                    val rem = stack.removeLast()
+                    if (rem !== scanRoot) recycleNode(rem)
                 }
             }
-            val cls = root.className?.toString().orEmpty()
-            if (cls.contains("DatePicker", ignoreCase = true) || cls.contains("TimePicker", ignoreCase = true)) {
-                return true
+
+            if (hasFixedTopHeader || (hasSetDate && hasSetTime) || matchedBuckets.size >= 2) return true
+            if (hasScrollableTopHeader && !hasOtherToolbarTitle && !hasParentMenuItems) return true
+            return false
+        } finally {
+            for (wr in ownedRoots) recycleNode(wr)
+        }
+    }
+
+    private fun isDateTimeScreenNodeText(norm: String): Boolean {
+        if (norm.isEmpty()) return false
+        if ("screen timeout" in norm || "bedtime" in norm || "sleep" in norm ||
+            "auto-lock" in norm || "do not disturb" in norm || "notification" in norm ||
+            "timer" in norm || "alarm" in norm
+        ) {
+            return false
+        }
+        return DATE_TIME_SCREEN_NODE_REGEX.containsMatchIn(norm)
+    }
+
+    private fun triggerTamperCurtainAndHome(
+        title: String,
+        subtitle: String,
+        incrementStat: Boolean = true,
+        @Suppress("UNUSED_PARAMETER") settingsPkg: String = ""
+    ) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        TamperGuardPolicy.lastTamperHomeKickElapsedMs = nowElapsed
+        SystemExemptions.lastFocusHomeKickElapsedMs = nowElapsed
+        performGlobalAction(GLOBAL_ACTION_HOME)
+        TamperCurtainOverlay.showBriefly(this, title, subtitle) {
+            TamperGuardPolicy.lastTamperHomeKickElapsedMs = SystemClock.elapsedRealtime()
+            performGlobalAction(GLOBAL_ACTION_HOME)
+        }
+        if (incrementStat) {
+            if (nowElapsed - lastTamperStatIncrElapsedMs >= 800L) {
+                lastTamperStatIncrElapsedMs = nowElapsed
+                BlockerStore.incr(this, "tamper")
             }
         }
+    }
 
-        return false
+    private fun enforceDateTimeScreenBlock(
+        root: AccessibilityNodeInfo?,
+        evCls: String = "",
+        rootCls: String = "",
+        pkgHint: String = ""
+    ): Boolean {
+        if (root?.packageName?.toString() == packageName) return false
+        if (!shouldBlockDateTime()) return false
+        if (isInstallOrUpdateDialog(root = root)) return false
+        if (!isDateTimeSettingsScreen(root, "", evCls, rootCls)) return false
+
+        val resolvedPkg = pkgHint.ifEmpty { root?.packageName?.toString().orEmpty() }
+        triggerTamperCurtainAndHome(
+            title = if (isBangla()) "তারিখ ও সময় সেটিংস লক করা" else "Blocked: Date & Time Settings Locked",
+            subtitle = if (isBangla()) "সুরক্ষা বা টাইমার চালু থাকা অবস্থায় তারিখ ও সময় পরিবর্তন করা যাবে না।"
+                       else "Date & Time settings cannot be opened while protection is active.",
+            settingsPkg = resolvedPkg
+        )
+        return true
+    }
+
+    fun triggerWatchdogDateTimeBlock(topClassName: String?) {
+        main.post {
+            if (!shouldBlockDateTime()) return@post
+            val root = runCatching { rootInActiveWindow }.getOrNull()
+            try {
+                val rPkg = root?.packageName?.toString().orEmpty()
+                if (rPkg == packageName) return@post
+                val rCls = root?.safeClassName()?.toString().orEmpty()
+                if (!enforceDateTimeScreenBlock(root, topClassName.orEmpty(), rCls, rPkg)) {
+                    if (TamperGuardPolicy.isDateTimeClassName(topClassName)) {
+                        triggerTamperCurtainAndHome(
+                            title = if (isBangla()) "তারিখ ও সময় সেটিংস লক করা" else "Blocked: Date & Time Settings Locked",
+                            subtitle = if (isBangla()) "সুরক্ষা বা টাইমার চালু থাকা অবস্থায় তারিখ ও সময় পরিবর্তন করা যাবে না।"
+                                       else "Date & Time settings cannot be opened while protection is active.",
+                            settingsPkg = rPkg
+                        )
+                    }
+                }
+            } finally {
+                recycleNode(root)
+            }
+        }
+    }
+
+    fun triggerWatchdogDevOrDebuggingBlock(topClassName: String?) {
+        main.post {
+            if (!shouldProtectDebugging()) return@post
+            if (isAutoDisableAdbModeActive()) {
+                if (isProtectedSelfTamperContextNow()) {
+                    stopAutoDisableAdbFlow()
+                } else {
+                    triggerAutoDisableAdbStep()
+                    return@post
+                }
+            }
+            val root = runCatching { rootInActiveWindow }.getOrNull()
+            try {
+                val rPkg = root?.packageName?.toString().orEmpty()
+                if (rPkg == packageName) return@post
+                if (isProtectedSelfTamperContext(root, null, rPkg)) return@post
+                if (!enforceDevOrDebuggingScreenBlock(null, rPkg, root) &&
+                    TamperGuardPolicy.isDevOrDebuggingClassName(topClassName)
+                ) {
+                    TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+                    triggerTamperCurtainAndHome(
+                        title = if (isBangla()) "ডেভেলপার ও ডিবাগিং লক করা" else "Blocked: Developer & Debugging Settings Locked",
+                        subtitle = if (isBangla()) "সুরক্ষা চালু থাকা অবস্থায় Developer Options ও USB/Wireless ডিবাগিং লক করা।"
+                                   else "Developer Options and USB/Wireless debugging are locked while protection is active.",
+                        settingsPkg = rPkg
+                    )
+                }
+            } finally {
+                recycleNode(root)
+            }
+        }
+    }
+
+    fun onSecureSettingsAdbBlocked() {
+        main.post {
+            if (!shouldProtectDebugging()) return@post
+            if (isProtectedSelfTamperContextNow()) return@post
+            val root = runCatching { rootInActiveWindow }.getOrNull()
+            val rPkg = root?.packageName?.toString().orEmpty()
+            recycleNode(root)
+            val shouldGoHome = rPkg != packageName && (isSettingsPkg(rPkg) || rPkg == "android")
+            if (shouldGoHome) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+            TamperCurtainOverlay.showBriefly(
+                context = this,
+                title = if (isBangla()) "ডিবাগিং বন্ধ করা হয়েছে" else "Blocked: Debugging Disabled",
+                message = if (isBangla()) "সুরক্ষা চালু থাকা অবস্থায় USB এবং Wireless Debugging স্বয়ংক্রিয়ভাবে বন্ধ রাখা হয়েছে।"
+                          else "USB and Wireless Debugging were automatically switched off while protection is active.",
+                onGoHome = if (shouldGoHome) ({
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }) else null
+            )
+        }
+    }
+
+    private fun completeAutoDisableAdbSuccess() {
+        val wasAutoDisable = wasInAutoDisableAdbSession || autoDisableAdbInProgress
+        stopAutoDisableAdbFlow()
+        lastAutoDisableEndElapsedMs = SystemClock.elapsedRealtime()
+        if (!wasAutoDisable) return
+        main.post {
+            val r = runCatching { rootInActiveWindow }.getOrNull()
+            val rPkg = r?.packageName?.toString().orEmpty()
+            val isSelfTamper = isProtectedSelfTamperContext(r, null, rPkg)
+            recycleNode(r)
+            if (rPkg == packageName || isSelfTamper) return@post
+            val shouldGoHome = isSettingsPkg(rPkg) || rPkg == "android"
+            if (shouldGoHome) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+            }
+            TamperCurtainOverlay.showBriefly(
+                context = this,
+                title = if (isBangla()) "ডিবাগিং স্বয়ংক্রিয়ভাবে বন্ধ" else "Debugging Auto-Disabled",
+                message = if (isBangla()) "USB ও ওয়্যারলেস ডিবাগিং স্বয়ংক্রিয়ভাবে বন্ধ করা হয়েছে।"
+                          else "USB & Wireless debugging were automatically turned off.",
+                onGoHome = if (shouldGoHome) ({
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }) else null
+            )
+        }
+    }
+
+    private fun handleAutoDisableTimeoutFailSafe() {
+        val wasAutoDisable = wasInAutoDisableAdbSession || autoDisableAdbInProgress
+        stopAutoDisableAdbFlow()
+        lastAutoDisableEndElapsedMs = SystemClock.elapsedRealtime()
+        if (!wasAutoDisable) return
+        main.post {
+            val r = runCatching { rootInActiveWindow }.getOrNull()
+            val rPkg = r?.packageName?.toString().orEmpty()
+            val isSelfTamper = isProtectedSelfTamperContext(r, null, rPkg)
+            recycleNode(r)
+            if (rPkg == packageName || isSelfTamper) return@post
+            val shouldGoHome = isSettingsPkg(rPkg) || rPkg == "android"
+            if (shouldGoHome) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                TamperCurtainOverlay.showBriefly(
+                    context = this,
+                    title = if (isBangla()) "ডেভেলপার ও ডিবাগিং লক করা" else "Blocked: Developer & Debugging Settings Locked",
+                    message = if (isBangla()) "সুরক্ষা চালু থাকা অবস্থায় Developer Options ও USB/Wireless ডিবাগিং লক করা।"
+                              else "Developer Options and USB/Wireless debugging are locked while protection is active.",
+                    onGoHome = { performGlobalAction(GLOBAL_ACTION_HOME) }
+                )
+            }
+        }
+    }
+
+    fun onDebuggingDisabledObserved() {
+        completeAutoDisableAdbSuccess()
+    }
+
+    fun triggerAutoDisableAdbStep() {
+        main.post {
+            if (!isAutoDisableAdbModeActive()) {
+                if (wasInAutoDisableAdbSession) handleAutoDisableTimeoutFailSafe()
+                return@post
+            }
+            if (!TamperGuardPolicy.isUsbDebuggingOn(this) &&
+                !TamperGuardPolicy.isWirelessDebuggingOn(this)
+            ) {
+                completeAutoDisableAdbSuccess()
+                return@post
+            }
+            val r = runCatching { rootInActiveWindow }.getOrNull() ?: return@post
+            try {
+                val rPkg = r.packageName?.toString().orEmpty()
+                if (isProtectedSelfTamperContext(r, null, rPkg)) {
+                    stopAutoDisableAdbFlow()
+                    return@post
+                }
+                if (rPkg != packageName && isSettingsPkg(rPkg)) {
+                    stepAutoDisableAdbOnRoot(r)
+                }
+            } finally {
+                recycleNode(r)
+            }
+        }
     }
 
     private fun isAccessibilityMainListScreen(root: AccessibilityNodeInfo?, textOrEv: Any? = null): Boolean {
@@ -1951,36 +2654,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun isSettingsPkg(pkg: String): Boolean {
-        val lower = pkg.lowercase()
-        // Never treat file managers, document pickers, or downloaders as settings
-        if (lower.contains("file") || lower.contains("explorer") || lower.contains("document") ||
-            lower.contains("download") || lower.contains("archive") || lower.contains("commander") ||
-            lower.contains("totalcmd") || lower.contains("zarchiver") || lower.contains("nbu.files")) {
-            return false
-        }
-        if (pkg in SETTINGS_PKGS || pkg in discoveredSettingsPkgs) return true
-        return lower.contains("settings") ||
-            lower.contains("packageinstaller") ||
-            lower.contains("safecenter") ||
-            lower.contains("securitycenter") ||
-            lower.contains("phonemanager") ||
-            lower.contains("phonemaster") ||
-            lower.contains("xhide") ||
-            lower.contains("freezer") ||
-            lower.contains("appmanager") ||
-            lower.contains("storagemanager") ||
-            lower.contains("securitycom") ||
-            lower.contains("scorpio") ||
-            lower.contains("ossettingsext") ||
-            lower.contains("permissioncontroller") ||
-            lower.contains("permissionmanager") ||
-            lower.contains("securitypermission") ||
-            lower.contains("managedprovisioning") ||
-            lower.contains("engineermode") ||
-            lower.contains("systemmanager") ||
-            lower.contains("devicepolicy")
-    }
+    private fun isSettingsPkg(pkg: String): Boolean =
+        TamperGuardPolicy.isSettingsPackage(pkg, discoveredSettingsPkgs)
 
     private fun isActualSettingsPkg(pkg: String): Boolean {
         val lower = pkg.lowercase()
@@ -2035,6 +2710,10 @@ class BlockerAccessibilityService : AccessibilityService() {
                 com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
             }
             "suppress_notifications_in_focus" -> com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+            "enforce_browser_whitelist", "approved_browsers" -> {
+                BrowserRegistry.refresh(this)
+                updateMonitoredPackages()
+            }
             "app_limits" -> appLimits = BlockerStore.appLimits(this)
             "active", "shield", "admin_disable_requested" -> { /* state flags don't invalidate package sets */ }
             else -> {
@@ -2543,10 +3222,43 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun getLiveRootWindowPackage(): String? {
+        val r = runCatching { rootInActiveWindow }.getOrNull() ?: return null
+        return try {
+            r.packageName?.toString()
+        } finally {
+            recycleNode(r)
+        }
+    }
+
+    private fun resetSelfWindowTrackingState() {
+        lastBlockerExitTime = 0L
+        lastBlockerExitElapsed = 0L
+        viewingBlockerSettingsUntil = 0L
+        settingsPollActive = false
+        outsideSettingsCount = 0
+        lastSettingsWindowClass = ""
+        main.removeCallbacks(settingsPollRunnable)
+        previousEventPkg = packageName
+        currentFgPkg = packageName
+        if (isDndAccessGranted()) {
+            PermissionFlowTracker.lastDndPermissionRequestMs = 0L
+            PermissionFlowTracker.isLaunchingPermissionIntent = false
+        }
+        if (isNotificationListenerGranted()) {
+            PermissionFlowTracker.lastNotificationAccessRequestMs = 0L
+            PermissionFlowTracker.isLaunchingPermissionIntent = false
+        }
+    }
+
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         try {
             val ev = e ?: return
             val pkg = ev.packageName?.toString() ?: return
+            if (pkg == packageName) {
+                resetSelfWindowTrackingState()
+                return
+            }
 
             if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
                 ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
@@ -2562,30 +3274,14 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (checkPowerMenuDialog(ev, pkg)) return
 
             // 1. Absolute zero-lag safety boundary:
-            // If the event is from Blocker, OR if foreground active window belongs to Blocker,
-            // OR if event source belongs to Blocker:
+            // If foreground active window or event source belongs to Blocker:
             // The user is inside Blocker! NEVER kick, evaluate, or tamper-check our own app!
             val rootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
             val srcPkg = runCatching { ev.source?.packageName?.toString() }.getOrNull()
-            val isInsideSelf = (pkg == packageName) || (rootPkg == packageName) || (srcPkg == packageName)
+            val isInsideSelf = (rootPkg == packageName) || (srcPkg == packageName)
 
             if (isInsideSelf) {
-                lastBlockerExitTime = 0L
-                lastBlockerExitElapsed = 0L
-                viewingBlockerSettingsUntil = 0L
-                settingsPollActive = false
-                outsideSettingsCount = 0
-                main.removeCallbacks(settingsPollRunnable)
-                previousEventPkg = packageName
-                currentFgPkg = packageName
-                if (isDndAccessGranted()) {
-                    PermissionFlowTracker.lastDndPermissionRequestMs = 0L
-                    PermissionFlowTracker.isLaunchingPermissionIntent = false
-                }
-                if (isNotificationListenerGranted()) {
-                    PermissionFlowTracker.lastNotificationAccessRequestMs = 0L
-                    PermissionFlowTracker.isLaunchingPermissionIntent = false
-                }
+                resetSelfWindowTrackingState()
                 return
             }
 
@@ -2595,23 +3291,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
             previousEventPkg = pkg
 
-            // --- CRITICAL ZERO-LAG FOCUS MODE ENFORCEMENT ON EVERY EVENT ---
-            if (SystemExemptions.isNeverBlockPackage(this, pkg)) {
-                // Never block exempt launcher or system package
-            } else if (FocusEnforcer.evaluateAndEnforce(this, ev)) {
-                return
-            }
-
             // 2. Zero lag when typing: drop IME keyboards instantly
             if (isImePkg(pkg)) return
-
-            // 3. Drop text changed and text selection events: never process per-keystroke inputs
-            if (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
-                ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
-                ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY ||
-                ev.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
-                return
-            }
 
             if (powerManager == null) {
                 powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -2620,12 +3301,46 @@ class BlockerAccessibilityService : AccessibilityService() {
                 return
             }
 
+            // LAYER 1 ZERO-RACE ANTI-TAMPER FAST-PATH (notificationTimeout = 0, synchronous):
+            // Runs BEFORE FocusEnforcer, throttling, text-change/focus drops, and PermissionFlowTracker gates.
+            if (isSettingsPkg(pkg) || pkg == "android" || pkg == "com.android.systemui") {
+                if (handleZeroRaceSettingsFastPath(ev, pkg)) {
+                    return
+                }
+                if (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+                    ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                    ev.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+                    return
+                }
+            }
+
+            // --- CRITICAL ZERO-LAG FOCUS MODE ENFORCEMENT ON EVERY EVENT ---
+            if (SystemExemptions.isNeverBlockPackage(this, pkg)) {
+                // Never block exempt launcher or system package
+            } else if (FocusEnforcer.evaluateAndEnforce(this, ev)) {
+                return
+            }
+
+            // 2b. Fast-path scroll handling: outside Settings, ignore TYPE_VIEW_SCROLLED completely
+            if (ev.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && !isSettingsPkg(pkg)) {
+                return
+            }
+
+            // 3. Drop text/focus/selection events outside Settings so non-Settings apps have zero keystroke/focus overhead
+            if (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+                ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
+                ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY ||
+                ev.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+                return
+            }
+
             // Fast-path throttling on TYPE_WINDOW_CONTENT_CHANGED:
-            // Never throttle TYPE_WINDOW_STATE_CHANGED, TYPE_VIEW_CLICKED, or TYPE_VIEW_LONG_CLICKED (0ms always).
+            // Never throttle TYPE_WINDOW_STATE_CHANGED, TYPE_VIEW_CLICKED, TYPE_VIEW_LONG_CLICKED, or TYPE_VIEW_SCROLLED.
             // On TYPE_WINDOW_CONTENT_CHANGED, if active package is not browser, not social media,
             // not settings/installer/launcher/permission, throttle full tree scans to at most once per 150ms.
             if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                val isExemptFromContentThrottle = pkg in BROWSER_URL_IDS ||
+                val isExemptFromContentThrottle = isApprovedBrowserForScanning(pkg) ||
                     pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES ||
                     pkg == "com.facebook.katana" || pkg == "com.facebook.lite" ||
                     pkg == "com.instagram.android" || pkg == "com.google.android.youtube" ||
@@ -2641,9 +3356,15 @@ class BlockerAccessibilityService : AccessibilityService() {
                 }
             }
 
+            // Clear tracked settings window class whenever leaving Settings
+            if (!isSettingsPkg(pkg) && pkg != "android" && pkg != "com.android.systemui") {
+                lastSettingsWindowClass = ""
+            }
+
             // Cleanly dismiss shield whenever we are on a launcher screen
             if (isLauncherPkg(pkg)) {
                 TamperShieldManager.hideShield()
+                lastSettingsWindowClass = ""
             }
 
             // --- BANKING APPS EXEMPTION (bKash, Nagad, etc.) ---
@@ -2694,7 +3415,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             // --- NATIVE C++20 ZERO-GC ENGINE: Microsecond UI Tree & Tamper Evaluation ---
             if (evaluateScreenWithNativeEngine(ev, pkg)) return
 
-            // INSTANT PRIORITY INTERCEPT: Blocked apps are kicked out immediately before any other checks
+            // INSTANT PRIORITY INTERCEPT: Blocked apps & Unapproved Browsers are kicked out immediately
             if (BlockerStore.active(this) && pkg in apps) {
                 hit(
                     "apps",
@@ -2707,13 +3428,26 @@ class BlockerAccessibilityService : AccessibilityService() {
                 )
                 return
             }
+            if (BrowserRegistry.isDisallowedBrowser(this, pkg)) {
+                hit(
+                    "apps",
+                    if (isBangla()) "অননুমোদিত ব্রাউজার ব্লক করা হয়েছে" else "Unapproved Browser Blocked",
+                    if (isBangla()) "${labelOf(pkg)} অনুমোদিত ব্রাউজার তালিকায় নেই। সুরক্ষা মোড চালু থাকা অবস্থায় কেবল অনুমোদিত ব্রাউজার ব্যবহার করা যাবে।"
+                    else "${labelOf(pkg)} is not in your Approved Browsers list. Only whitelisted browsers are allowed while Protection Mode is active.",
+                    getFearAllahSubheading(),
+                    pkg,
+                    getAstaghfirullahButton(),
+                    BlockReason(BlockCategory.BLOCKED_APP, "Unapproved Browser Blocked")
+                )
+                return
+            }
 
             // --- 0MS ZERO-LATENCY BROWSER GATEKEEPER: Instant check before throttles, usage, or settings ---
             if (BlockerStore.active(this)) {
                 if (blockIncognitoMode && pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES) {
                     if (checkIncognitoFast(pkg)) return
                 }
-                if (pkg in BROWSER_URL_IDS) {
+                if (isApprovedBrowserForScanning(pkg)) {
                     if (checkBrowserFast(pkg, ev)) return
                 }
             }
@@ -2778,32 +3512,24 @@ class BlockerAccessibilityService : AccessibilityService() {
         // USB debugging off (a 14 s window in which every other Settings guard pauses). It also runs before the
         // neverBlock bail-out: some OEMs host app-info pages inside packages that also answer the HOME intent.
         guardBlockerAppInfo(ev, pkg)
-        if (checkAdbDialog(pkg)) return
+        if (checkAdbConfirmationDialog(ev, pkg)) return
         if (checkPowerMenuDialog(ev, pkg)) return
         if (checkScheduledPowerOff(ev, pkg)) return
 
-        // Proactive Date & Time intercept: runs before neverBlock or active checks to catch OEM clock/settings launchers
-        if (shouldBlockDateTime() && (isSettingsPkg(pkg) || isClockPkg(pkg) || pkg == "android")) {
+        // Proactive Date & Time & Settings poll start (never gated by PermissionFlowTracker or Focus Mode)
+        if (shouldBlockDateTime() && (isSettingsPkg(pkg) || pkg == "android" || pkg == "com.android.systemui")) {
             val rootNow = rootInActiveWindow ?: ev.source
             if (!isInstallOrUpdateDialog(ev, rootNow)) {
-                val winTitle = ev.text.joinToString(" ").trim().lowercase()
-                if (!isLegitimatePermissionScreen(rootNow, winTitle)) {
-                    startSettingsPoll()
-                    val evCls = ev.className?.toString().orEmpty()
-                    val rootCls = runCatching { rootNow?.className?.toString().orEmpty() }.getOrDefault(evCls)
-                    if (isDateTimeSettingsScreen(rootNow, winTitle) ||
-                        evCls in DATE_TIME_CLASSES || rootCls in DATE_TIME_CLASSES ||
-                        evCls.contains("DateTimeSettings", ignoreCase = true) || rootCls.contains("DateTimeSettings", ignoreCase = true) ||
-                        evCls.contains("ZonePicker", ignoreCase = true) || rootCls.contains("ZonePicker", ignoreCase = true) ||
-                        evCls.contains("DatePicker", ignoreCase = true) || rootCls.contains("DatePicker", ignoreCase = true) ||
-                        evCls.contains("TimePicker", ignoreCase = true) || rootCls.contains("TimePicker", ignoreCase = true)) {
-                        kickToHome()
-                        BlockerStore.incr(this, "tamper")
-                        showOverlay(getTamperHeading(), formatDateTimeLockedBody(), 5000, getProtectionActiveSubheading(), getUnderstoodButton())
-                        return
-                    }
+                startSettingsPoll()
+                val evCls = ev.className?.toString().orEmpty()
+                val rootCls = runCatching { rootNow?.className?.toString().orEmpty() }.getOrDefault(evCls)
+                if (enforceDateTimeScreenBlock(rootNow, evCls, rootCls)) {
+                    return
                 }
             }
+        }
+        if (isSettingsPkg(pkg) && (shouldProtectDebugging() || shouldBlockDateTime() || shouldBlockScheduledPower() || selfProtectionActive())) {
+            startSettingsPoll()
         }
         if (BlockerStore.studyActive(this) && studyBlocks(ev, pkg)) return
 
@@ -2940,15 +3666,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             // ── 6. Date & Time settings screen: prevent clock advance bypass ─────────
             if (shouldBlockDateTime()) {
                 val rootNow = rootInActiveWindow ?: ev.source
-                if (isDateTimeSettingsScreen(rootNow, winTitle) ||
-                    evCls in DATE_TIME_CLASSES || rootCls in DATE_TIME_CLASSES ||
-                    evCls.contains("DateTimeSettings", ignoreCase = true) || rootCls.contains("DateTimeSettings", ignoreCase = true) ||
-                    evCls.contains("ZonePicker", ignoreCase = true) || rootCls.contains("ZonePicker", ignoreCase = true) ||
-                    evCls.contains("DatePicker", ignoreCase = true) || rootCls.contains("DatePicker", ignoreCase = true) ||
-                    evCls.contains("TimePicker", ignoreCase = true) || rootCls.contains("TimePicker", ignoreCase = true)) {
-                    kickToHome()
-                    BlockerStore.incr(this, "tamper")
-                    showOverlay(getTamperHeading(), formatDateTimeLockedBody(), 5000, getProtectionActiveSubheading(), getUnderstoodButton())
+                if (enforceDateTimeScreenBlock(rootNow, evCls, rootCls)) {
                     return
                 }
             }
@@ -2978,7 +3696,20 @@ class BlockerAccessibilityService : AccessibilityService() {
                 )
                 return
             }
-            pkg in BROWSER_URL_IDS -> {
+            BrowserRegistry.isDisallowedBrowser(this, pkg) -> {
+                hit(
+                    "apps",
+                    if (isBangla()) "অননুমোদিত ব্রাউজার ব্লক করা হয়েছে" else "Unapproved Browser Blocked",
+                    if (isBangla()) "${labelOf(pkg)} অনুমোদিত ব্রাউজার তালিকায় নেই।"
+                    else "${labelOf(pkg)} is not in your Approved Browsers list.",
+                    getFearAllahSubheading(),
+                    pkg,
+                    getAstaghfirullahButton(),
+                    BlockReason(BlockCategory.BLOCKED_APP, "Unapproved Browser Blocked")
+                )
+                return
+            }
+            isApprovedBrowserForScanning(pkg) -> {
                 if (blockIncognitoMode && pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES && checkIncognitoFast(pkg)) return
                 if (checkBrowserFast(pkg, ev)) return
             }
@@ -3332,18 +4063,72 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun nativeMatchTextForSearch(query: String): String? {
-        if (!NativeBlockerBridge.isEngineReady() || query.isBlank()) return null
-        val len = minOf(query.length, 2048)
-        val buf = CharArray(len)
-        for (i in 0 until len) {
-            buf[i] = query[i]
+        if (query.isBlank()) return null
+        if (NativeBlockerBridge.isEngineReady()) {
+            val len = minOf(query.length, 2048)
+            val buf = CharArray(len)
+            for (i in 0 until len) {
+                buf[i] = query[i]
+            }
+            NativeBlockerBridge.matchTextRule(buf, len)?.let { return it }
         }
-        return NativeBlockerBridge.matchTextRule(buf, len)
+        return com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+            textLower = query.lowercase(),
+            customKeywords = keywords,
+            whitelist = whitelist
+        )
+    }
+
+    private fun isApprovedBrowserForScanning(pkg: String): Boolean {
+        if (pkg in BROWSER_URL_IDS || BrowserRegistry.isDefaultApprovedPackage(pkg)) return true
+        return BlockerStore.isBrowserApproved(this, pkg) && BrowserRegistry.isDetectedBrowser(this, pkg)
+    }
+
+    private fun extractFallbackAddressBarText(root: AccessibilityNodeInfo): CharSequence? {
+        val screenH = resources.displayMetrics.heightPixels.coerceAtLeast(1)
+        val topLimitPx = (screenH * 0.25f).toInt()
+        val rect = Rect()
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(64)
+        queue.add(root)
+        var budget = 80
+        try {
+            while (queue.isNotEmpty() && budget-- > 0) {
+                val n = queue.removeFirst()
+                val owned = n !== root
+                try {
+                    if (!runCatching { n.isVisibleToUser }.getOrDefault(false) && owned) continue
+                    val id = n.viewIdResourceName?.lowercase().orEmpty()
+                    val isEditable = runCatching { n.isEditable }.getOrDefault(false)
+                    val looksLikeUrlId = "url" in id || "omnibox" in id || "address" in id || "location_bar" in id
+                    if (looksLikeUrlId || isEditable) {
+                        runCatching { n.getBoundsInScreen(rect) }
+                        if (rect.top in 0..topLimitPx && rect.height() > 0) {
+                            val txt = n.text
+                            if (!txt.isNullOrBlank()) return txt
+                        }
+                    }
+                    val count = n.safeChildCount()
+                    for (i in 0 until count) {
+                        if (budget - queue.size <= 0) break
+                        val c = n.safeGetChild(i) ?: continue
+                        queue.add(c)
+                    }
+                } finally {
+                    if (owned) recycleNode(n)
+                }
+            }
+            return null
+        } finally {
+            while (queue.isNotEmpty()) {
+                val rem = queue.removeFirst()
+                if (rem !== root) recycleNode(rem)
+            }
+        }
     }
 
     private fun checkBrowserFast(pkg: String, ev: AccessibilityEvent): Boolean {
         if (System.currentTimeMillis() < (quietUntil[pkg] ?: 0L)) return true
-        val targetIds = BROWSER_URL_IDS[pkg] ?: return false
+        val targetIds = BROWSER_URL_IDS[pkg].orEmpty()
 
         // 1. Ultra-fast path: Check ev.source directly to bypass rootInActiveWindow Binder IPC
         val src = ev.source
@@ -3374,16 +4159,18 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 2. Fallback: inspect root window if event source didn't hold the address bar
+        // 2. Fallback: inspect root window for known IDs or generic top-toolbar address bar
         val root = rootInActiveWindow ?: return false
         if (root.packageName?.toString() != pkg) {
             recycleNode(root)
             return false
         }
         try {
+            var checkedKnownId = false
             for (id in targetIds) {
                 val nodes = root.findAccessibilityNodeInfosByViewId(id)
                 if (!nodes.isNullOrEmpty()) {
+                    checkedKnownId = true
                     var matched = false
                     val target = nodes[0]
                     val text = target.text
@@ -3392,6 +4179,12 @@ class BlockerAccessibilityService : AccessibilityService() {
                     }
                     for (n in nodes) recycleNode(n)
                     if (matched) return true
+                }
+            }
+            if (!checkedKnownId) {
+                val fallbackText = extractFallbackAddressBarText(root)
+                if (fallbackText != null && fallbackText.isNotEmpty()) {
+                    if (checkUrlText(fallbackText, pkg)) return true
                 }
             }
 
@@ -3486,11 +4279,13 @@ class BlockerAccessibilityService : AccessibilityService() {
         var isDomain = false
         val h = hostOf(str.trim().lowercase())
 
-        // C++ Zero-Heap mmap engine check (sub-microsecond)
+        // C++ Zero-Heap mmap engine check (custom user rules)
         if (NativeBlockerBridge.isEngineReady()) {
             val matchedRule = NativeBlockerBridge.matchUrlRule(reusableCharBuffer, len)
             if (matchedRule != null) {
-                val isKw = keywords.contains(matchedRule.lowercase())
+                val lowerRule = matchedRule.lowercase()
+                val isKw = keywords.contains(lowerRule) ||
+                    com.blocker.data.EncryptedBlocklistLoader.current.keywordSet.contains(lowerRule)
                 isDomain = !isKw
                 exactTrigger = if (isDomain) (h ?: matchedRule) else matchedRule
             }
@@ -3525,33 +4320,26 @@ class BlockerAccessibilityService : AccessibilityService() {
         return false
     }
 
-    /** Hostnames use substring matching (so a blocked word anywhere in the domain counts); free text uses whole words. */
+    /** Hostnames use O(1) parent-suffix domain HashSet lookup + encrypted/custom keyword scans; free text uses whole words. */
     private fun matchAddress(raw: String): Pair<String, Boolean>? {
         val t = raw.trim().lowercase()
-        hostOf(t)?.let { host ->
-            var d = host
-            while (true) {
-                if (d in domains) return Pair(host, true)
-                val i = d.indexOf('.')
-                if (i < 0) break
-                d = d.substring(i + 1)
+        com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
+        val hosts = com.blocker.data.EncryptedBlocklistLoader.extractCandidateHosts(t)
+        for (host in hosts) {
+            com.blocker.data.EncryptedBlocklistLoader.findMatchingDomain(host, domains)?.let {
+                return Pair(host, true)
             }
             if (tlds.any { host.endsWith(it) }) return Pair(host, true)
-            val norm = host.replace("-", "").replace("_", "")
-            keywords.firstOrNull { norm.contains(it) }?.let { return Pair(it, false) }
+            com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInHost(host, keywords, whitelist)?.let {
+                return Pair(it, false)
+            }
         }
         wholeWordHit(t)?.let { return Pair(it, false) }
         return null
     }
 
-    private fun hostOf(t: String): String? {
-        val decoded = runCatching { java.net.URLDecoder.decode(t, "UTF-8") }.getOrDefault(t)
-        val h = decoded.removePrefix("https://").removePrefix("http://")
-            .substringBefore('/').substringBefore('?').substringBefore('#')
-            .substringAfterLast('@')
-            .substringBefore(':').removePrefix("www.")
-        return h.takeIf { it.contains('.') && !it.contains(' ') }
-    }
+    private fun hostOf(t: String): String? =
+        com.blocker.data.EncryptedBlocklistLoader.normalizeHost(t)
 
     // ---------- Screen content monitor ----------
 
@@ -3602,99 +4390,12 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
-    /**
-     * Checks whether a matched rule is shielded by an approved phrase in the whitelist.
-     * Prevents false positives (e.g. "sex education", "ai cam", "dash cam", "essex").
-     */
-    private fun isMatchShieldedByWhitelist(fullText: String, matchedRule: String): Boolean {
-        if (whitelist.isEmpty()) return false
-        val safe = ArrayList<IntRange>()
-        for (w in whitelist) {
-            if (w.isEmpty() || !fullText.contains(w)) continue
-            var from = 0
-            while (true) {
-                val i = fullText.indexOf(w, from)
-                if (i < 0) break
-                safe.add(i until (i + w.length))
-                from = i + 1
-            }
-        }
-        if (safe.isEmpty()) return false
+    private fun isMatchShieldedByWhitelist(fullText: String, matchedRule: String): Boolean =
+        com.blocker.data.EncryptedBlocklistLoader.isMatchShieldedByWhitelist(fullText, matchedRule, whitelist)
 
-        var from = 0
-        var hasUnshieldedHit = false
-        val ruleLen = matchedRule.length
-        while (from < fullText.length) {
-            val idx = fullText.indexOf(matchedRule, from)
-            if (idx < 0) break
-            val endIdx = idx + ruleLen
-            val startBoundary = (idx == 0 || !isAlnumChar(fullText[idx - 1]))
-            val endBoundary = (endIdx == fullText.length || !isAlnumChar(fullText[endIdx]))
-            if (startBoundary && endBoundary) {
-                val isShielded = safe.any { s -> !(endIdx <= s.first || idx >= s.last + 1) }
-                if (!isShielded) {
-                    hasUnshieldedHit = true
-                    break
-                }
-            }
-            from = idx + 1
-        }
-        return !hasUnshieldedHit
-    }
-
-    private fun isAlnumChar(c: Char): Boolean =
-        (c in 'a'..'z') || (c in 'A'..'Z') || (c in '0'..'9')
-
-    /**
-     * Whole-word keyword match: "camera" never matches "cam", "essex" never matches "sex".
-     * Supports both single-word and multi-word keywords (e.g. "live cam", "adult chat").
-     * A whitelist phrase (single or multi-word, e.g. "sex education", "ai cam") shields any keyword inside it.
-     */
     private fun wholeWordHit(t: String): String? {
-        val safe = ArrayList<IntRange>()
-        for (w in whitelist) {
-            if (w.isEmpty()) continue
-            var from = 0
-            while (true) {
-                val i = t.indexOf(w, from)
-                if (i < 0) break
-                safe.add(i until (i + w.length))
-                from = i + 1
-            }
-        }
-
-        // 1. Check multi-word keywords first (e.g. "live cam", "adult chat")
-        for (kw in keywords) {
-            if (!kw.contains(' ') && !kw.contains('-') && !kw.contains('_')) continue
-            var from = 0
-            while (from < t.length) {
-                val idx = t.indexOf(kw, from)
-                if (idx < 0) break
-                val endIdx = idx + kw.length
-                val startBoundary = (idx == 0 || !t[idx - 1].isLetterOrDigit())
-                val endBoundary = (endIdx == t.length || !t[endIdx].isLetterOrDigit())
-                if (startBoundary && endBoundary) {
-                    val isSafe = safe.any { s -> !(endIdx <= s.first || idx >= s.last + 1) }
-                    if (!isSafe) return kw
-                }
-                from = idx + 1
-            }
-        }
-
-        // 2. Check single-word keywords with token scanning
-        var i = 0
-        while (i < t.length) {
-            if (!t[i].isLetterOrDigit()) {
-                i++
-                continue
-            }
-            var j = i
-            while (j < t.length && t[j].isLetterOrDigit()) j++
-            val token = t.substring(i, j)
-            if (token in keywords && safe.none { it.first <= i && j <= it.last + 1 }) return token
-            i = j
-        }
-        return null
+        com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
+        return com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(t, keywords, whitelist)
     }
 
     private fun screenHit(pkg: String, kw: String) {
@@ -3706,7 +4407,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             1,
             reason
         )
-        if (pkg in BROWSER_URL_IDS) {
+        if (isApprovedBrowserForScanning(pkg)) {
             BlockerStore.incr(this, "screen")
             showOverlay(
                 getFearAllahHeading(),
@@ -3774,34 +4475,145 @@ class BlockerAccessibilityService : AccessibilityService() {
     private fun delayTimerWindowOpen(): Boolean =
         BlockerStore.guardOpen(this, "protection") || BlockerStore.guardOpen(this, "shield")
 
-    private fun checkAdbDialog(pkg: String): Boolean {
-        if (!BlockerStore.active(this) || !BlockerStore.shield(this) || BlockerStore.guardOpen(this, "shield")) return false
-        if (pkg != "com.android.systemui" && pkg != "android" && !isSettingsPkg(pkg)) return false
-        val root = rootInActiveWindow ?: return false
-        val sb = StringBuilder()
-        collectText(root, sb, 0, intArrayOf(100))
-        val t = sb.toString().lowercase()
-        val isUsbAuth = "allow usb debugging" in t || ("usb debugging" in t && ("fingerprint" in t || "rsa" in t || "always allow" in t))
-        val isWifiAuth = "allow wireless debugging" in t || ("wireless debugging" in t && ("fingerprint" in t || "always allow" in t || "pair" in t || "pairing" in t))
-        if (isUsbAuth || isWifiAuth) {
-            val now = System.currentTimeMillis()
-            if (now - lastHit < 700) return true
-            lastHit = now
-            BlockerStore.incr(this, "tamper")
-            val cancelBtn = root.findAccessibilityNodeInfosByViewId("android:id/button2").firstOrNull()
-                ?: root.findAccessibilityNodeInfosByText("Cancel").firstOrNull()
-                ?: root.findAccessibilityNodeInfosByText("cancel").firstOrNull()
-                ?: root.findAccessibilityNodeInfosByText("CANCEL").firstOrNull()
-            if (cancelBtn != null) {
-                cancelBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                cancelBtn.safeRecycle()
-            } else {
-                performGlobalAction(GLOBAL_ACTION_BACK)
-            }
-            showOverlay(getTamperHeading(), formatAdbLockedBody(), 5000, getTamperSubheading(), getUnderstoodButton())
-            return true
+    private fun collectNodeTextAndDesc(n: AccessibilityNodeInfo?, sb: StringBuilder, depth: Int, budget: IntArray) {
+        if (n == null || depth > 20 || budget[0]-- <= 0) return
+        val visible = runCatching { n.isVisibleToUser }.getOrDefault(true)
+        if (!visible && depth > 0) return
+        n.safeText()?.let { if (it.isNotEmpty()) sb.append(it).append(' ') }
+        n.safeDesc()?.let { if (it.isNotEmpty()) sb.append(it).append(' ') }
+        val count = n.safeChildCount()
+        for (i in 0 until count) {
+            if (budget[0] <= 0) break
+            val c = n.safeGetChild(i) ?: continue
+            collectNodeTextAndDesc(c, sb, depth + 1, budget)
+            recycleNode(c)
         }
-        return false
+    }
+
+    private fun findAdbCancelButton(root: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val byId = runCatching { root.findAccessibilityNodeInfosByViewId("android:id/button2") }.getOrNull()
+        if (!byId.isNullOrEmpty()) {
+            val picked = byId.firstOrNull { runCatching { it.isVisibleToUser }.getOrDefault(true) } ?: byId.first()
+            for (n in byId) if (n !== picked) recycleNode(n)
+            return picked
+        }
+        val labels = listOf("Cancel", "CANCEL", "Deny", "বাতিল")
+        for (lbl in labels) {
+            val list = runCatching { root.findAccessibilityNodeInfosByText(lbl) }.getOrNull() ?: continue
+            var picked: AccessibilityNodeInfo? = null
+            for (n in list) {
+                val vis = runCatching { n.isVisibleToUser }.getOrDefault(true)
+                val nt = normalizeUiLabel(n.safeText()).ifEmpty { normalizeUiLabel(n.safeDesc()) }
+                val isBtn = n.safeClassName()?.toString()?.contains("Button", ignoreCase = true) == true || n.isClickable
+                if (picked == null && vis && isBtn && (nt == "cancel" || nt == "deny" || nt == "don't allow" || nt == "বাতিল")) {
+                    picked = n
+                } else {
+                    recycleNode(n)
+                }
+            }
+            if (picked != null) return picked
+        }
+        return null
+    }
+
+    private fun checkAdbConfirmationDialog(ev: AccessibilityEvent?, pkg: String): Boolean {
+        if (pkg == packageName) return false
+        if (!shouldProtectDebugging()) return false
+        if (pkg != "com.android.systemui" && pkg != "android" && !isSettingsPkg(pkg)) return false
+
+        val roots = ArrayList<AccessibilityNodeInfo>(4)
+        val owned = ArrayList<AccessibilityNodeInfo>(4)
+        runCatching { rootInActiveWindow }.getOrNull()?.let { r ->
+            if (r.packageName?.toString() == packageName) {
+                recycleNode(r)
+            } else {
+                roots.add(r)
+                owned.add(r)
+            }
+        }
+        ev?.source?.let { s ->
+            if (s.packageName?.toString() != packageName && roots.none { it == s }) roots.add(s)
+        }
+        val wins = runCatching { windows }.getOrNull()
+        if (!wins.isNullOrEmpty()) {
+            for (w in wins) {
+                if (w.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
+                val wr = runCatching { w.root }.getOrNull() ?: continue
+                val wPkg = wr.packageName?.toString().orEmpty()
+                if (wPkg == packageName || (wPkg != "com.android.systemui" && wPkg != "android" && !isSettingsPkg(wPkg))) {
+                    recycleNode(wr)
+                    continue
+                }
+                if (roots.any { it == wr }) {
+                    recycleNode(wr)
+                    continue
+                }
+                roots.add(wr)
+                owned.add(wr)
+            }
+        }
+
+        try {
+            var matchedRoot: AccessibilityNodeInfo? = null
+            for (r in roots) {
+                val rCls = r.safeClassName()?.toString().orEmpty()
+                val sb = StringBuilder()
+                collectNodeTextAndDesc(r, sb, 0, intArrayOf(120))
+                val t = sb.toString().lowercase()
+                val isUsbAuth = "allow usb debugging" in t ||
+                    ("usb debugging" in t && ("fingerprint" in t || "rsa" in t || "always allow" in t || "this computer" in t))
+                val isWifiAuth = "allow wireless debugging" in t ||
+                    ("wireless debugging" in t && ("this network" in t || "fingerprint" in t || "always allow" in t || ("pair" in t && "network" in t)))
+                val isAdbCls = rCls.contains("AdbDialog", ignoreCase = true) ||
+                    rCls.contains("EnableAdb", ignoreCase = true)
+                if (isUsbAuth || isWifiAuth || isAdbCls) {
+                    matchedRoot = r
+                    break
+                }
+            }
+            if (matchedRoot == null) return false
+
+            TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+
+            val cancelBtn = findAdbCancelButton(matchedRoot)
+            if (cancelBtn != null) {
+                runCatching {
+                    if (cancelBtn.isClickable) {
+                        cancelBtn.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                    } else {
+                        var p: AccessibilityNodeInfo? = cancelBtn.parent
+                        var hops = 0
+                        while (p != null && hops++ < 3) {
+                            val currentP = p
+                            if (currentP.isClickable) {
+                                currentP.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                                recycleNode(currentP)
+                                p = null
+                                break
+                            }
+                            val next = currentP.parent
+                            recycleNode(currentP)
+                            p = next
+                        }
+                        if (p != null) recycleNode(p)
+                    }
+                    Unit
+                }
+                recycleNode(cancelBtn)
+            }
+
+            if (!isAutoDisableAdbModeActive()) {
+                triggerTamperCurtainAndHome(
+                    title = if (isBangla()) "ডিবাগিং অনুমতি প্রত্যাখ্যান করা হয়েছে" else "Blocked: Debugging Authorization Rejected",
+                    subtitle = if (isBangla()) "সুরক্ষা চালু থাকা অবস্থায় ADB অনুমোদন অনুমোদিত নয়।"
+                               else "USB and Wireless Debugging authorization dialogs are locked while protection is active.",
+                    settingsPkg = pkg
+                )
+            }
+            return true
+        } finally {
+            for (r in owned) recycleNode(r)
+        }
     }
 
     private fun collectPowerTokens(n: AccessibilityNodeInfo?, sb: StringBuilder, depth: Int, budget: IntArray) {
@@ -3864,6 +4676,10 @@ class BlockerAccessibilityService : AccessibilityService() {
             for (w in wins) {
                 if (w.type != AccessibilityWindowInfo.TYPE_SYSTEM) continue
                 val r = runCatching { w.root }.getOrNull() ?: continue
+                if (r.packageName?.toString() == packageName) {
+                    runCatching { r.safeRecycle() }
+                    continue
+                }
                 if (isPowerNodeOrTree(r)) {
                     detectedPowerNode = r
                     break
@@ -4208,11 +5024,25 @@ class BlockerAccessibilityService : AccessibilityService() {
         val shieldOn = shieldEngaged()
         val dtOn = shouldBlockDateTime()
         val schOn = shouldBlockScheduledPower()
-        if (!shieldOn && !dtOn && !schOn) return
+        val dbgOn = shouldProtectDebugging()
+        if (!shieldOn && !dtOn && !schOn && !dbgOn) {
+            return
+        }
         val root = rootInActiveWindow ?: ev.source ?: return
+        val pkg = root.packageName?.toString().orEmpty().ifEmpty { ev.packageName?.toString().orEmpty() }
         val cls = root.className?.toString().orEmpty()
         val evCls = ev.className?.toString().orEmpty()
         val evText = ev.text.joinToString(" ").lowercase()
+
+        if (dbgOn && checkAdbConfirmationDialog(ev, pkg)) {
+            return
+        }
+        if (dtOn && enforceDateTimeScreenBlock(root, evCls, cls)) {
+            return
+        }
+        if (dbgOn && enforceDevOrDebuggingScreenBlock(ev, pkg, root)) {
+            return
+        }
 
         if (shouldAllowDndScreen("com.android.settings", cls, evText) ||
             shouldAllowDndScreen("com.android.settings", evCls, evText) ||
@@ -4258,22 +5088,6 @@ class BlockerAccessibilityService : AccessibilityService() {
                     return
                 }
             }
-
-            // 1. Developer options activity & event detection
-            val isDevActivity = cls in DEV_OPTIONS_CLASSES ||
-                evCls in DEV_OPTIONS_CLASSES ||
-                cls.contains("Development", ignoreCase = true) ||
-                cls.contains("Developer", ignoreCase = true) ||
-                evCls.contains("Development", ignoreCase = true) ||
-                evCls.contains("Developer", ignoreCase = true) ||
-                evText.contains("developer option") ||
-                evText.contains("developer mode") ||
-                evText.contains("development setting")
-            if (isDevActivity) {
-                if (adbFixActive()) return
-                lockOutOfSettings("Developer options are locked while Protection Mode is active.")
-                return
-            }
         }
 
         if (root.packageName?.toString() == packageName) return
@@ -4296,48 +5110,6 @@ class BlockerAccessibilityService : AccessibilityService() {
                 kickFromA11yDetails()
                 return
             }
-
-            // 2. Comprehensive Developer Options content detection
-            val hasDevTitle = "developer options" in fullText ||
-                "developer mode" in fullText ||
-                "development settings" in fullText ||
-                "development options" in fullText ||
-                "developer settings" in fullText
-
-            val hasUniqueDevMarker = "wireless debugging" in fullText ||
-                "desktop backup password" in fullText ||
-                "logger buffer" in fullText ||
-                "stay awake" in fullText ||
-                "bluetooth hci snoop log" in fullText ||
-                "running services" in fullText ||
-                "system tracing" in fullText ||
-                "mock location" in fullText ||
-                "verify apps over usb" in fullText ||
-                "pointer location" in fullText ||
-                "show taps" in fullText ||
-                "window animation scale" in fullText ||
-                "transition animation scale" in fullText ||
-                "animator duration scale" in fullText ||
-                "force 4x msaa" in fullText ||
-                "disable usb audio routing" in fullText ||
-                "strict mode enabled" in fullText ||
-                "background process limit" in fullText ||
-                "standby apps" in fullText ||
-                "show all anrs" in fullText
-
-            if (hasDevTitle || hasUniqueDevMarker) {
-                if (adbFixActive()) return
-                lockOutOfSettings("Developer options are locked while Protection Mode is active.")
-                return
-            }
-        }
-
-        // Date & Time settings guard: strictly blocks system clock alteration
-        if (dtOn && isDateTimeSettingsScreen(root, fullText)) {
-            kickToHome()
-            BlockerStore.incr(this, "tamper")
-            showOverlay(getTamperHeading(), formatDateTimeLockedBody(), 5000, getProtectionActiveSubheading(), getUnderstoodButton())
-            return
         }
 
         // Scheduled Power Off guard: strictly blocks scheduled shutdown configuration
@@ -4556,6 +5328,10 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun checkScopedTamperGuard(ev: AccessibilityEvent, pkg: String): Boolean {
+        if (pkg == packageName) return false
+        val activeRootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+        if (activeRootPkg == packageName) return false
+
         val isSettings = isSettingsPkg(pkg) || isActualSettingsPkg(pkg)
         val isInstaller = isInstallerPkg(pkg)
         val isLauncher = isLauncherPkg(pkg)
@@ -4924,7 +5700,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             appInfoWatchPkg = pkg
             appInfoWatchUntil = nowUp + 5_000L
         }
-        if (settingsLike) enforceAdbOffThrottled()
+        if (settingsLike && shouldProtectDebugging() && TamperGuardPolicy.hasWriteSecureSettings(this)) {
+            TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+        }
         if (!selfProtectionActive()) return
 
         val rootNow = rootInActiveWindow ?: ev.source
@@ -5076,62 +5854,243 @@ class BlockerAccessibilityService : AccessibilityService() {
     /**
      * Intercepts taps on "Date & time" or "Date and time" rows inside Settings before the page ever opens.
      */
-    private fun guardDateTimeRowClick(ev: AccessibilityEvent, pkg: String): Boolean {
-        if (!isSettingsPkg(pkg) && !isClockPkg(pkg)) return false
-        if (!shouldBlockDateTime()) return false
-        if (isInstallOrUpdateDialog(ev, null)) return false
-
-        val text = ev.text.joinToString(" ").lowercase()
-        val cd = ev.contentDescription?.toString()?.lowercase().orEmpty()
-        val combined = "$text $cd".trim()
-        if (isLegitimatePermissionScreen(combined)) return false
-
-        val isHit = combined == "date & time" || combined == "date and time" ||
-            combined.contains("date & time") || combined.contains("date and time") ||
-            combined.contains("change date & time") || combined.contains("set time automatically") ||
-            combined.contains("automatic date & time") || combined.contains("automatic date and time") ||
-            (combined.contains("set date") && combined.contains("set time"))
-        if (isHit) {
-            kickToHome()
-            BlockerStore.incr(this, "tamper")
-            showOverlay(getTamperHeading(), formatDateTimeLockedBody(), 5000, getProtectionActiveSubheading(), getUnderstoodButton())
-            return true
+    private fun matchesDateTimeClickLabel(norm: String): Boolean {
+        if (norm.isEmpty()) return false
+        if ("screen timeout" in norm || "bedtime" in norm || "sleep" in norm ||
+            "auto-lock" in norm || "do not disturb" in norm || "notification" in norm ||
+            "ambient" in norm || "always-on" in norm
+        ) {
+            return false
         }
-        val src = ev.source
-        if (src != null) {
-            val sb = StringBuilder()
-            collectText(src, sb, 0, intArrayOf(50))
-            val srcText = sb.toString().lowercase()
-            if (isLegitimatePermissionScreen(srcText)) {
-                runCatching { src.safeRecycle() }
-                return false
-            }
-            if (isDateTimeSettingsScreen(src, srcText)) {
-                runCatching { src.safeRecycle() }
-                kickToHome()
-                BlockerStore.incr(this, "tamper")
-                showOverlay(getTamperHeading(), formatDateTimeLockedBody(), 5000, getProtectionActiveSubheading(), getUnderstoodButton())
-                return true
-            }
+        return DATE_TIME_CLICK_REGEX.containsMatchIn(norm)
+    }
 
-            val terms = listOf(
-                "Date & time", "Date and time", "Set time automatically",
-                "Automatic date & time", "Automatic date and time", "Use network-provided time"
-            )
-            for (term in terms) {
-                val nodes = src.findAccessibilityNodeInfosByText(term)
-                if (!nodes.isNullOrEmpty()) {
-                    nodes.forEach { runCatching { it.safeRecycle() } }
-                    runCatching { src.safeRecycle() }
-                    kickToHome()
-                    BlockerStore.incr(this, "tamper")
-                    showOverlay(getTamperHeading(), formatDateTimeLockedBody(), 5000, getProtectionActiveSubheading(), getUnderstoodButton())
-                    return true
+    private fun matchClickOrFocusTamperKind(
+        raw: CharSequence?,
+        allowDevDebug: Boolean,
+        allowDateTime: Boolean,
+        strictSysUiOnly: Boolean
+    ): Int {
+        val full = normalizeUiLabel(raw)
+        if (full.isEmpty()) return 0
+        val first = firstLineLabel(raw)
+
+        fun evalSingle(norm: String): Int {
+            if (norm.isEmpty()) return 0
+            if (allowDevDebug &&
+                "revoke" !in norm && "authorization" !in norm && "authorisation" !in norm &&
+                "allow usb" !in norm && "allow wireless" !in norm
+            ) {
+                if (DEV_CLICK_FOCUS_REGEX.containsMatchIn(norm)) {
+                    return 1
                 }
             }
-            runCatching { src.safeRecycle() }
+            if (allowDateTime && !strictSysUiOnly) {
+                if (matchesDateTimeClickLabel(norm)) {
+                    return 2
+                }
+            }
+            return 0
         }
-        return false
+
+        val k1 = evalSingle(first)
+        if (k1 != 0) return k1
+        return if (full != first) evalSingle(full) else 0
+    }
+
+    private fun inspectShallowForTamperKindAndSwitch(
+        rootNode: AccessibilityNodeInfo,
+        maxNodes: Int,
+        allowDevDebug: Boolean,
+        allowDateTime: Boolean,
+        strictSysUiOnly: Boolean
+    ): Int {
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(maxNodes + 2)
+        queue.add(rootNode)
+        var budget = maxNodes
+        try {
+            while (queue.isNotEmpty() && budget-- > 0) {
+                val n = queue.removeFirst()
+                val owned = n !== rootNode
+                try {
+                    val cls = n.safeClassName()?.toString().orEmpty().lowercase()
+                    if (cls.contains("recyclerview") || cls.contains("listview") || cls.contains("scrollview") ||
+                        (n !== rootNode && runCatching { n.isScrollable }.getOrDefault(false))
+                    ) {
+                        continue
+                    }
+                    if (!cls.contains("edittext")) {
+                        val kText = matchClickOrFocusTamperKind(n.safeText(), allowDevDebug, allowDateTime, strictSysUiOnly)
+                        if (kText != 0) return kText
+                        val kDesc = matchClickOrFocusTamperKind(n.safeDesc(), allowDevDebug, allowDateTime, strictSysUiOnly)
+                        if (kDesc != 0) return kDesc
+                    }
+                    val cCount = n.safeChildCount()
+                    for (i in 0 until cCount) {
+                        if (budget - queue.size <= 0) break
+                        val child = n.safeGetChild(i) ?: continue
+                        queue.add(child)
+                    }
+                } finally {
+                    if (owned) recycleNode(n)
+                }
+            }
+            return 0
+        } finally {
+            while (queue.isNotEmpty()) {
+                val rem = queue.removeFirst()
+                if (rem !== rootNode) recycleNode(rem)
+            }
+        }
+    }
+
+    private fun handlePreemptiveClickOrFocusTamper(ev: AccessibilityEvent, pkg: String): Boolean {
+        if (pkg == packageName) return false
+        val allowDateTime = shouldBlockDateTime()
+        val allowDevDebug = shouldProtectDebugging() && !isAutoDisableAdbModeActive()
+        if (!allowDateTime && !allowDevDebug) return false
+        if (isInstallOrUpdateDialog(ev, null)) return false
+
+        val strictSysUiOnly = (pkg == "com.android.systemui")
+
+        var hitKind = 0
+        for (item in ev.text) {
+            hitKind = matchClickOrFocusTamperKind(item, allowDevDebug, allowDateTime, strictSysUiOnly)
+            if (hitKind != 0) break
+        }
+        if (hitKind == 0) {
+            hitKind = matchClickOrFocusTamperKind(ev.contentDescription, allowDevDebug, allowDateTime, strictSysUiOnly)
+        }
+
+        val src = ev.source
+        var inspectedContainer: AccessibilityNodeInfo? = null
+        if (src != null) {
+            try {
+                val srcCls = src.safeClassName()?.toString().orEmpty().lowercase()
+                val srcScrollable = runCatching { src.isScrollable }.getOrDefault(false) ||
+                    "recyclerview" in srcCls || "listview" in srcCls || "scrollview" in srcCls
+                if (!srcScrollable) {
+                    if (hitKind == 0) {
+                        hitKind = inspectShallowForTamperKindAndSwitch(src, 12, allowDevDebug, allowDateTime, strictSysUiOnly)
+                        if (hitKind != 0) inspectedContainer = src
+                    }
+                    // Inspect up to 2 parents so clicking an inner Switch/icon still hits row title
+                    var anc: AccessibilityNodeInfo? = if (hitKind == 0) runCatching { src.parent }.getOrNull() else null
+                    var hops = 0
+                    while (anc != null && hops++ < 2) {
+                        val currentAnc = anc
+                        val aCls = currentAnc.safeClassName()?.toString().orEmpty().lowercase()
+                        val aScroll = runCatching { currentAnc.isScrollable }.getOrDefault(false) ||
+                            "recyclerview" in aCls || "listview" in aCls || "scrollview" in aCls
+                        if (aScroll) {
+                            recycleNode(currentAnc)
+                            anc = null
+                            break
+                        }
+                        val k = inspectShallowForTamperKindAndSwitch(currentAnc, 8, allowDevDebug, allowDateTime, strictSysUiOnly)
+                        if (k != 0) {
+                            hitKind = k
+                            inspectedContainer = currentAnc
+                            break
+                        }
+                        val next = runCatching { currentAnc.parent }.getOrNull()
+                        recycleNode(currentAnc)
+                        anc = next
+                    }
+                }
+                // Also if hitKind == 1 from ev.text on a Switch click, click switch OFF before HOME kick
+                if (hitKind == 1) {
+                    val rowNode = inspectedContainer ?: walkUpToRowContainer(src) ?: src
+                    val sw = findSwitchInRow(rowNode)
+                    try {
+                        if (sw != null && runCatching { sw.isChecked }.getOrDefault(false)) {
+                            performSwitchToggleOff(sw, rowNode)
+                        }
+                    } finally {
+                        recycleNode(sw)
+                        if (rowNode !== inspectedContainer && rowNode !== src) recycleNode(rowNode)
+                    }
+                }
+            } finally {
+                if (inspectedContainer != null && inspectedContainer !== src) recycleNode(inspectedContainer)
+                recycleNode(src)
+            }
+        }
+
+        if (hitKind == 0) return false
+
+        if (hitKind == 1) {
+            TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+            triggerTamperCurtainAndHome(
+                title = if (isBangla()) "ডেভেলপার ও ডিবাগিং লক করা" else "Blocked: Developer & Debugging Settings Locked",
+                subtitle = if (isBangla()) "সুরক্ষা চালু থাকা অবস্থায় Developer Options ও USB/Wireless ডিবাগিং লক করা।"
+                           else "Developer Options and USB/Wireless debugging are locked while protection is active."
+            )
+        } else {
+            triggerTamperCurtainAndHome(
+                title = if (isBangla()) "তারিখ ও সময় সেটিংস লক করা" else "Blocked: Date & Time Settings Locked",
+                subtitle = if (isBangla()) "সুরক্ষা বা টাইমার চালু থাকা অবস্থায় তারিখ ও সময় পরিবর্তন করা যাবে না।"
+                           else "Date & Time settings are locked to prevent timer bypass."
+            )
+        }
+        return true
+    }
+
+    private fun handlePreemptiveSettingsSearchTextChanged(ev: AccessibilityEvent, pkg: String): Boolean {
+        if (pkg == packageName) return false
+        if (!isSettingsPkg(pkg)) return false
+        val allowDateTime = shouldBlockDateTime()
+        val allowDevDebug = shouldProtectDebugging() && !isAutoDisableAdbModeActive()
+        if (!allowDateTime && !allowDevDebug) return false
+
+        val src = ev.source
+        try {
+            val evCls = ev.className?.toString().orEmpty()
+            val srcCls = src?.safeClassName()?.toString().orEmpty()
+            val isPassword = src != null && runCatching { src.isPassword }.getOrDefault(false)
+            if (isPassword) return false
+
+            val isTextInput = evCls.contains("EditText", ignoreCase = true) ||
+                evCls.contains("Search", ignoreCase = true) ||
+                srcCls.contains("EditText", ignoreCase = true) ||
+                srcCls.contains("Search", ignoreCase = true) ||
+                (src != null && runCatching { src.isEditable }.getOrDefault(false))
+            if (!isTextInput) return false
+
+            val query = buildString {
+                for (t in ev.text) {
+                    if (t != null) append(t).append(' ')
+                }
+                src?.safeText()?.let { append(it) }
+            }.lowercase()
+            if (query.isBlank()) return false
+
+            if (allowDevDebug && SEARCH_DEV_SUBSTRINGS.any { it in query }) {
+                TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+                triggerTamperCurtainAndHome(
+                    title = if (isBangla()) "ডেভেলপার ও ডিবাগিং লক করা" else "Blocked: Developer & Debugging Settings Locked",
+                    subtitle = if (isBangla()) "সুরক্ষা চালু থাকা অবস্থায় Developer Options বা ডিবাগিং অনুসন্ধান করা যাবে না।"
+                               else "Searching Developer Options or Debugging settings is blocked while protection is active."
+                )
+                return true
+            }
+            if (allowDateTime && SEARCH_DATE_TIME_SUBSTRINGS.any { it in query }) {
+                triggerTamperCurtainAndHome(
+                    title = if (isBangla()) "তারিখ ও সময় সেটিংস লক করা" else "Blocked: Date & Time Settings Locked",
+                    subtitle = if (isBangla()) "সুরক্ষা বা টাইমার চালু থাকা অবস্থায় তারিখ ও সময় অনুসন্ধান করা যাবে না।"
+                               else "Searching Date & Time settings is blocked while protection is active."
+                )
+                return true
+            }
+            return false
+        } finally {
+            recycleNode(src)
+        }
+    }
+
+    private fun guardDateTimeRowClick(ev: AccessibilityEvent, pkg: String): Boolean {
+        if (!isSettingsPkg(pkg) || !shouldBlockDateTime()) return false
+        return handlePreemptiveClickOrFocusTamper(ev, pkg)
     }
 
     /**
@@ -6014,175 +6973,735 @@ class BlockerAccessibilityService : AccessibilityService() {
     private fun hasSecureSettingsPermission(): Boolean =
         checkSelfPermission(android.Manifest.permission.WRITE_SECURE_SETTINGS) == PackageManager.PERMISSION_GRANTED
 
-    private fun usbAdbIsOn(): Boolean =
-        runCatching { Settings.Global.getInt(contentResolver, Settings.Global.ADB_ENABLED, 0) == 1 }.getOrDefault(false)
+    private fun usbAdbIsOn(): Boolean = TamperGuardPolicy.isUsbDebuggingOn(this)
 
-    private fun wifiAdbIsOn(): Boolean =
-        runCatching { Settings.Global.getInt(contentResolver, "adb_wifi_enabled", 0) == 1 }.getOrDefault(false)
+    private fun wifiAdbIsOn(): Boolean = TamperGuardPolicy.isWirelessDebuggingOn(this)
 
     private fun adbIsOn(): Boolean = usbAdbIsOn() || wifiAdbIsOn()
 
-    private fun enforceAdbOffThrottled() {
-        val now = SystemClock.uptimeMillis()
-        if (now - lastAdbEnforce < ADB_ENFORCE_GAP_MS) return
-        lastAdbEnforce = now
-        enforceAdbOff(notify = true)
-    }
-
-    private fun enforceAdbOff(notify: Boolean) {
-        if (adbFixActive() && !adbIsOn()) finishAdbUiFix()     // the tap worked
-        if (!shieldEngaged()) return
-        if (!hasSecureSettingsPermission()) {
-            if (!adbPermWarned) {
-                adbPermWarned = true
-                Log.i("BlockerGuard", "USB/Wireless debugging lock: using the Settings fallback (optional instant lock: adb shell pm grant $packageName android.permission.WRITE_SECURE_SETTINGS)")
-            }
-            if (adbIsOn()) startAdbUiFix()
-            return
-        }
-        var flipped = false
-        for (key in ADB_SETTING_KEYS) {
-            val on = runCatching { Settings.Global.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
-            if (on && runCatching { Settings.Global.putInt(contentResolver, key, 0) }.getOrDefault(false)) flipped = true
-        }
-        if (!flipped) return
-        Log.i("BlockerGuard", "USB/Wireless debugging switched back off")
-        val now = SystemClock.uptimeMillis()
-        if (notify && now - lastAdbNotice > 2_000L) {
-            lastAdbNotice = now
-            BlockerStore.incr(this, "tamper")
-            showOverlay(getTamperHeading(), formatTamperCovenantBody("USB & Wireless debugging are locked while Protection Mode is active."), 5000, getTamperSubheading(), getUnderstoodButton())
-        }
-    }
-
-    // ----- no-computer fallback: switch the row off through the Developer options screen -----
-
-    private fun adbFixActive(): Boolean = SystemClock.uptimeMillis() < adbFixUntil
-
-    private fun startAdbUiFix() {
-        if (adbFixActive()) return
-        val now = SystemClock.uptimeMillis()
-        adbFixStarts.removeAll { now - it > 600_000L }
-        if (adbFixStarts.size >= ADB_FIX_MAX_PER_10MIN) return
-        adbFixStarts.add(now)
-        adbFixUntil = now + ADB_FIX_WINDOW_MS      // set BEFORE the screen opens so our own guards ignore it
-        adbFixScrolls = 0
-        lastAdbFixClick = 0L
-        val opened = runCatching {
-            startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        }.isSuccess
-        if (!opened) {
-            adbFixUntil = 0L
-            return
-        }
-        Log.i("BlockerGuard", "USB/Wireless debugging found on: switching it off through Developer options")
-        main.removeCallbacks(adbFixTick)
-        main.postDelayed(adbFixTick, 500L)
-    }
-
-    private fun finishAdbUiFix() {
-        val wasActive = adbFixUntil != 0L
-        adbFixUntil = 0L
-        main.removeCallbacks(adbFixTick)
-        if (!wasActive) return
-        performGlobalAction(GLOBAL_ACTION_HOME)
-        if (!adbIsOn()) {
-            BlockerStore.incr(this, "tamper")
-            showOverlay(getTamperHeading(), formatTamperCovenantBody("USB & Wireless debugging were switched off. They stay locked while Protection Mode is active."), 5000, getTamperSubheading(), getUnderstoodButton())
-        }
-    }
-
-    /** One tick: find the "USB debugging" or "Wireless debugging" row (scrolling if needed) and tap it. Success is detected by the setting observer. */
-    private fun stepAdbUiFix() {
-        val root = rootInActiveWindow ?: return
-        try {
-            val rootPkg = root.packageName?.toString() ?: return
-            if (rootPkg == packageName || !(isSettingsPkg(rootPkg) || isInstallerPkg(rootPkg))) return   // still opening
-
-            val targetLabels = mutableListOf<String>()
-            if (usbAdbIsOn()) {
-                targetLabels.add(ADB_ROW_LABEL)
-            }
-            if (wifiAdbIsOn()) {
-                targetLabels.add(ADB_WIFI_ROW_LABEL)
-                targetLabels.add("Use wireless debugging")
-            }
-            if (targetLabels.isEmpty()) {
-                finishAdbUiFix()
+    private fun enforceAdbOff(notify: Boolean, forceWrite: Boolean = false) {
+        if (!shouldProtectDebugging()) return
+        if (TamperGuardPolicy.hasWriteSecureSettings(this)) {
+            val wasOn = TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = forceWrite)
+            if (!usbAdbIsOn() && !wifiAdbIsOn()) {
+                val now = SystemClock.uptimeMillis()
+                if (wasOn && notify && !isProtectedSelfTamperContextNow() &&
+                    now - lastAdbNotice > 2_000L && !TamperCurtainOverlay.isCurrentlyShowing()
+                ) {
+                    lastAdbNotice = now
+                    BlockerStore.incr(this, "tamper")
+                    TamperCurtainOverlay.showBriefly(
+                        context = this,
+                        title = if (isBangla()) "ডিবাগিং বন্ধ করা হয়েছে" else "Blocked: Debugging Disabled",
+                        message = if (isBangla()) "সুরক্ষা চালু থাকা অবস্থায় USB ও ওয়্যারলেস ডিবাগিং লক করা হয়েছে।"
+                                  else "USB & Wireless debugging are locked while protection is active."
+                    )
+                }
                 return
             }
+        }
+        if (!adbPermWarned) {
+            adbPermWarned = true
+            Log.i("BlockerGuard", "USB/Wireless debugging lock: OS observer + Accessibility auto-disable active")
+        }
+        if (adbIsOn() && !isProtectedSelfTamperContextNow()) {
+            tamperObserver?.evaluateNow(fromStartupOrUnlock = false, fromObserverChange = false)
+        }
+    }
 
-            var matchedRow: AccessibilityNodeInfo? = null
-            for (label in targetLabels) {
-                val nodes = root.findAccessibilityNodeInfosByText(label)
-                val found = nodes?.firstOrNull { it.text?.toString()?.trim().equals(label, ignoreCase = true) }
-                if (nodes != null) {
-                    for (n in nodes) {
-                        if (n != found) runCatching { n.safeRecycle() }
+    private fun findCheckedSwitchInRow(row: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (row == null) return null
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(20)
+        queue.add(row)
+        var budget = 24
+        try {
+            while (queue.isNotEmpty() && budget-- > 0) {
+                val n = queue.removeFirst()
+                val owned = n !== row
+                var returned = false
+                try {
+                    val visible = runCatching { n.isVisibleToUser }.getOrDefault(true)
+                    val isCheckable = runCatching { n.isCheckable }.getOrDefault(false)
+                    val isChecked = runCatching { n.isChecked }.getOrDefault(false)
+                    if (visible && isCheckable && isChecked && n !== row) {
+                        returned = true
+                        return n
+                    }
+                    val cCount = n.safeChildCount()
+                    for (i in 0 until cCount) {
+                        if (budget - queue.size <= 0) break
+                        val c = n.safeGetChild(i) ?: continue
+                        queue.add(c)
+                    }
+                } finally {
+                    if (owned && !returned) recycleNode(n)
+                }
+            }
+            return null
+        } finally {
+            while (queue.isNotEmpty()) {
+                val rem = queue.removeFirst()
+                if (rem !== row) recycleNode(rem)
+            }
+        }
+    }
+
+    private fun tryClickCheckedSwitchForRow(root: AccessibilityNodeInfo, labels: List<String>): Boolean {
+        val isUsbTarget = labels.any { it.contains("usb", ignoreCase = true) || it.contains("android", ignoreCase = true) }
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val lastClick = if (isUsbTarget) lastDevUsbToggleElapsedMs else lastDevWifiToggleElapsedMs
+        if (nowElapsed - lastClick < 220L) return false
+
+        for (label in labels) {
+            val matches = runCatching { root.findAccessibilityNodeInfosByText(label) }.getOrNull() ?: continue
+            try {
+                for (node in matches) {
+                    if (!runCatching { node.isVisibleToUser }.getOrDefault(false)) continue
+                    val nodeText = normalizeUiLabel(node.safeText()).ifEmpty { normalizeUiLabel(node.safeDesc()) }
+                    if ("revoke" in nodeText || "authorization" in nodeText || "authorisation" in nodeText ||
+                        "allow" in nodeText || "pair" in nodeText || "qr code" in nodeText ||
+                        "ip address" in nodeText || "shortcut" in nodeText
+                    ) {
+                        continue
+                    }
+
+                    // Walk up to 3 parent levels to find the list row container
+                    val rowCandidates = ArrayList<AccessibilityNodeInfo>(3)
+                    var cur: AccessibilityNodeInfo? = runCatching { node.parent }.getOrNull()
+                    var level = 0
+                    while (cur != null && level++ < 3) {
+                        val parentNode = cur
+                        val cls = parentNode.safeClassName()?.toString().orEmpty().lowercase()
+                        if (runCatching { parentNode.isScrollable }.getOrDefault(false) ||
+                            "recyclerview" in cls || "listview" in cls || "scrollview" in cls
+                        ) {
+                            recycleNode(parentNode)
+                            cur = null
+                            break
+                        }
+                        rowCandidates.add(parentNode)
+                        cur = runCatching { parentNode.parent }.getOrNull()
+                    }
+                    if (cur != null && rowCandidates.none { it === cur }) {
+                        recycleNode(cur)
+                    }
+
+                    var clicked = false
+                    try {
+                        for (rowContainer in rowCandidates) {
+                            val checkedSw = findCheckedSwitchInRow(rowContainer)
+                            if (checkedSw != null) {
+                                try {
+                                    clicked = if (runCatching { checkedSw.isClickable }.getOrDefault(false)) {
+                                        runCatching { checkedSw.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
+                                    } else {
+                                        false
+                                    }
+                                    if (!clicked && runCatching { rowContainer.isClickable }.getOrDefault(false)) {
+                                        clicked = runCatching { rowContainer.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
+                                    }
+                                    if (!clicked) {
+                                        clicked = performSwitchToggleOff(checkedSw, rowContainer)
+                                    }
+                                } finally {
+                                    recycleNode(checkedSw)
+                                }
+                                if (clicked) break
+                            }
+                        }
+                    } finally {
+                        for (rc in rowCandidates) recycleNode(rc)
+                    }
+
+                    if (clicked) {
+                        if (isUsbTarget) lastDevUsbToggleElapsedMs = nowElapsed else lastDevWifiToggleElapsedMs = nowElapsed
+                        return true
                     }
                 }
-                if (found != null) {
-                    matchedRow = found
+            } finally {
+                for (m in matches) recycleNode(m)
+            }
+        }
+        return false
+    }
+
+    private fun isUsbDebuggingRowLabel(firstLine: String, full: String): Boolean {
+        if ("revoke" in full || "authorization" in full || "authorisation" in full || "allow" in full) return false
+        return firstLine == "usb debugging" || full == "usb debugging"
+    }
+
+    private fun isWifiDebuggingRowLabel(firstLine: String, full: String): Boolean {
+        if ("revoke" in full || "authorization" in full || "authorisation" in full ||
+            "pair" in full || "qr code" in full || "ip address" in full ||
+            "allow" in full || "shortcut" in full
+        ) {
+            return false
+        }
+        return firstLine == "wireless debugging" || firstLine == "wireless adb" || firstLine == "use wireless debugging" ||
+            full == "wireless debugging" || full == "wireless adb" || full == "use wireless debugging"
+    }
+
+    private fun findSwitchInRow(row: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+        if (row == null) return null
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(20)
+        queue.add(row)
+        var budget = 24
+        try {
+            while (queue.isNotEmpty() && budget-- > 0) {
+                val n = queue.removeFirst()
+                val owned = n !== row
+                var returned = false
+                try {
+                    val visible = runCatching { n.isVisibleToUser }.getOrDefault(true)
+                    val cls = n.safeClassName()?.toString().orEmpty()
+                    val isSw = runCatching { n.isCheckable }.getOrDefault(false) ||
+                        cls.contains("Switch", ignoreCase = true) ||
+                        cls.contains("CompoundButton", ignoreCase = true) ||
+                        cls.contains("ToggleButton", ignoreCase = true) ||
+                        cls.contains("CheckBox", ignoreCase = true)
+                    if (visible && isSw && n !== row) {
+                        returned = true
+                        return n
+                    }
+                    val cCount = n.safeChildCount()
+                    for (i in 0 until cCount) {
+                        if (budget - queue.size <= 0) break
+                        val c = n.safeGetChild(i) ?: continue
+                        queue.add(c)
+                    }
+                } finally {
+                    if (owned && !returned) recycleNode(n)
+                }
+            }
+            return null
+        } finally {
+            while (queue.isNotEmpty()) {
+                val rem = queue.removeFirst()
+                if (rem !== row) recycleNode(rem)
+            }
+        }
+    }
+
+    private fun walkUpToRowContainer(titleNode: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        val dm = resources.displayMetrics
+        val maxRowH = (dm.heightPixels * 0.30f).toInt().coerceAtLeast(160)
+        val rect = Rect()
+        var cur: AccessibilityNodeInfo? = runCatching { titleNode.parent }.getOrNull()
+        var best: AccessibilityNodeInfo? = null
+        var hops = 0
+
+        try {
+            while (cur != null && hops++ < 5) {
+                val current = cur
+                val cls = current.safeClassName()?.toString().orEmpty().lowercase()
+                val isList = runCatching { current.isScrollable }.getOrDefault(false) ||
+                    "recyclerview" in cls || "listview" in cls || "scrollview" in cls
+                if (isList) {
+                    recycleNode(current)
+                    cur = null
+                    break
+                }
+                runCatching { current.getBoundsInScreen(rect) }
+                if (rect.height() in 1..maxRowH) {
+                    val parent = runCatching { current.parent }.getOrNull()
+                    val parentCls = parent?.safeClassName()?.toString().orEmpty().lowercase()
+                    val parentIsList = parent != null && (
+                        runCatching { parent.isScrollable }.getOrDefault(false) ||
+                            "recyclerview" in parentCls || "listview" in parentCls || "scrollview" in parentCls
+                        )
+                    if (parentIsList) {
+                        recycleNode(parent)
+                        recycleNode(best)
+                        return current
+                    }
+                    val sw = findSwitchInRow(current)
+                    val hasSwitch = sw != null
+                    recycleNode(sw)
+                    if (hasSwitch || (best == null && current.isClickable)) {
+                        recycleNode(best)
+                        best = current
+                    } else {
+                        recycleNode(current)
+                    }
+                    cur = parent
+                } else {
+                    recycleNode(current)
+                    cur = null
                     break
                 }
             }
+        } finally {
+            if (cur != null && cur !== best) recycleNode(cur)
+        }
+        return best
+    }
 
-            if (matchedRow == null) {
-                if (adbFixScrolls < ADB_FIX_MAX_SCROLLS) {
-                    val scroller = findScrollable(root, 0, intArrayOf(150))
-                    if (scroller != null) {
+    private fun findEnclosingScrollViewport(node: AccessibilityNodeInfo, screenW: Int, screenH: Int): Rect? {
+        var cur: AccessibilityNodeInfo? = runCatching { node.parent }.getOrNull()
+        var hops = 0
+        while (cur != null && hops++ < 8) {
+            val current = cur
+            val cls = current.safeClassName()?.toString().orEmpty().lowercase()
+            val isList = runCatching { current.isScrollable }.getOrDefault(false) ||
+                "recyclerview" in cls || "listview" in cls || "scrollview" in cls
+            if (isList && runCatching { current.isVisibleToUser }.getOrDefault(true)) {
+                val r = Rect()
+                runCatching { current.getBoundsInScreen(r) }
+                recycleNode(current)
+                if (r.intersect(0, 0, screenW, screenH) && r.height() > 0 && r.width() > 0) {
+                    return r
+                }
+                return null
+            }
+            val next = runCatching { current.parent }.getOrNull()
+            recycleNode(current)
+            cur = next
+        }
+        return null
+    }
+
+    private fun performSwitchToggleOff(switchNode: AccessibilityNodeInfo?, rowContainer: AccessibilityNodeInfo?): Boolean {
+        if (switchNode != null) {
+            if (runCatching { switchNode.isClickable }.getOrDefault(false) &&
+                runCatching { switchNode.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
+            ) {
+                return true
+            }
+            var anc: AccessibilityNodeInfo? = runCatching { switchNode.parent }.getOrNull()
+            var hops = 0
+            while (anc != null && hops++ < 3) {
+                val currentAnc = anc
+                val clickable = runCatching { currentAnc.isClickable }.getOrDefault(false)
+                if (clickable && currentAnc !== rowContainer) {
+                    val ok = runCatching { currentAnc.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
+                    recycleNode(currentAnc)
+                    if (ok) return true
+                    anc = null
+                    break
+                }
+                val next = if (currentAnc === rowContainer) null else runCatching { currentAnc.parent }.getOrNull()
+                recycleNode(currentAnc)
+                anc = next
+            }
+            recycleNode(anc)
+        }
+        if (rowContainer != null && runCatching { rowContainer.isClickable }.getOrDefault(false)) {
+            if (runCatching { rowContainer.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)) {
+                return true
+            }
+        }
+        var target: AccessibilityNodeInfo? = rowContainer ?: switchNode
+        var hops = 0
+        while (target != null && hops++ < 5) {
+            val currentTarget = target
+            if (runCatching { currentTarget.isClickable }.getOrDefault(false)) {
+                val ok = runCatching { currentTarget.performAction(AccessibilityNodeInfo.ACTION_CLICK) }.getOrDefault(false)
+                if (currentTarget !== rowContainer && currentTarget !== switchNode) recycleNode(currentTarget)
+                return ok
+            }
+            val next = runCatching { currentTarget.parent }.getOrNull()
+            if (currentTarget !== rowContainer && currentTarget !== switchNode) recycleNode(currentTarget)
+            target = next
+        }
+        if (target != null && target !== rowContainer && target !== switchNode) recycleNode(target)
+        return false
+    }
+
+    private fun isDevOrDebuggingNodeHit(firstLine: String, primary: String): Boolean {
+        if (primary.isEmpty()) return false
+        if ("use developer options" in primary ||
+            "usb debugging" in primary ||
+            "wireless debugging" in primary ||
+            "wireless adb" in primary ||
+            "allow usb debugging" in primary ||
+            "allow wireless debugging" in primary ||
+            "pair device with qr code" in primary ||
+            "pair device with pairing code" in primary ||
+            "revoke usb debugging authorizations" in primary ||
+            "revoke usb debugging authorisations" in primary ||
+            "stay awake" in primary ||
+            "oem unlocking" in primary ||
+            "bug report shortcut" in primary
+        ) {
+            return true
+        }
+        return isUsbDebuggingRowLabel(firstLine, primary) || isWifiDebuggingRowLabel(firstLine, primary)
+    }
+
+    private fun isCurrentlyDevOrDebuggingScreen(
+        root: AccessibilityNodeInfo?,
+        evCls: String,
+        rootCls: String
+    ): Boolean {
+        if (TamperGuardPolicy.isDevOrDebuggingClassName(evCls) ||
+            TamperGuardPolicy.isDevOrDebuggingClassName(rootCls)
+        ) {
+            return true
+        }
+        if (root == null || root.packageName?.toString() == packageName) return false
+        for (q in arrayOf("Use developer options", "USB debugging", "Wireless debugging", "Allow USB debugging", "Allow wireless debugging")) {
+            val matches = runCatching { root.findAccessibilityNodeInfosByText(q) }.getOrNull() ?: continue
+            var hit = false
+            for (n in matches) {
+                if (!hit && runCatching { n.isVisibleToUser }.getOrDefault(false)) {
+                    val cls = n.safeClassName()?.toString().orEmpty()
+                    if (!cls.contains("EditText", ignoreCase = true)) {
+                        hit = true
+                    }
+                }
+                recycleNode(n)
+            }
+            if (hit) return true
+        }
+        return false
+    }
+
+    private fun handleZeroRaceSettingsFastPath(ev: AccessibilityEvent, pkg: String): Boolean {
+        if (pkg == packageName) return false
+        val evType = ev.eventType
+        val evCls = ev.className?.toString().orEmpty()
+
+        if (evType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && isSettingsPkg(pkg)) {
+            if (evCls.isNotBlank() &&
+                !evCls.startsWith("android.widget.") &&
+                !evCls.startsWith("android.view.") &&
+                !evCls.startsWith("androidx.")
+            ) {
+                lastSettingsWindowClass = evCls
+            }
+            // Synchronous Tier 1 background enforcement only; Tier 2 never hijacks App Info / Uninstall
+            if (shouldProtectDebugging() && TamperGuardPolicy.hasWriteSecureSettings(this)) {
+                TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+            }
+        }
+
+        val dtOn = shouldBlockDateTime()
+        val dbgOn = shouldProtectDebugging()
+        if (!dtOn && !dbgOn) {
+            return false
+        }
+
+        if (dbgOn && checkAdbConfirmationDialog(ev, pkg)) {
+            if (isAutoDisableAdbModeActive() && !isProtectedSelfTamperContext(null, ev, pkg)) {
+                triggerAutoDisableAdbStep()
+                return false
+            }
+            return true
+        }
+
+        if (evType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+            if (handlePreemptiveSettingsSearchTextChanged(ev, pkg)) {
+                return true
+            }
+        }
+
+        if (evType == AccessibilityEvent.TYPE_VIEW_CLICKED || evType == AccessibilityEvent.TYPE_VIEW_FOCUSED) {
+            if (handlePreemptiveClickOrFocusTamper(ev, pkg)) {
+                return true
+            }
+            if (evType == AccessibilityEvent.TYPE_VIEW_FOCUSED) {
+                return false
+            }
+        }
+
+        val shouldScanTree = evType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            evType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            evType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+            evType == AccessibilityEvent.TYPE_VIEW_SCROLLED
+
+        val isRelevantPkg = pkg != "com.android.systemui" ||
+            evType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            evType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            evType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+            TamperGuardPolicy.isDateTimeClassName(evCls) ||
+            TamperGuardPolicy.isDevOrDebuggingClassName(evCls)
+
+        if (isRelevantPkg && shouldScanTree) {
+            val rootNow = runCatching { rootInActiveWindow }.getOrNull() ?: ev.source
+            val ownsRootNow = rootNow != null && rootNow !== ev.source
+            try {
+                if (rootNow?.packageName?.toString() == packageName) return false
+                val rootCls = rootNow?.safeClassName()?.toString().orEmpty()
+                if (dtOn && enforceDateTimeScreenBlock(rootNow, evCls, rootCls, pkg)) {
+                    startSettingsPoll()
+                    return true
+                }
+                if (dbgOn && (isSettingsPkg(pkg) || pkg == "android" || pkg == "com.android.systemui" || TamperGuardPolicy.isDevOrDebuggingClassName(evCls))) {
+                    if (isAutoDisableAdbModeActive()) {
+                        if (isProtectedSelfTamperContext(rootNow, ev, pkg)) {
+                            stopAutoDisableAdbFlow()
+                            lastSettingsWindowClass = ""
+                            return false
+                        }
+                        if (rootNow != null &&
+                            isCurrentlyDevOrDebuggingScreen(rootNow, evCls, rootCls) &&
+                            (evType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                                evType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                                evType == AccessibilityEvent.TYPE_VIEW_SCROLLED)
+                        ) {
+                            stepAutoDisableAdbOnRoot(rootNow)
+                        }
+                        return false
+                    } else if (enforceDevOrDebuggingScreenBlock(ev, pkg, rootNow)) {
+                        startSettingsPoll()
+                        return true
+                    }
+                }
+            } finally {
+                if (ownsRootNow) recycleNode(rootNow)
+            }
+        }
+
+        return false
+    }
+
+    private fun stepAutoDisableAdbOnRoot(root: AccessibilityNodeInfo): Boolean {
+        val rPkg = root.packageName?.toString().orEmpty()
+        if (rPkg == packageName || isProtectedSelfTamperContext(root, null, rPkg)) {
+            if (isProtectedSelfTamperContext(root, null, rPkg)) {
+                stopAutoDisableAdbFlow()
+            }
+            return false
+        }
+        if (!usbAdbIsOn() && !wifiAdbIsOn()) {
+            completeAutoDisableAdbSuccess()
+            return true
+        }
+        if (SystemClock.elapsedRealtime() >= autoDisableAdbDeadlineElapsedMs) {
+            handleAutoDisableTimeoutFailSafe()
+            return false
+        }
+
+        checkAdbConfirmationDialog(null, rPkg)
+
+        var toggledAny = false
+        if (usbAdbIsOn()) {
+            if (tryClickCheckedSwitchForRow(root, listOf("USB debugging", "Android debugging"))) {
+                toggledAny = true
+            }
+        }
+        if (wifiAdbIsOn()) {
+            if (tryClickCheckedSwitchForRow(root, listOf("Wireless debugging", "Use wireless debugging"))) {
+                toggledAny = true
+            }
+        }
+
+        if (!usbAdbIsOn() && !wifiAdbIsOn()) {
+            completeAutoDisableAdbSuccess()
+            return true
+        }
+
+        if (!toggledAny && adbIsOn() && autoDisableScrollCount < 6) {
+            val nowElapsed = SystemClock.elapsedRealtime()
+            if (nowElapsed - lastAutoDisableScrollElapsedMs >= 220L) {
+                lastAutoDisableScrollElapsedMs = nowElapsed
+                val scroller = findScrollable(root, 0, intArrayOf(150))
+                if (scroller != null) {
+                    try {
+                        if (runCatching { scroller.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD) }.getOrDefault(false)) {
+                            autoDisableScrollCount++
+                        }
+                    } finally {
+                        recycleNode(scroller)
+                    }
+                }
+            }
+        }
+        return toggledAny
+    }
+
+    private fun enforceDevOrDebuggingScreenBlock(
+        ev: AccessibilityEvent?,
+        pkg: String,
+        passedRoot: AccessibilityNodeInfo?
+    ): Boolean {
+        if (pkg == packageName) return false
+        if (!shouldProtectDebugging()) return false
+        if (pkg.isNotEmpty() && !isSettingsPkg(pkg) && pkg != "android" && pkg != "com.android.systemui") {
+            return false
+        }
+
+        val root = passedRoot ?: runCatching { rootInActiveWindow }.getOrNull() ?: return false
+        val ownsRoot = root !== passedRoot
+        if (root.packageName?.toString() == packageName) {
+            if (ownsRoot) recycleNode(root)
+            return false
+        }
+
+        val evCls = ev?.className?.toString().orEmpty()
+        val rootCls = root.safeClassName()?.toString().orEmpty()
+        val activePkg = pkg.ifEmpty { root.packageName?.toString().orEmpty() }
+        val settingsWindowCls = if (isSettingsPkg(activePkg) || activePkg.isEmpty()) lastSettingsWindowClass else ""
+
+        if (isInstallOrUpdateDialog(ev, root)) {
+            if (ownsRoot) recycleNode(root)
+            return false
+        }
+
+        if (isProtectedSelfTamperContext(root, ev, activePkg)) {
+            if (isAutoDisableAdbModeActive()) stopAutoDisableAdbFlow()
+            if (ownsRoot) recycleNode(root)
+            return false
+        }
+
+        // Tier 2 isolation: skip kicking ONLY while actually on Developer Options during the <= 6s auto-disable window.
+        // Never allow stale lastSettingsWindowClass to skip Device Admin, App Info, or Accessibility guards.
+        if (isAutoDisableAdbModeActive()) {
+            val isDevNow = isCurrentlyDevOrDebuggingScreen(root, evCls, rootCls)
+            if (isDevNow) {
+                stepAutoDisableAdbOnRoot(root)
+                if (!adbIsOn()) {
+                    tamperObserver?.evaluateNow(fromStartupOrUnlock = false, fromObserverChange = false)
+                }
+                if (ownsRoot) recycleNode(root)
+                return true
+            }
+            if (ownsRoot) recycleNode(root)
+            return false
+        }
+
+        val dm = resources.displayMetrics
+        val screenH = dm.heightPixels.coerceAtLeast(1)
+        val headerLimitY = (screenH * 0.28f).toInt()
+        val tmpRect = Rect()
+
+        var devHit = TamperGuardPolicy.isDevOrDebuggingClassName(evCls) ||
+            TamperGuardPolicy.isDevOrDebuggingClassName(rootCls) ||
+            TamperGuardPolicy.isDevOrDebuggingClassName(settingsWindowCls)
+
+        var usbTitleNode: AccessibilityNodeInfo? = null
+        var wifiTitleNode: AccessibilityNodeInfo? = null
+
+        val (rootsToInspect, ownedWinRoots) = collectSettingsRootsToInspect(root)
+
+        try {
+            for (scanRoot in rootsToInspect) {
+                val stack = java.util.ArrayDeque<AccessibilityNodeInfo>(128)
+                val visited = HashSet<Int>(160)
+                stack.addLast(scanRoot)
+                visited.add(System.identityHashCode(scanRoot))
+                var remainingVisibleBudget = 250
+
+                while (stack.isNotEmpty() && remainingVisibleBudget > 0) {
+                    val node = stack.removeLast()
+                    val isOwned = node !== scanRoot
+                    var retained = false
+                    try {
+                        val visible = runCatching { node.isVisibleToUser }.getOrDefault(true)
+                        if (!visible && node !== scanRoot) continue
+                        remainingVisibleBudget--
+
+                        val nCls = node.safeClassName()?.toString().orEmpty()
+                        if (TamperGuardPolicy.isDevOrDebuggingClassName(nCls)) {
+                            devHit = true
+                        }
+                        if (!nCls.contains("EditText", ignoreCase = true)) {
+                            val rawT = node.safeText()
+                            val rawD = node.safeDesc()
+                            val labelT = normalizeUiLabel(rawT)
+                            val lineT = firstLineLabel(rawT)
+                            val labelD = normalizeUiLabel(rawD)
+                            val lineD = firstLineLabel(rawD)
+
+                            val primary = labelT.ifEmpty { labelD }
+                            val primaryLine = lineT.ifEmpty { lineD }
+
+                            for (candidate in listOf(labelT, lineT, labelD, lineD)) {
+                                if (candidate.isEmpty()) continue
+                                if (isDevOrDebuggingNodeHit(candidate, candidate)) {
+                                    devHit = true
+                                }
+                            }
+
+                            if (primary.isNotEmpty()) {
+                                runCatching { node.getBoundsInScreen(tmpRect) }
+                                if (tmpRect.top in 0 until headerLimitY && tmpRect.bottom > 0) {
+                                    if ("developer options" in primary || "wireless debugging" in primary ||
+                                        "developer options" in labelD || "wireless debugging" in labelD
+                                    ) {
+                                        if (!hasScrollableAncestor(node) ||
+                                            primaryLine == "developer options" ||
+                                            primaryLine == "wireless debugging"
+                                        ) {
+                                            devHit = true
+                                        }
+                                    }
+                                }
+                                if (usbTitleNode == null && (isUsbDebuggingRowLabel(lineT, labelT) || isUsbDebuggingRowLabel(lineD, labelD))) {
+                                    usbTitleNode = node
+                                    if (isOwned) retained = true
+                                } else if (wifiTitleNode == null && (isWifiDebuggingRowLabel(lineT, labelT) || isWifiDebuggingRowLabel(lineD, labelD))) {
+                                    wifiTitleNode = node
+                                    if (isOwned) retained = true
+                                }
+                            }
+                        }
+
+                        val cCount = node.safeChildCount()
+                        for (i in 0 until cCount) {
+                            val child = node.safeGetChild(i) ?: continue
+                            val childVis = runCatching { child.isVisibleToUser }.getOrDefault(false)
+                            if (!childVis) {
+                                recycleNode(child)
+                                continue
+                            }
+                            if (visited.add(System.identityHashCode(child))) {
+                                stack.addLast(child)
+                            } else {
+                                recycleNode(child)
+                            }
+                        }
+                    } finally {
+                        if (isOwned && !retained) recycleNode(node)
+                    }
+                }
+                while (stack.isNotEmpty()) {
+                    val rem = stack.removeLast()
+                    if (rem !== scanRoot) recycleNode(rem)
+                }
+            }
+
+            if (!devHit) return false
+
+            if (!TamperGuardPolicy.hasWriteSecureSettings(this)) {
+                var toggledViaText = false
+                if (usbAdbIsOn()) {
+                    toggledViaText = tryClickCheckedSwitchForRow(root, listOf("USB debugging", "Android debugging"))
+                }
+                if (wifiAdbIsOn()) {
+                    if (tryClickCheckedSwitchForRow(root, listOf("Wireless debugging", "Use wireless debugging"))) {
+                        toggledViaText = true
+                    }
+                }
+                if (!toggledViaText) {
+                    for (titleNode in listOfNotNull(usbTitleNode, wifiTitleNode)) {
+                        val rowC = walkUpToRowContainer(titleNode) ?: titleNode
+                        val sw = findSwitchInRow(rowC)
                         try {
-                            if (scroller.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) adbFixScrolls++
+                            if (sw != null && runCatching { sw.isChecked }.getOrDefault(false)) {
+                                performSwitchToggleOff(sw, rowC)
+                            }
                         } finally {
-                            runCatching { scroller.safeRecycle() }
+                            recycleNode(sw)
+                            if (rowC !== titleNode) recycleNode(rowC)
                         }
                     }
                 }
-                return
             }
 
-            try {
-                val now = SystemClock.uptimeMillis()
-                if (now - lastAdbFixClick < ADB_FIX_CLICK_GAP_MS) return    // give the switch time to flip before judging
-
-                // First attempt: try finding a Switch widget in the same row container (up to 3 levels up)
-                var switchNode: AccessibilityNodeInfo? = null
-                var container: AccessibilityNodeInfo? = matchedRow
-                var depth = 0
-                while (container != null && depth++ < 3) {
-                    switchNode = findSwitchInNode(container)
-                    if (switchNode != null) break
-                    val parent = container.parent
-                    if (container != matchedRow) runCatching { container?.safeRecycle() }
-                    container = parent
-                }
-                if (container != null && container != matchedRow) runCatching { container.safeRecycle() }
-
-                if (switchNode != null && switchNode.isClickable) {
-                    lastAdbFixClick = now
-                    switchNode.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                    runCatching { switchNode.safeRecycle() }
-                    return
-                }
-
-                // Fallback: click the clickable parent of the row or the switch's parent
-                var target: AccessibilityNodeInfo? = switchNode ?: matchedRow
-                var hops = 0
-                while (target != null && !target.isClickable && hops++ < 6) {
-                    val parent = target.parent
-                    if (target != switchNode && target != matchedRow) runCatching { target?.safeRecycle() }
-                    target = parent
-                }
-                if (target == null) return
-                lastAdbFixClick = now
-                target.performAction(AccessibilityNodeInfo.ACTION_CLICK)
-                if (target != switchNode && target != matchedRow) runCatching { target.safeRecycle() }
-                if (switchNode != null && switchNode != target) runCatching { switchNode.safeRecycle() }
-            } finally {
-                runCatching { matchedRow.safeRecycle() }
-            }
+            TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+            triggerTamperCurtainAndHome(
+                title = if (isBangla()) "ডেভেলপার ও ডিবাগিং লক করা" else "Blocked: Developer & Debugging Settings Locked",
+                subtitle = if (isBangla()) "সুরক্ষা চালু থাকা অবস্থায় Developer Options ও USB/Wireless ডিবাগিং লক করা।"
+                           else "Developer Options and USB/Wireless debugging are locked while protection is active.",
+                settingsPkg = activePkg
+            )
+            return true
         } finally {
-            runCatching { root.safeRecycle() }
+            if (usbTitleNode != null && usbTitleNode !in rootsToInspect) recycleNode(usbTitleNode)
+            if (wifiTitleNode != null && wifiTitleNode !in rootsToInspect) recycleNode(wifiTitleNode)
+            for (wr in ownedWinRoots) recycleNode(wr)
+            if (ownsRoot) recycleNode(root)
         }
     }
 
@@ -7437,7 +8956,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             "contains adult content" in t || "nsfw subreddit" in t ||
             ("mature (18+)" in t && ("continue" in t || "go back" in t)))
 
-        val hasBlockedContent = keywords.any { it.length >= 4 && it in t }
+        val hasBlockedContent = (com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+            t, keywords, whitelist
+        )?.length ?: 0) >= 4
 
         if (isNsfwWarningScreen || hasBlockedContent) {
             performGlobalAction(GLOBAL_ACTION_BACK)
@@ -7469,7 +8990,11 @@ class BlockerAccessibilityService : AccessibilityService() {
                 isNsfwTagString(srcCd) || isNsfwTagString(srcText) ||
                 hasNsfwInNodeHierarchy(ev.source)
 
-            val isBlockedClick = isNsfwClick || keywords.any { it.length >= 4 && (it in evCd || it in evText || it in srcCd || it in srcText) }
+            val combinedClick = "$evCd $evText $srcCd $srcText"
+            val isBlockedClick = isNsfwClick ||
+                (com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+                    combinedClick, keywords, whitelist
+                )?.length ?: 0) >= 4
 
             if (isBlockedClick) {
                 performGlobalAction(GLOBAL_ACTION_BACK)

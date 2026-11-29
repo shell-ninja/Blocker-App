@@ -83,14 +83,26 @@ class BlockerForegroundService : Service {
     private var screenReceiverRegistered = false
     private var lastTamperAlertTs = 0L
 
+    private var timeReceiverRegistered = false
+    private val timeTamperReceiver = TimeTamperReceiver()
+
     private val screenReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             when (intent?.action) {
-                Intent.ACTION_SCREEN_ON, Intent.ACTION_USER_PRESENT -> {
+                Intent.ACTION_SCREEN_ON -> {
                     isScreenInteractive = true
+                }
+                Intent.ACTION_USER_PRESENT -> {
+                    isScreenInteractive = true
+                    MonotonicClockGuard.checkpointAll(this@BlockerForegroundService)
+                    if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this@BlockerForegroundService)) {
+                        TamperGuardPolicy.enforceAdbOffViaSecureSettings(this@BlockerForegroundService, forceWrite = true)
+                    }
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
+                    MonotonicClockGuard.checkpointAll(this@BlockerForegroundService, fromShutdown = true)
+                    TamperCurtainOverlay.dismissImmediately(this@BlockerForegroundService)
                 }
             }
         }
@@ -109,16 +121,25 @@ class BlockerForegroundService : Service {
     override fun onCreate() {
         super.onCreate()
         SystemExemptions.init(this)
+        MonotonicClockGuard.onBootCompleted(this)
+        if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this)) {
+            TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+        }
         createNotificationChannel()
         handler.postDelayed(updateCheckRunnable, 30_000L) // initial check 30s after service launch
         registerScreenReceiver()
+        registerTimeReceiver()
         startWatchdog()
     }
 
     override fun onDestroy() {
+        MonotonicClockGuard.checkpointAll(this, fromShutdown = true)
+        TamperCurtainOverlay.dismissImmediately(this)
+        TamperCurtainOverlay.cleanup(this)
         handler.removeCallbacks(updateCheckRunnable)
         stopWatchdog()
         unregisterScreenReceiver()
+        unregisterTimeReceiver()
         runCatching { updateExecutor.shutdownNow() }
         runCatching { watchdogExecutor.shutdownNow() }
         runCatching { FocusNotificationManager.cancelTimer(this) }
@@ -151,6 +172,29 @@ class BlockerForegroundService : Service {
         }
     }
 
+    private fun registerTimeReceiver() {
+        if (!timeReceiverRegistered) {
+            runCatching {
+                val filter = IntentFilter().apply {
+                    addAction(Intent.ACTION_TIME_CHANGED)
+                    addAction(Intent.ACTION_TIMEZONE_CHANGED)
+                    addAction(Intent.ACTION_SHUTDOWN)
+                }
+                registerReceiver(timeTamperReceiver, filter)
+                timeReceiverRegistered = true
+            }
+        }
+    }
+
+    private fun unregisterTimeReceiver() {
+        if (timeReceiverRegistered) {
+            runCatching {
+                unregisterReceiver(timeTamperReceiver)
+                timeReceiverRegistered = false
+            }
+        }
+    }
+
     @Volatile private var lastPrayerDndSyncElapsed = 0L
     @Volatile private var wasSessionActiveForNotif = false
 
@@ -160,6 +204,7 @@ class BlockerForegroundService : Service {
             val elapsed = android.os.SystemClock.elapsedRealtime()
             if (elapsed - lastPrayerDndSyncElapsed >= 1000L) {
                 lastPrayerDndSyncElapsed = elapsed
+                runCatching { MonotonicClockGuard.checkpointAll(this) }
                 runCatching { BlockerStore.syncPrayerAutoDnd(this) }
                 runCatching { FocusNotificationManager.onTick(this) }
                 runCatching {
@@ -184,6 +229,8 @@ class BlockerForegroundService : Service {
         watchdogFuture = null
     }
 
+    @Volatile private var lastTamperHomeKickWallMs = 0L
+
     private fun inspectForegroundState() {
         BlockerStore.checkAndApplyExpiredDelayTimers(this)
 
@@ -192,13 +239,71 @@ class BlockerForegroundService : Service {
             return
         }
 
-        val topPkg = getTopPackage() ?: return
-        if (topPkg == packageName) return
-        if (SystemExemptions.isNeverBlockPackage(this, topPkg)) return
+        val (topPkg, topCls, eventTs) = getTopActivity()
+        val pkg = topPkg ?: return
+        if (pkg == packageName) return
         val isBn = BlockerStore.popupLanguage(this) == "bn"
 
+        // High-priority anti-tamper watchdog (Layer 1 & 2 fallback):
+        // Guarded strictly against active curtain, 1800ms cooldown, and stale UsageStatsManager history.
+        val lockActive = TamperGuardPolicy.isDebuggingOrTimeLockActive(this)
+        if (lockActive && (TamperGuardPolicy.isSettingsPackage(pkg) || pkg == "com.android.systemui")) {
+            TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+
+            val svc = BlockerAccessibilityService.instance
+            val liveRootPkg = svc?.getLiveRootWindowPackage()
+            val blockedByCurtainOrCooldown = TamperCurtainOverlay.isCurrentlyShowing() ||
+                (nowElapsed - TamperGuardPolicy.lastTamperHomeKickElapsedMs) < 1_500L
+            val staleUsageStats = if (liveRootPkg != null) {
+                !TamperGuardPolicy.isSettingsPackage(liveRootPkg) && liveRootPkg != "com.android.systemui"
+            } else {
+                eventTs <= lastTamperHomeKickWallMs
+            }
+
+            if (!blockedByCurtainOrCooldown && !staleUsageStats) {
+                if (TamperGuardPolicy.isDateTimeClassName(topCls)) {
+                    if (svc != null) {
+                        svc.triggerWatchdogDateTimeBlock(topCls)
+                    } else {
+                        TamperGuardPolicy.lastTamperHomeKickElapsedMs = nowElapsed
+                        SystemExemptions.lastFocusHomeKickElapsedMs = nowElapsed
+                        lastTamperHomeKickWallMs = System.currentTimeMillis()
+                        TamperCurtainOverlay.showBriefly(
+                            this,
+                            title = if (isBn) "তারিখ ও সময় সেটিংস লক করা" else "Blocked: Date & Time Settings Locked",
+                            message = if (isBn) "সুরক্ষা সক্রিয় থাকা অবস্থায় তারিখ ও সময় পরিবর্তন করা যাবে না।"
+                                      else "Date & Time settings cannot be opened while protection is active."
+                        ) { kickToHome() }
+                        kickToHome()
+                    }
+                    return
+                }
+                if (TamperGuardPolicy.isDevOrDebuggingClassName(topCls) &&
+                    !BlockerAccessibilityService.isAutoDisableAdbModeActive()
+                ) {
+                    if (svc != null) {
+                        svc.triggerWatchdogDevOrDebuggingBlock(topCls)
+                    } else {
+                        TamperGuardPolicy.lastTamperHomeKickElapsedMs = nowElapsed
+                        SystemExemptions.lastFocusHomeKickElapsedMs = nowElapsed
+                        lastTamperHomeKickWallMs = System.currentTimeMillis()
+                        TamperCurtainOverlay.showBriefly(
+                            this,
+                            title = if (isBn) "ডেভেলপার ও ডিবাগিং লক করা" else "Blocked: Developer & Debugging Settings Locked",
+                            message = if (isBn) "সুরক্ষা সক্রিয় থাকা অবস্থায় Developer Options ও USB/Wireless ডিবাগিং লক করা।"
+                                      else "Developer Options and USB/Wireless debugging are locked while protection is active."
+                        ) { kickToHome() }
+                        kickToHome()
+                    }
+                    return
+                }
+            }
+        }
+
+        if (SystemExemptions.isNeverBlockPackage(this, pkg)) return
+
         // 1. Focus Mode Watchdog Enforcement (Immediate fallback even if accessibility is interrupted)
-        if (FocusEnforcer.inspectWatchdogForeground(this, topPkg)) {
+        if (FocusEnforcer.inspectWatchdogForeground(this, pkg)) {
             return
         }
 
@@ -211,14 +316,26 @@ class BlockerForegroundService : Service {
 
         // Blocked app enforcement fallback (even if accessibility is off/interrupted)
         val blockedApps = BlockerStore.set(this, "apps")
-        if (topPkg in blockedApps) {
-            if (SystemExemptions.isNeverBlockPackage(this, topPkg)) return
+        if (pkg in blockedApps) {
+            if (SystemExemptions.isNeverBlockPackage(this, pkg)) return
             SystemExemptions.lastFocusHomeKickElapsedMs = android.os.SystemClock.elapsedRealtime()
             kickToHome()
             showTamperAlert(
                 title = if (isBn) "অ্যাপটি বন্ধ রাখা হয়েছে" else "App Blocked",
                 message = if (isBn) "মনোযোগ ধরে রাখতে এই অ্যাপটি বন্ধ করা হয়েছে।"
                           else "This app is restricted to help maintain focus."
+            )
+            return
+        }
+
+        // Approved Browser Whitelist enforcement fallback
+        if (BrowserRegistry.isDisallowedBrowser(this, pkg)) {
+            SystemExemptions.lastFocusHomeKickElapsedMs = android.os.SystemClock.elapsedRealtime()
+            kickToHome()
+            showTamperAlert(
+                title = if (isBn) "অননুমোদিত ব্রাউজার ব্লক করা হয়েছে" else "Unapproved Browser Blocked",
+                message = if (isBn) "ব্লকারের Approved Browsers তালিকাভুক্ত নয় এমন ব্রাউজার বন্ধ করা হয়েছে।"
+                          else "Only approved browsers in Blocker settings can be opened while Protection Mode is active."
             )
         }
     }
@@ -248,19 +365,23 @@ class BlockerForegroundService : Service {
         return allowed
     }
 
-    private fun getTopPackage(): String? {
-        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+    private fun getTopActivity(): Triple<String?, String?, Long> {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return Triple(null, null, 0L)
         val now = System.currentTimeMillis()
-        val events = usm.queryEvents(now - 3000, now) ?: return null
+        val events = usm.queryEvents(now - 3000, now) ?: return Triple(null, null, 0L)
         var lastPkg: String? = null
+        var lastCls: String? = null
+        var lastTs = 0L
         val event = UsageEvents.Event()
         while (events.hasNextEvent()) {
             events.getNextEvent(event)
             if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
                 lastPkg = event.packageName
+                lastCls = event.className
+                lastTs = event.timeStamp
             }
         }
-        return lastPkg
+        return Triple(lastPkg, lastCls, lastTs)
     }
 
     private fun isInstaller(pkg: String): Boolean {

@@ -1,5 +1,6 @@
 package com.blocker.ui.components
 
+import android.os.SystemClock
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -25,7 +26,7 @@ fun formatCountdownHms(remainingSec: Long): String {
 
 /**
  * Isolated leaf countdown composable for text labels.
- * Ticks locally every second without triggering recomposition of parent screens.
+ * Ticks strictly on SystemClock.elapsedRealtime() so system clock advances cannot skip it.
  */
 @Composable
 fun LiveCountdownText(
@@ -37,17 +38,19 @@ fun LiveCountdownText(
     fontWeight: FontWeight = FontWeight.Medium,
     color: Color = NordicColors.AlertMuted
 ) {
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    val initialRemMs = remember(targetEpochMs) { (targetEpochMs - System.currentTimeMillis()).coerceAtLeast(0L) }
+    val anchorElapsedMs = remember(targetEpochMs) { SystemClock.elapsedRealtime() }
+    var elapsedNowMs by remember(targetEpochMs) { mutableStateOf(anchorElapsedMs) }
 
     LaunchedEffect(targetEpochMs) {
-        while (isActive && targetEpochMs > System.currentTimeMillis()) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
+        while (isActive && (elapsedNowMs - anchorElapsedMs) < initialRemMs) {
+            delay(500L)
+            elapsedNowMs = SystemClock.elapsedRealtime()
         }
-        nowMs = System.currentTimeMillis()
+        elapsedNowMs = SystemClock.elapsedRealtime()
     }
 
-    val remainingSec = ((targetEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
+    val remainingSec = ((initialRemMs - (elapsedNowMs - anchorElapsedMs)).coerceAtLeast(0L) / 1000L)
     val formatted = formatCountdownHms(remainingSec)
 
     Text(
@@ -63,7 +66,7 @@ fun LiveCountdownText(
 
 /**
  * Isolated leaf countdown composable for status pill badges.
- * Ticks locally every second without triggering recomposition of parent screens.
+ * Ticks strictly on SystemClock.elapsedRealtime() so system clock advances cannot skip it.
  */
 @Composable
 fun LiveCountdownBadge(
@@ -73,17 +76,19 @@ fun LiveCountdownBadge(
     tone: BadgeTone = BadgeTone.WARN,
     small: Boolean = true
 ) {
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    val initialRemMs = remember(targetEpochMs) { (targetEpochMs - System.currentTimeMillis()).coerceAtLeast(0L) }
+    val anchorElapsedMs = remember(targetEpochMs) { SystemClock.elapsedRealtime() }
+    var elapsedNowMs by remember(targetEpochMs) { mutableStateOf(anchorElapsedMs) }
 
     LaunchedEffect(targetEpochMs) {
-        while (isActive && targetEpochMs > System.currentTimeMillis()) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
+        while (isActive && (elapsedNowMs - anchorElapsedMs) < initialRemMs) {
+            delay(500L)
+            elapsedNowMs = SystemClock.elapsedRealtime()
         }
-        nowMs = System.currentTimeMillis()
+        elapsedNowMs = SystemClock.elapsedRealtime()
     }
 
-    val remainingSec = ((targetEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
+    val remainingSec = ((initialRemMs - (elapsedNowMs - anchorElapsedMs)).coerceAtLeast(0L) / 1000L)
     val formatted = formatCountdownHms(remainingSec)
 
     StatusPillBadge(

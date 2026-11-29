@@ -13,6 +13,10 @@ data class CompiledRuleSnapshot(
     val blockedApps: Set<String> = emptySet(),
     val blockedDomains: Set<String> = emptySet(),
     val blockedKeywords: Set<String> = emptySet(),
+    val builtinDomains: Set<String> = emptySet(),
+    val builtinKeywords: Set<String> = emptySet(),
+    val builtinDomainCount: Int = 0,
+    val builtinKeywordCount: Int = 0,
     val whitelist: Set<String> = emptySet(),
     val isProtectionActive: Boolean = false,
     val isShieldActive: Boolean = true,
@@ -58,10 +62,15 @@ object RuleSnapshotHolder {
 
     fun syncFromStore(context: Context): CompiledRuleSnapshot {
         val allowed = BlockerStore.focusApps(context)
+        val enc = EncryptedBlocklistLoader.current
         val updated = CompiledRuleSnapshot(
             blockedApps = BlockerStore.set(context, "apps"),
             blockedDomains = BlockerStore.set(context, "domains"),
             blockedKeywords = BlockerStore.set(context, "keywords"),
+            builtinDomains = enc.domainSet,
+            builtinKeywords = enc.keywordSet,
+            builtinDomainCount = enc.domainSet.size,
+            builtinKeywordCount = enc.keywordSet.size,
             whitelist = BlockerStore.set(context, "whitelist"),
             isProtectionActive = BlockerStore.active(context),
             isShieldActive = BlockerStore.shield(context),
@@ -96,21 +105,22 @@ object RuleSnapshotHolder {
 
 object MappedBlocklistEngine {
     fun load(context: Context): Boolean {
+        EncryptedBlocklistLoader.initAsync(context)
         return runCatching {
+            val customDomains = BlockerStore.set(context, "domains")
+            val customKeywords = BlockerStore.set(context, "keywords")
             val binFile = File(context.filesDir, "blocklist.bin")
-            if (!binFile.exists() || binFile.length() == 0L) {
-                runCatching {
-                    context.assets.open("blocklist.bin").use { input ->
-                        binFile.outputStream().use { output -> input.copyTo(output) }
-                    }
-                }
+            if (customDomains.isEmpty() && customKeywords.isEmpty()) {
+                if (binFile.exists()) runCatching { binFile.delete() }
+                NativeBlockerBridge.unload()
+                return true
             }
             if (binFile.exists() && binFile.length() > 0L) {
                 NativeBlockerBridge.load(binFile)
-                true
             } else {
-                false
+                BlockerStore.syncBinaryBlocklist(context)
             }
+            true
         }.getOrDefault(false)
     }
 }

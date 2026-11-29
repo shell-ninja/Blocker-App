@@ -99,7 +99,7 @@ fun UpdateModal(
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
-                                text = "${rel.tagName} • Installed: v${BlockerStore.APP_VERSION}",
+                                text = "${rel.tagName} • Installed: ${BlockerStore.APP_VERSION}",
                                 color = CyberTextSub,
                                 fontSize = 12.sp
                             )

@@ -393,9 +393,9 @@ object SecureTime {
 
 /** Shared state between the RN module, accessibility service and device admin receiver. */
 object BlockerStore {
-    const val APP_VERSION = "1.0.7"
-    const val DISPLAY_VERSION = "1.0.7"
-    const val BUILD_NUMBER = 100
+    const val APP_VERSION = "1.0.7.1"
+    const val DISPLAY_VERSION = "1.0.7.1"
+    const val BUILD_NUMBER = 147
     const val NOTIFICATION_ID_BANKING_MODE = 1005
     const val DAY_MS = 86_400_000L
     const val DEBUG_UNLOCK_DURATION_MS = 3000L
@@ -477,14 +477,44 @@ object BlockerStore {
         return true
     }
 
+    fun startMonotonicPendingTarget(c: Context, key: String, durationMs: Long): Long =
+        MonotonicClockGuard.startTimer(c, key, durationMs)
+
+    fun isTimerExpired(c: Context, key: String, legacyTargetMs: Long): Boolean {
+        val maxSpan = if (isTimerDebug()) resolveUnlockDelayDurationMs(c) else DAY_MS * 2L
+        if (legacyTargetMs <= 0L && !MonotonicClockGuard.hasTimer(c, key)) return false
+        if (legacyTargetMs > 0L) MonotonicClockGuard.ensureTimerAnchored(c, key, legacyTargetMs, maxSpan)
+        return MonotonicClockGuard.getRemainingMs(c, key) <= 0L
+    }
+
+    fun getTimerRemainingMs(
+        c: Context,
+        key: String,
+        legacyTargetMs: Long,
+        maxSpanMs: Long = if (isTimerDebug()) resolveUnlockDelayDurationMs(c) else DAY_MS * 2L
+    ): Long {
+        if (legacyTargetMs <= 0L && !MonotonicClockGuard.hasTimer(c, key)) return 0L
+        if (legacyTargetMs > 0L) MonotonicClockGuard.ensureTimerAnchored(c, key, legacyTargetMs, maxSpanMs)
+        return MonotonicClockGuard.getRemainingMs(c, key)
+    }
+
+    fun getProjectedPendingWallTarget(c: Context, key: String): Long {
+        val legacy = prefs(c).getLong(key, 0L)
+        if (legacy <= 0L && !MonotonicClockGuard.hasTimer(c, key)) return 0L
+        val maxSpan = if (isTimerDebug()) resolveUnlockDelayDurationMs(c) else DAY_MS * 2L
+        if (legacy > 0L) MonotonicClockGuard.ensureTimerAnchored(c, key, legacy, maxSpan)
+        return MonotonicClockGuard.getProjectedTargetWallMs(c, key)
+    }
+
     fun autoClampStuckTimers(c: Context) {
         if (!isTimerDebug()) return
+        val maxAllowed = resolveUnlockDelayDurationMs(c)
+        MonotonicClockGuard.clampAllToMax(c, maxAllowed)
         val p = prefs(c)
         val now = System.currentTimeMillis()
         var changed = false
         val editor = p.edit()
         val all = p.all
-        val maxAllowed = resolveUnlockDelayDurationMs(c)
         for ((key, value) in all) {
             if (key.startsWith("pending_") || key.contains("unlock") || key.contains("cooldown")) {
                 val target = (value as? Number)?.toLong() ?: continue
@@ -512,16 +542,19 @@ object BlockerStore {
         for ((k, v) in all) {
             if (k == "pending_protection" || k == "pending_setting_focus_apps" || k.startsWith("pending_setting_sched_apps_")) {
                 val target = (v as? Number)?.toLong() ?: continue
-                if (target != 0L && now >= target) {
+                if (target != 0L && isTimerExpired(c, k, target)) {
                     val baseKey = k.removePrefix("pending_")
                     editor.remove(k)
-                    editor.putLong("open_$baseKey", now + GUARD_WINDOW_MS)
+                    MonotonicClockGuard.cancelTimer(c, k)
+                    val openTarget = MonotonicClockGuard.startTimer(c, "open_$baseKey", GUARD_WINDOW_MS)
+                    editor.putLong("open_$baseKey", openTarget)
                     changed = true
                 }
             } else if (k.startsWith("open_")) {
                 val openUntil = (v as? Number)?.toLong() ?: continue
-                if (openUntil != 0L && now >= openUntil) {
+                if (openUntil != 0L && getTimerRemainingMs(c, k, openUntil, GUARD_WINDOW_MS) <= 0L) {
                     editor.remove(k)
+                    MonotonicClockGuard.cancelTimer(c, k)
                     changed = true
                 }
             }
@@ -567,11 +600,21 @@ object BlockerStore {
     fun powerOffCooldownUntil(c: Context): Long = prefs(c).getLong("pending_power_off_cooldown", 0L)
     fun setPowerOffCooldown(c: Context, target: Long) {
         val current = prefs(c).getLong("pending_power_off_cooldown", 0L)
-        if (current > 0L && current > System.currentTimeMillis()) return
-        prefs(c).edit().putLong("pending_power_off_cooldown", target).apply()
+        if (getTimerRemainingMs(c, "pending_power_off_cooldown", current) > 0L) return
+        val dur = (target - SecureTime.now(c)).coerceAtLeast(1000L)
+        val projected = MonotonicClockGuard.startTimer(c, "pending_power_off_cooldown", dur)
+        prefs(c).edit().putLong("pending_power_off_cooldown", projected).apply()
+        updateIntegrityHmac(c)
+    }
+    fun startPowerOffCooldown(c: Context, durationMs: Long) {
+        val current = prefs(c).getLong("pending_power_off_cooldown", 0L)
+        if (getTimerRemainingMs(c, "pending_power_off_cooldown", current) > 0L) return
+        val projected = MonotonicClockGuard.startTimer(c, "pending_power_off_cooldown", durationMs)
+        prefs(c).edit().putLong("pending_power_off_cooldown", projected).apply()
         updateIntegrityHmac(c)
     }
     fun cancelPowerOffCooldown(c: Context) {
+        MonotonicClockGuard.cancelTimer(c, "pending_power_off_cooldown")
         prefs(c).edit().remove("pending_power_off_cooldown").apply()
         updateIntegrityHmac(c)
     }
@@ -579,26 +622,51 @@ object BlockerStore {
     fun pendingFocusUnlockUntil(c: Context): Long = prefs(c).getLong("pending_focus_unlock", 0L)
     fun setPendingFocusUnlock(c: Context, target: Long) {
         val current = prefs(c).getLong("pending_focus_unlock", 0L)
-        if (current > 0L && current > System.currentTimeMillis()) return
-        prefs(c).edit().putLong("pending_focus_unlock", target).apply()
+        if (getTimerRemainingMs(c, "pending_focus_unlock", current) > 0L) return
+        val dur = (target - SecureTime.now(c)).coerceAtLeast(1000L)
+        val projected = MonotonicClockGuard.startTimer(c, "pending_focus_unlock", dur)
+        prefs(c).edit().putLong("pending_focus_unlock", projected).apply()
+        updateIntegrityHmac(c)
+    }
+    fun startPendingFocusUnlock(c: Context, durationMs: Long) {
+        val current = prefs(c).getLong("pending_focus_unlock", 0L)
+        if (getTimerRemainingMs(c, "pending_focus_unlock", current) > 0L) return
+        val projected = MonotonicClockGuard.startTimer(c, "pending_focus_unlock", durationMs)
+        prefs(c).edit().putLong("pending_focus_unlock", projected).apply()
         updateIntegrityHmac(c)
     }
     fun cancelPendingFocusUnlock(c: Context) {
+        MonotonicClockGuard.cancelTimer(c, "pending_focus_unlock")
         prefs(c).edit().remove("pending_focus_unlock").apply()
         updateIntegrityHmac(c)
     }
 
     fun scheduleUnlockTarget(c: Context, id: String): Long = prefs(c).getLong("pending_sched_unlock_$id", 0L)
     fun setScheduleUnlockTarget(c: Context, id: String, target: Long, action: String = "delete") {
-        val current = prefs(c).getLong("pending_sched_unlock_$id", 0L)
-        if (current > 0L && current > System.currentTimeMillis()) return
+        val key = "pending_sched_unlock_$id"
+        val current = prefs(c).getLong(key, 0L)
+        if (getTimerRemainingMs(c, key, current) > 0L) return
+        val dur = (target - SecureTime.now(c)).coerceAtLeast(1000L)
+        val projected = MonotonicClockGuard.startTimer(c, key, dur)
         prefs(c).edit()
-            .putLong("pending_sched_unlock_$id", target)
+            .putLong(key, projected)
+            .putString("pending_sched_action_$id", action)
+            .apply()
+        updateIntegrityHmac(c)
+    }
+    fun startScheduleUnlock(c: Context, id: String, durationMs: Long, action: String = "delete") {
+        val key = "pending_sched_unlock_$id"
+        val current = prefs(c).getLong(key, 0L)
+        if (getTimerRemainingMs(c, key, current) > 0L) return
+        val projected = MonotonicClockGuard.startTimer(c, key, durationMs)
+        prefs(c).edit()
+            .putLong(key, projected)
             .putString("pending_sched_action_$id", action)
             .apply()
         updateIntegrityHmac(c)
     }
     fun cancelScheduleUnlock(c: Context, id: String) {
+        MonotonicClockGuard.cancelTimer(c, "pending_sched_unlock_$id")
         prefs(c).edit()
             .remove("pending_sched_unlock_$id")
             .remove("pending_sched_action_$id")
@@ -610,28 +678,41 @@ object BlockerStore {
         prefs(c).getLong("pending_setting_$key", 0L)
 
     fun setSettingUnlockTarget(c: Context, key: String, target: Long) {
-        val current = prefs(c).getLong("pending_setting_$key", 0L)
-        if (current > 0L && current > System.currentTimeMillis()) return
-        prefs(c).edit().putLong("pending_setting_$key", target).apply()
+        val pKey = "pending_setting_$key"
+        val current = prefs(c).getLong(pKey, 0L)
+        if (getTimerRemainingMs(c, pKey, current) > 0L) return
+        val dur = (target - System.currentTimeMillis()).coerceAtLeast(1000L)
+        val projected = MonotonicClockGuard.startTimer(c, pKey, dur)
+        prefs(c).edit().putLong(pKey, projected).apply()
+        updateIntegrityHmac(c)
+    }
+
+    fun startSettingUnlock(c: Context, key: String, durationMs: Long) {
+        val pKey = "pending_setting_$key"
+        val current = prefs(c).getLong(pKey, 0L)
+        if (getTimerRemainingMs(c, pKey, current) > 0L) return
+        val projected = MonotonicClockGuard.startTimer(c, pKey, durationMs)
+        prefs(c).edit().putLong(pKey, projected).apply()
         updateIntegrityHmac(c)
     }
 
     fun cancelSettingUnlockTarget(c: Context, key: String) {
+        MonotonicClockGuard.cancelTimer(c, "pending_setting_$key")
         prefs(c).edit().remove("pending_setting_$key").apply()
         updateIntegrityHmac(c)
     }
 
     fun isSettingGuardOpen(c: Context, key: String): Boolean {
-        val now = System.currentTimeMillis()
         val openUntil = prefs(c).getLong("open_setting_$key", 0L)
-        return openUntil > now
+        return getTimerRemainingMs(c, "open_setting_$key", openUntil, GUARD_WINDOW_MS) > 0L
     }
 
     fun openSettingGuardWindow(c: Context, key: String) {
-        val now = System.currentTimeMillis()
+        MonotonicClockGuard.cancelTimer(c, "pending_setting_$key")
+        val projected = MonotonicClockGuard.startTimer(c, "open_setting_$key", GUARD_WINDOW_MS)
         prefs(c).edit()
             .remove("pending_setting_$key")
-            .putLong("open_setting_$key", now + GUARD_WINDOW_MS)
+            .putLong("open_setting_$key", projected)
             .apply()
         updateIntegrityHmac(c)
     }
@@ -714,23 +795,15 @@ object BlockerStore {
         Executors.newSingleThreadExecutor().execute {
             try {
                 val binFile = File(c.filesDir, "blocklist.bin")
-                if (!binFile.exists()) {
-                    try {
-                        c.assets.open("blocklist.bin").use { input ->
-                            binFile.outputStream().use { output ->
-                                input.copyTo(output)
-                            }
-                        }
-                    } catch (_: Throwable) {}
-                }
                 val d = set(c, "domains").toTypedArray()
                 val k = (set(c, "keywords") - RETIRED_KEYWORDS).toTypedArray()
                 if (d.isNotEmpty() || k.isNotEmpty()) {
                     if (NativeBlockerBridge.compileBinary(d, k, binFile.absolutePath)) {
                         NativeBlockerBridge.load(binFile)
                     }
-                } else if (binFile.exists() && !NativeBlockerBridge.isEngineReady()) {
-                    NativeBlockerBridge.load(binFile)
+                } else {
+                    if (binFile.exists()) runCatching { binFile.delete() }
+                    NativeBlockerBridge.unload()
                 }
             } catch (_: Throwable) {}
         }
@@ -739,11 +812,25 @@ object BlockerStore {
     /** Apps blocked out of the box. Mirrored by DEFAULT_BLOCKED_APPS in ProtectionManager.ts. */
     val DEFAULT_BLOCKED_APPS = setOf("com.streamdev.aiostreamer", "org.xbmc.kodi")
 
+    private const val ASSET_BLOCKLIST_VERSION = 147
+
     /** Adds the default blocks exactly once, so a later (delayed) unblock is not undone. Safe to call repeatedly. */
     fun seedDefaultApps(c: Context) {
         val p = prefs(c)
         if (p.getBoolean("default_apps_seeded_v1", false)) return
         p.edit().putStringSet("apps", set(c, "apps") + DEFAULT_BLOCKED_APPS).putBoolean("default_apps_seeded_v1", true).apply()
+    }
+
+    /** Removes any legacy unencrypted asset blocklist binary on upgrade while preserving custom rules. */
+    fun seedDefaultKeywordsMigration(c: Context) {
+        val p = prefs(c)
+        if (p.getInt("asset_blocklist_ver", 0) < ASSET_BLOCKLIST_VERSION) {
+            if (set(c, "domains").isEmpty() && set(c, "keywords").isEmpty()) {
+                runCatching { File(c.filesDir, "blocklist.bin").delete() }
+                runCatching { NativeBlockerBridge.unload() }
+            }
+            p.edit().putInt("asset_blocklist_ver", ASSET_BLOCKLIST_VERSION).apply()
+        }
     }
 
     val DEFAULT_FOCUS_APPS = setOf("com.whatsapp", "com.facebook.orca", "com.google.android.apps.translate")
@@ -819,13 +906,26 @@ object BlockerStore {
         prefs(c).getLong("pending_prayer_unlock_$slotId", 0L)
 
     fun setPendingPrayerUnlock(c: Context, slotId: String, target: Long) {
-        val current = prefs(c).getLong("pending_prayer_unlock_$slotId", 0L)
-        if (current > 0L && current > System.currentTimeMillis()) return
-        prefs(c).edit().putLong("pending_prayer_unlock_$slotId", target).apply()
+        val key = "pending_prayer_unlock_$slotId"
+        val current = prefs(c).getLong(key, 0L)
+        if (getTimerRemainingMs(c, key, current) > 0L) return
+        val dur = (target - SecureTime.now(c)).coerceAtLeast(1000L)
+        val projected = MonotonicClockGuard.startTimer(c, key, dur)
+        prefs(c).edit().putLong(key, projected).apply()
+        updateIntegrityHmac(c)
+    }
+
+    fun startPendingPrayerUnlock(c: Context, slotId: String, durationMs: Long) {
+        val key = "pending_prayer_unlock_$slotId"
+        val current = prefs(c).getLong(key, 0L)
+        if (getTimerRemainingMs(c, key, current) > 0L) return
+        val projected = MonotonicClockGuard.startTimer(c, key, durationMs)
+        prefs(c).edit().putLong(key, projected).apply()
         updateIntegrityHmac(c)
     }
 
     fun cancelPendingPrayerUnlock(c: Context, slotId: String) {
+        MonotonicClockGuard.cancelTimer(c, "pending_prayer_unlock_$slotId")
         prefs(c).edit().remove("pending_prayer_unlock_$slotId").apply()
         updateIntegrityHmac(c)
     }
@@ -872,16 +972,30 @@ object BlockerStore {
         }
     }
 
+    fun startQuickFocusTimer(c: Context, durationMs: Long): Long {
+        val projected = MonotonicClockGuard.startTimer(c, "focus_until", durationMs)
+        prefs(c).edit().putLong("focus_until", projected).apply()
+        updateIntegrityHmac(c)
+        return projected
+    }
+
+    fun clearQuickFocusTimer(c: Context) {
+        MonotonicClockGuard.cancelTimer(c, "focus_until")
+        prefs(c).edit().putLong("focus_until", 0L).apply()
+        updateIntegrityHmac(c)
+    }
+
     fun focusActive(c: Context): Boolean {
-        val manualActive = focusUntil(c) > SecureTime.now(c)
+        val fUntil = focusUntil(c)
+        val manualActive = fUntil > 0L && getTimerRemainingMs(c, "focus_until", fUntil, 30L * DAY_MS) > 0L
         val schedActive = anyScheduleActiveNow(c)
         val prayerActive = anyPrayerActiveNow(c)
         return manualActive || schedActive || prayerActive
     }
 
     fun focusRemainingMs(c: Context): Long = runCatching {
-        val now = SecureTime.now(c)
-        val untilMs = (focusUntil(c) - now).coerceAtLeast(0L)
+        val fUntil = focusUntil(c)
+        val untilMs = if (fUntil > 0L) getTimerRemainingMs(c, "focus_until", fUntil, 30L * DAY_MS) else 0L
         val schedMs = schedules(c)
             .filter { it.isRunningAt() }
             .map { it.getRemainingMillisNow() }
@@ -901,8 +1015,12 @@ object BlockerStore {
     }
 
     fun pendingUntil(c: Context, key: String) = prefs(c).getLong("pending_$key", 0L)
-    fun guardOpen(c: Context, key: String) = prefs(c).getLong("open_$key", 0L) > SecureTime.now(c)
+    fun guardOpen(c: Context, key: String): Boolean {
+        val openUntil = prefs(c).getLong("open_$key", 0L)
+        return getTimerRemainingMs(c, "open_$key", openUntil, GUARD_WINDOW_MS) > 0L
+    }
     fun consumeGuard(c: Context, key: String) {
+        MonotonicClockGuard.cancelTimer(c, "open_$key")
         prefs(c).edit().remove("open_$key").apply()
         updateIntegrityHmac(c)
     }
@@ -920,8 +1038,10 @@ object BlockerStore {
 
     fun studyRemainingMs(c: Context): Long {
         advanceStudyState(c)
-        val until = prefs(c).getLong("study_until", 0L)
-        return (until - SecureTime.now(c)).coerceAtLeast(0L)
+        val p = prefs(c)
+        if (!p.getBoolean("study_active", false)) return 0L
+        val until = p.getLong("study_until", 0L)
+        return getTimerRemainingMs(c, "study_until", until, DAY_MS)
     }
 
     fun studyTotalRounds(c: Context): Int = prefs(c).getInt("study_total_rounds", 4)
@@ -944,6 +1064,7 @@ object BlockerStore {
         val bm = breakMinutes.coerceIn(0, 60)
         val rounds = totalRounds.coerceIn(1, 12)
         val now = SecureTime.now(c)
+        val projected = MonotonicClockGuard.startTimer(c, "study_until", fm * 60_000L)
         prefs(c).edit()
             .putBoolean("study_active", true)
             .putInt("study_focus_minutes", fm)
@@ -952,7 +1073,7 @@ object BlockerStore {
             .putInt("study_current_round", 1)
             .putBoolean("study_is_break", false)
             .putLong("study_started_at", now)
-            .putLong("study_until", now + fm * 60_000L)
+            .putLong("study_until", projected)
             .apply()
         updateIntegrityHmac(c)
         muteNotifications(c)
@@ -960,6 +1081,7 @@ object BlockerStore {
     }
 
     fun endStudySession(c: Context) {
+        MonotonicClockGuard.cancelTimer(c, "study_until")
         prefs(c).edit()
             .putBoolean("study_active", false)
             .putLong("study_until", 0L)
@@ -978,12 +1100,12 @@ object BlockerStore {
         val currentRound = p.getInt("study_current_round", 1)
         val focusMin = p.getInt("study_focus_minutes", 25)
         val nextRound = currentRound + 1
-        val now = SecureTime.now(c)
         if (nextRound <= totalRounds) {
+            val projected = MonotonicClockGuard.startTimer(c, "study_until", focusMin * 60_000L)
             p.edit()
                 .putBoolean("study_is_break", false)
                 .putInt("study_current_round", nextRound)
-                .putLong("study_until", now + focusMin * 60_000L)
+                .putLong("study_until", projected)
                 .apply()
             updateIntegrityHmac(c)
         } else {
@@ -996,8 +1118,7 @@ object BlockerStore {
         val p = prefs(c)
         if (!p.getBoolean("study_active", false)) return
         val until = p.getLong("study_until", 0L)
-        val now = SecureTime.now(c)
-        if (now < until) return
+        if (until > 0L && getTimerRemainingMs(c, "study_until", until, DAY_MS) > 0L) return
 
         val totalRounds = p.getInt("study_total_rounds", 4)
         val currentRound = p.getInt("study_current_round", 1)
@@ -1007,9 +1128,10 @@ object BlockerStore {
 
         if (!isBreak) {
             if (currentRound < totalRounds && breakMin > 0) {
+                val projected = MonotonicClockGuard.startTimer(c, "study_until", breakMin * 60_000L)
                 p.edit()
                     .putBoolean("study_is_break", true)
-                    .putLong("study_until", now + breakMin * 60_000L)
+                    .putLong("study_until", projected)
                     .apply()
                 updateIntegrityHmac(c)
             } else {
@@ -1018,10 +1140,11 @@ object BlockerStore {
         } else {
             val nextRound = currentRound + 1
             if (nextRound <= totalRounds) {
+                val projected = MonotonicClockGuard.startTimer(c, "study_until", focusMin * 60_000L)
                 p.edit()
                     .putBoolean("study_is_break", false)
                     .putInt("study_current_round", nextRound)
-                    .putLong("study_until", now + focusMin * 60_000L)
+                    .putLong("study_until", projected)
                     .apply()
                 updateIntegrityHmac(c)
             } else {
@@ -1249,6 +1372,45 @@ object BlockerStore {
         prefs(c).getBoolean("suppress_notifications_in_focus", true)
     fun setSuppressNotificationsInFocus(c: Context, enabled: Boolean) =
         prefs(c).edit().putBoolean("suppress_notifications_in_focus", enabled).apply()
+
+    fun enforceBrowserWhitelist(c: Context): Boolean =
+        prefs(c).getBoolean("enforce_browser_whitelist", true)
+
+    fun setEnforceBrowserWhitelist(c: Context, enabled: Boolean) {
+        prefs(c).edit().putBoolean("enforce_browser_whitelist", enabled).apply()
+        updateIntegrityHmac(c)
+    }
+
+    fun approvedBrowsers(c: Context): Set<String> {
+        val p = prefs(c)
+        if (!p.getBoolean("approved_browsers_seeded_v1", false)) {
+            val defaults = BrowserRegistry.DEFAULT_APPROVED_BROWSER_PACKAGES.toHashSet()
+            p.edit()
+                .putStringSet("approved_browsers", defaults)
+                .putBoolean("approved_browsers_seeded_v1", true)
+                .apply()
+            return defaults
+        }
+        return p.getStringSet("approved_browsers", emptySet())
+            ?.map { it.lowercase() }
+            ?.toSet()
+            ?: emptySet()
+    }
+
+    fun isBrowserApproved(c: Context, pkg: String): Boolean =
+        pkg.trim().lowercase() in approvedBrowsers(c)
+
+    fun setBrowserApproved(c: Context, pkg: String, approved: Boolean) {
+        val lower = pkg.trim().lowercase()
+        if (lower.isEmpty()) return
+        val next = approvedBrowsers(c).toMutableSet()
+        if (approved) next.add(lower) else next.remove(lower)
+        prefs(c).edit()
+            .putStringSet("approved_browsers", HashSet(next))
+            .putBoolean("approved_browsers_seeded_v1", true)
+            .apply()
+        updateIntegrityHmac(c)
+    }
 
     fun appLimits(c: Context): Map<String, Int> = runCatching {
         val json = prefs(c).getString("app_limits", "{}") ?: "{}"

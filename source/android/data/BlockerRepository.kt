@@ -130,6 +130,20 @@ data class SecurityLockState(
     val isAppUnlocked: Boolean = false
 )
 
+data class InstalledBrowserUiItem(
+    val packageName: String,
+    val label: String,
+    val isApproved: Boolean,
+    val isDefaultApproved: Boolean,
+    val pendingUnlockUntil: Long = 0L
+)
+
+data class BrowserWhitelistState(
+    val enforceWhitelist: Boolean = true,
+    val pendingDisableUntil: Long = 0L,
+    val browsers: List<InstalledBrowserUiItem> = emptyList()
+)
+
 data class StatsState(
     val tamperCount: Int = 0,
     val nsfwCount: Int = 0,
@@ -158,6 +172,9 @@ class BlockerRepository(private val context: Context) {
     private val _distractionShield = MutableStateFlow(DistractionShieldState())
     val distractionShield: StateFlow<DistractionShieldState> = _distractionShield.asStateFlow()
 
+    private val _browserWhitelistState = MutableStateFlow(BrowserWhitelistState())
+    val browserWhitelistState: StateFlow<BrowserWhitelistState> = _browserWhitelistState.asStateFlow()
+
     private val _securityLockState = MutableStateFlow(SecurityLockState())
     val securityLockState: StateFlow<SecurityLockState> = _securityLockState.asStateFlow()
 
@@ -173,6 +190,8 @@ class BlockerRepository(private val context: Context) {
     private val _blockedKeywords = MutableStateFlow<Set<String>>(emptySet())
     val blockedKeywords: StateFlow<Set<String>> = _blockedKeywords.asStateFlow()
 
+    val builtinBlocklistCounts: StateFlow<Pair<Int, Int>> = EncryptedBlocklistLoader.countsFlow
+
     private val _statsState = MutableStateFlow(StatsState())
     val statsState: StateFlow<StatsState> = _statsState.asStateFlow()
 
@@ -183,25 +202,23 @@ class BlockerRepository(private val context: Context) {
     val updateState: StateFlow<UpdateState> = updateManager.updateState
 
     fun hasActiveTimer(): Boolean {
-        val now = System.currentTimeMillis()
         if (_focusState.value.active || _studyState.value.active) return true
-        if (_focusState.value.pendingUnlockUntil > now) return true
-        if (_focusState.value.pendingScheduleUnlocks.values.any { it > now }) return true
-        if (_focusState.value.pendingPrayerUnlocks.values.any { it > now }) return true
-        if (_focusState.value.pendingNotificationSuppressorUnlockUntil > now) return true
-        if (_focusState.value.pendingAppsUnlockUntil > now) return true
+        if (com.blocker.MonotonicClockGuard.hasAnyActiveUnlockCountdown(appContext)) return true
 
         val p = BlockerStore.prefs(appContext)
         val pendingProt = p.getLong("pending_protection", 0L)
-        if (pendingProt > now) return true
+        if (pendingProt > 0L && BlockerStore.getTimerRemainingMs(appContext, "pending_protection", pendingProt) > 0L) return true
 
         val pCooldownUntil = BlockerStore.powerOffCooldownUntil(appContext)
-        if (pCooldownUntil > now) return true
+        if (pCooldownUntil > 0L && BlockerStore.getTimerRemainingMs(appContext, "pending_power_off_cooldown", pCooldownUntil) > 0L) return true
 
-        if (_distractionShield.value.pendingUnlocks.values.any { it > now }) return true
+        val fUnlock = BlockerStore.pendingFocusUnlockUntil(appContext)
+        if (fUnlock > 0L && BlockerStore.getTimerRemainingMs(appContext, "pending_focus_unlock", fUnlock) > 0L) return true
 
-        val pendingRestore = BlockerStore.settingUnlockTarget(appContext, "restore_backup")
-        if (pendingRestore > now) return true
+        if (_focusState.value.pendingScheduleUnlocks.isNotEmpty() || _focusState.value.pendingPrayerUnlocks.isNotEmpty()) return true
+        if (_distractionShield.value.pendingUnlocks.isNotEmpty()) return true
+        if (_browserWhitelistState.value.pendingDisableUntil > 0L) return true
+        if (_browserWhitelistState.value.browsers.any { it.pendingUnlockUntil > 0L }) return true
 
         return false
     }
@@ -215,8 +232,10 @@ class BlockerRepository(private val context: Context) {
     }.stateIn(scope, SharingStarted.WhileSubscribed(5000), System.currentTimeMillis())
 
     init {
+        EncryptedBlocklistLoader.initAsync(appContext)
         BlockerStore.autoClampStuckTimers(appContext)
         BlockerStore.seedDefaultApps(appContext)
+        BlockerStore.seedDefaultKeywordsMigration(appContext)
         refreshAll()
         checkForUpdates(false)
 
@@ -260,6 +279,7 @@ class BlockerRepository(private val context: Context) {
             refreshPermissions()
             refreshFocusAndStudy()
             refreshDistractionShield()
+            refreshBrowserWhitelist()
             refreshSecurityLock()
             refreshBlocklists()
             refreshStats()
@@ -275,21 +295,23 @@ class BlockerRepository(private val context: Context) {
         val shield = BlockerStore.shield(appContext)
         val power = BlockerStore.preventPowerOff(appContext)
         val delayDays = BlockerStore.delayDays(appContext)
-        val pending = p.getLong("pending_protection", 0L)
-        val open = p.getLong("open_protection", 0L)
+        val pending = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_protection")
+        val openLegacy = p.getLong("open_protection", 0L)
+        val openRem = if (openLegacy > 0L) BlockerStore.getTimerRemainingMs(appContext, "open_protection", openLegacy, BlockerStore.GUARD_WINDOW_MS) else 0L
+        val open = if (openRem > 0L) System.currentTimeMillis() + openRem else 0L
         val lang = BlockerStore.popupLanguage(appContext)
         val banking = BlockerStore.isBankingMode(appContext)
         val autoPause = BlockerStore.isAutoPauseBanking(appContext)
         val reels = BlockerStore.granularToggle(appContext, "block_fb_reels", false)
 
-        val now = SecureTime.now(appContext)
-        val pCooldownUntil = BlockerStore.powerOffCooldownUntil(appContext)
-        val pCooldownRem = (pCooldownUntil - now).coerceAtLeast(0L)
-        if (pCooldownUntil > 0L && now >= pCooldownUntil) {
-            BlockerStore.prefs(appContext).edit()
-                .putBoolean("prevent_power_off", false)
-                .remove("pending_power_off_cooldown")
-                .apply()
+        val rawCooldownUntil = BlockerStore.powerOffCooldownUntil(appContext)
+        val pCooldownRem = if (rawCooldownUntil > 0L) {
+            BlockerStore.getTimerRemainingMs(appContext, "pending_power_off_cooldown", rawCooldownUntil)
+        } else 0L
+        val pCooldownUntil = if (rawCooldownUntil > 0L && pCooldownRem > 0L) System.currentTimeMillis() + pCooldownRem else 0L
+        if (rawCooldownUntil > 0L && pCooldownRem <= 0L) {
+            BlockerStore.cancelPowerOffCooldown(appContext)
+            BlockerStore.setPreventPowerOff(appContext, false)
         }
 
         _protectionState.value = ProtectionState(
@@ -354,20 +376,18 @@ class BlockerRepository(private val context: Context) {
 
     fun refreshFocusAndStudy() {
         BlockerStore.autoClampStuckTimers(appContext)
-        val now = SecureTime.now(appContext)
         val fActive = BlockerStore.focusActive(appContext)
-        val fUntil = BlockerStore.focusUntil(appContext)
         val fRem = BlockerStore.focusRemainingMs(appContext)
+        val fUntil = if (fRem > 0L) System.currentTimeMillis() + fRem else 0L
         val scheds = BlockerStore.schedules(appContext)
         val allowed = BlockerStore.focusApps(appContext)
 
-        val fUnlockUntil = BlockerStore.pendingFocusUnlockUntil(appContext)
-        val fUnlockRem = (fUnlockUntil - now).coerceAtLeast(0L)
-        if (fUnlockUntil > 0L && now >= fUnlockUntil) {
-            BlockerStore.prefs(appContext).edit()
-                .putLong("focus_until", 0L)
-                .remove("pending_focus_unlock")
-                .apply()
+        val fUnlockRaw = BlockerStore.pendingFocusUnlockUntil(appContext)
+        val fUnlockRem = if (fUnlockRaw > 0L) BlockerStore.getTimerRemainingMs(appContext, "pending_focus_unlock", fUnlockRaw) else 0L
+        val fUnlockUntil = if (fUnlockRaw > 0L && fUnlockRem > 0L) System.currentTimeMillis() + fUnlockRem else 0L
+        if (fUnlockRaw > 0L && fUnlockRem <= 0L) {
+            BlockerStore.clearQuickFocusTimer(appContext)
+            BlockerStore.cancelPendingFocusUnlock(appContext)
         }
 
         val allPrefs = BlockerStore.prefs(appContext).all
@@ -377,7 +397,7 @@ class BlockerRepository(private val context: Context) {
             if (k.startsWith("pending_sched_unlock_")) {
                 val schedId = k.removePrefix("pending_sched_unlock_")
                 val target = (v as? Number)?.toLong() ?: continue
-                if (target > 0L && now >= target) {
+                if (target > 0L && BlockerStore.isTimerExpired(appContext, k, target)) {
                     val action = allPrefs["pending_sched_action_$schedId"] as? String ?: "delete"
                     val currentScheds = BlockerStore.schedules(appContext).toMutableList()
                     if (action == "delete") {
@@ -389,31 +409,30 @@ class BlockerRepository(private val context: Context) {
                         }
                     }
                     BlockerStore.putSchedules(appContext, currentScheds)
-                    BlockerStore.prefs(appContext).edit()
-                        .remove(k)
-                        .remove("pending_sched_action_$schedId")
-                        .apply()
+                    BlockerStore.cancelScheduleUnlock(appContext, schedId)
                 } else if (target > 0L) {
-                    schedUnlocks[schedId] = target
+                    val projected = BlockerStore.getProjectedPendingWallTarget(appContext, k)
+                    if (projected > 0L) schedUnlocks[schedId] = projected
                     val action = allPrefs["pending_sched_action_$schedId"] as? String ?: "delete"
                     schedActions[schedId] = action
                 }
             }
         }
 
-        val fAppsUnlockUntil = BlockerStore.settingUnlockTarget(appContext, "focus_apps")
+        val fAppsUnlockUntil = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_setting_focus_apps")
 
         var prayers = BlockerStore.prayerSlots(appContext)
         val prayerUnlocks = mutableMapOf<String, Long>()
         var prayersMutated = false
         for (slot in prayers) {
             val target = BlockerStore.pendingPrayerUnlockUntil(appContext, slot.id)
-            if (target > 0L && now >= target) {
+            if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_prayer_unlock_${slot.id}", target)) {
                 prayers = prayers.map { if (it.id == slot.id) it.copy(isEnabled = false) else it }
                 BlockerStore.cancelPendingPrayerUnlock(appContext, slot.id)
                 prayersMutated = true
             } else if (target > 0L) {
-                prayerUnlocks[slot.id] = target
+                val projected = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_prayer_unlock_${slot.id}")
+                if (projected > 0L) prayerUnlocks[slot.id] = projected
             }
         }
         if (prayersMutated) {
@@ -422,12 +441,12 @@ class BlockerRepository(private val context: Context) {
         BlockerStore.syncPrayerAutoDnd(appContext)
         val dndAccess = hasDndAccess()
         val notifAccess = com.blocker.BlockerNotificationListenerService.isGranted(appContext)
-        val pendingNotifTarget = BlockerStore.settingUnlockTarget(appContext, "suppress_notifications_in_focus")
-        if (pendingNotifTarget > 0L && now >= pendingNotifTarget) {
+        val rawPendingNotifTarget = BlockerStore.settingUnlockTarget(appContext, "suppress_notifications_in_focus")
+        if (rawPendingNotifTarget > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_suppress_notifications_in_focus", rawPendingNotifTarget)) {
             BlockerStore.cancelSettingUnlockTarget(appContext, "suppress_notifications_in_focus")
             BlockerStore.setSuppressNotificationsInFocus(appContext, false)
         }
-        val activePendingNotifTarget = BlockerStore.settingUnlockTarget(appContext, "suppress_notifications_in_focus")
+        val activePendingNotifTarget = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_setting_suppress_notifications_in_focus")
         val suppressNotifs = BlockerStore.suppressNotificationsInFocus(appContext)
 
         RuleSnapshotHolder.syncFromStore(appContext)
@@ -452,8 +471,8 @@ class BlockerRepository(private val context: Context) {
         )
 
         val sActive = BlockerStore.studyActive(appContext)
-        val sUntil = BlockerStore.studyUntil(appContext)
         val sRem = BlockerStore.studyRemainingMs(appContext)
+        val sUntil = if (sActive && sRem > 0L) System.currentTimeMillis() + sRem else 0L
         val sRounds = BlockerStore.studyTotalRounds(appContext)
         val sCur = BlockerStore.studyCurrentRound(appContext)
         val sBreak = BlockerStore.studyIsBreak(appContext)
@@ -478,10 +497,41 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun refreshBlocklists() {
+        EncryptedBlocklistLoader.initAsync(appContext)
         _blockedApps.value = BlockerStore.set(appContext, "apps")
         _blockedDomains.value = BlockerStore.set(appContext, "domains")
         _blockedKeywords.value = BlockerStore.set(appContext, "keywords")
         RuleSnapshotHolder.syncFromStore(appContext)
+    }
+
+    fun simulateBlockCheck(rawInput: String): Boolean {
+        val trimmed = rawInput.trim()
+        if (trimmed.isEmpty()) return false
+        EncryptedBlocklistLoader.ensureLoadedBlocking(appContext)
+        val customDomains = BlockerStore.set(appContext, "domains")
+        val customKeywords = BlockerStore.set(appContext, "keywords")
+        val whitelist = BlockerStore.set(appContext, "whitelist")
+        val tlds = BlockerStore.set(appContext, "tlds")
+
+        if (EncryptedBlocklistLoader.checkInputOrText(trimmed, customDomains, customKeywords, whitelist, tlds) != null) {
+            return true
+        }
+        val safeSearchHit = com.blocker.SafeSearchGuard.inspectSearchUrl(
+            rawUrl = trimmed,
+            nativeMatcher = { q ->
+                val nativeHit = com.blocker.NativeBlockerBridge.matchTextRule(q.toCharArray(), minOf(q.length, 2048))
+                nativeHit ?: EncryptedBlocklistLoader.findBlockedKeywordInText(q.lowercase(), customKeywords, whitelist)
+            },
+            customKeywordHit = { t ->
+                EncryptedBlocklistLoader.findBlockedKeywordInText(t, customKeywords, whitelist)
+            },
+            whitelistShieldedCheck = { t, rule ->
+                EncryptedBlocklistLoader.isMatchShieldedByWhitelist(t, rule, whitelist)
+            }
+        )
+        if (safeSearchHit != null) return true
+        return com.blocker.NativeBlockerBridge.isUrlBlocked(trimmed) ||
+            com.blocker.NativeBlockerBridge.isTextBlocked(trimmed)
     }
 
     fun refreshStats() {
@@ -562,7 +612,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     private fun tickCountdowns() {
-        val now = System.currentTimeMillis()
+        com.blocker.MonotonicClockGuard.checkpointAll(appContext)
         runCatching { com.blocker.FocusNotificationManager.onTick(appContext) }
 
         // 1. Study Mode session
@@ -578,14 +628,14 @@ class BlockerRepository(private val context: Context) {
 
         // 2. Focus Mode session & Pending Focus Unlock
         val fUnlockUntil = BlockerStore.pendingFocusUnlockUntil(appContext)
-        if (fUnlockUntil > 0L && now >= fUnlockUntil) {
+        if (fUnlockUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_focus_unlock", fUnlockUntil)) {
             endQuickFocus()
         }
 
         // 3. Schedules Pending Unlocks
         val schedUnlocks = _focusState.value.pendingScheduleUnlocks
         for ((id, target) in schedUnlocks) {
-            if (target > 0L && now >= target) {
+            if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_sched_unlock_$id", target)) {
                 val action = _focusState.value.pendingScheduleActions[id] ?: "delete"
                 if (action == "delete") {
                     deleteSchedule(id)
@@ -601,7 +651,7 @@ class BlockerRepository(private val context: Context) {
         val prayerUnlocks = _focusState.value.pendingPrayerUnlocks
         var prayerExpired = false
         for ((slotId, target) in prayerUnlocks) {
-            if (target > 0L && now >= target) {
+            if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_prayer_unlock_$slotId", target)) {
                 disablePrayerSlotImmediate(slotId)
                 prayerExpired = true
             }
@@ -625,13 +675,13 @@ class BlockerRepository(private val context: Context) {
         // 4. Master Protection Pending Unlock
         val p = BlockerStore.prefs(appContext)
         val pendingProt = p.getLong("pending_protection", 0L)
-        if (pendingProt > 0L && now >= pendingProt) {
+        if (pendingProt > 0L && BlockerStore.isTimerExpired(appContext, "pending_protection", pendingProt)) {
             confirmProtectionOff()
         }
 
         // 5. Power Shield Cooldown
         val pCooldownUntil = BlockerStore.powerOffCooldownUntil(appContext)
-        if (pCooldownUntil > 0L && now >= pCooldownUntil) {
+        if (pCooldownUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_power_off_cooldown", pCooldownUntil)) {
             BlockerStore.setPreventPowerOff(appContext, false)
             BlockerStore.cancelPowerOffCooldown(appContext)
             refreshProtection()
@@ -647,7 +697,7 @@ class BlockerRepository(private val context: Context) {
             "enforce_safesearch_guard"
         )) {
             val target = BlockerStore.settingUnlockTarget(appContext, key)
-            if (target > 0L && now >= target) {
+            if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_$key", target)) {
                 BlockerStore.cancelSettingUnlockTarget(appContext, key)
                 BlockerStore.prefs(appContext).edit().putBoolean(key, false).apply()
                 refreshDistractionShield()
@@ -656,7 +706,7 @@ class BlockerRepository(private val context: Context) {
 
         // 6b. Notification Suppressor Pending Unlock
         val pendingNotifTarget = BlockerStore.settingUnlockTarget(appContext, "suppress_notifications_in_focus")
-        if (pendingNotifTarget > 0L && now >= pendingNotifTarget) {
+        if (pendingNotifTarget > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_suppress_notifications_in_focus", pendingNotifTarget)) {
             BlockerStore.cancelSettingUnlockTarget(appContext, "suppress_notifications_in_focus")
             BlockerStore.setSuppressNotificationsInFocus(appContext, false)
             refreshFocusAndStudy()
@@ -665,14 +715,14 @@ class BlockerRepository(private val context: Context) {
         // 7. Focus Mode Apps Unlock & Schedule Apps Unlocks
         var appsChanged = false
         val fAppsTarget = BlockerStore.settingUnlockTarget(appContext, "focus_apps")
-        if (fAppsTarget > 0L && now >= fAppsTarget) {
+        if (fAppsTarget > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_focus_apps", fAppsTarget)) {
             BlockerStore.openSettingGuardWindow(appContext, "focus_apps")
             appsChanged = true
         }
         for (sched in _focusState.value.schedules) {
             val sAppsKey = "sched_apps_${sched.id}"
             val sAppsTarget = BlockerStore.settingUnlockTarget(appContext, sAppsKey)
-            if (sAppsTarget > 0L && now >= sAppsTarget) {
+            if (sAppsTarget > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_$sAppsKey", sAppsTarget)) {
                 BlockerStore.openSettingGuardWindow(appContext, sAppsKey)
                 appsChanged = true
             }
@@ -685,14 +735,119 @@ class BlockerRepository(private val context: Context) {
         if (prot.pendingUntil > 0L || prot.guardOpenUntil > 0L || prot.powerShieldCooldownUntil > 0L) {
             refreshProtection()
         }
+
+        val bw = _browserWhitelistState.value
+        if (bw.pendingDisableUntil > 0L || bw.browsers.any { it.pendingUnlockUntil > 0L }) {
+            refreshBrowserWhitelist()
+        }
+    }
+
+    fun refreshBrowserWhitelist() {
+        val enforcePendingRaw = BlockerStore.settingUnlockTarget(appContext, "enforce_browser_whitelist")
+        if (enforcePendingRaw > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_enforce_browser_whitelist", enforcePendingRaw)) {
+            BlockerStore.cancelSettingUnlockTarget(appContext, "enforce_browser_whitelist")
+            BlockerStore.setEnforceBrowserWhitelist(appContext, false)
+        }
+        val enforcePending = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_setting_enforce_browser_whitelist")
+
+        val installed = com.blocker.BrowserRegistry.getInstalledBrowsers(appContext)
+        for (entry in installed) {
+            val allowKey = "browser_allow_${entry.packageName}"
+            val rawTarget = BlockerStore.settingUnlockTarget(appContext, allowKey)
+            if (rawTarget > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_$allowKey", rawTarget)) {
+                BlockerStore.cancelSettingUnlockTarget(appContext, allowKey)
+                BlockerStore.setBrowserApproved(appContext, entry.packageName, true)
+            }
+        }
+
+        val approved = BlockerStore.approvedBrowsers(appContext)
+        val items = installed.map { entry ->
+            val lowerPkg = entry.packageName.lowercase()
+            val pendingUntil = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_setting_browser_allow_$lowerPkg")
+            InstalledBrowserUiItem(
+                packageName = entry.packageName,
+                label = entry.label,
+                isApproved = lowerPkg in approved,
+                isDefaultApproved = com.blocker.BrowserRegistry.isDefaultApprovedPackage(lowerPkg),
+                pendingUnlockUntil = pendingUntil
+            )
+        }
+        _browserWhitelistState.value = BrowserWhitelistState(
+            enforceWhitelist = BlockerStore.enforceBrowserWhitelist(appContext),
+            pendingDisableUntil = enforcePending,
+            browsers = items
+        )
+    }
+
+    fun toggleBrowserWhitelistEnforcement(enable: Boolean) {
+        val key = "enforce_browser_whitelist"
+        if (enable) {
+            BlockerStore.cancelSettingUnlockTarget(appContext, key)
+            BlockerStore.setEnforceBrowserWhitelist(appContext, true)
+            refreshBrowserWhitelist()
+            return
+        }
+        val isGuarded = BlockerStore.active(appContext) || BlockerStore.focusActive(appContext) || BlockerStore.studyActive(appContext)
+        if (!isGuarded) {
+            BlockerStore.setEnforceBrowserWhitelist(appContext, false)
+            refreshBrowserWhitelist()
+            return
+        }
+        val target = BlockerStore.settingUnlockTarget(appContext, key)
+        if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_$key", target)) {
+            BlockerStore.cancelSettingUnlockTarget(appContext, key)
+            BlockerStore.setEnforceBrowserWhitelist(appContext, false)
+            refreshBrowserWhitelist()
+        } else if (target == 0L) {
+            BlockerStore.startSettingUnlock(appContext, key, BlockerStore.delayMs(appContext))
+            refreshBrowserWhitelist()
+        }
+    }
+
+    fun cancelBrowserWhitelistEnforcementUnlock() {
+        BlockerStore.cancelSettingUnlockTarget(appContext, "enforce_browser_whitelist")
+        refreshBrowserWhitelist()
+    }
+
+    fun toggleApprovedBrowser(pkg: String, approve: Boolean) {
+        val lowerPkg = pkg.trim().lowercase()
+        val key = "browser_allow_$lowerPkg"
+        if (!approve) {
+            BlockerStore.cancelSettingUnlockTarget(appContext, key)
+            BlockerStore.setBrowserApproved(appContext, lowerPkg, false)
+            refreshBrowserWhitelist()
+            return
+        }
+        val isGuarded = BlockerStore.active(appContext) || BlockerStore.focusActive(appContext) || BlockerStore.studyActive(appContext)
+        if (!isGuarded) {
+            BlockerStore.setBrowserApproved(appContext, lowerPkg, true)
+            refreshBrowserWhitelist()
+            return
+        }
+        val target = BlockerStore.settingUnlockTarget(appContext, key)
+        if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_$key", target)) {
+            BlockerStore.cancelSettingUnlockTarget(appContext, key)
+            BlockerStore.setBrowserApproved(appContext, lowerPkg, true)
+            refreshBrowserWhitelist()
+        } else if (target == 0L) {
+            BlockerStore.startSettingUnlock(appContext, key, BlockerStore.delayMs(appContext))
+            refreshBrowserWhitelist()
+        }
+    }
+
+    fun cancelBrowserApprovalUnlock(pkg: String) {
+        val lowerPkg = pkg.trim().lowercase()
+        BlockerStore.cancelSettingUnlockTarget(appContext, "browser_allow_$lowerPkg")
+        refreshBrowserWhitelist()
     }
 
     // --- Action Methods ---
 
     fun toggleProtection(enable: Boolean) {
         val p = BlockerStore.prefs(appContext)
-        val now = System.currentTimeMillis()
         if (enable) {
+            com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
+            com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
             DeviceOwnerHelper.updateUninstallBlocked(appContext, true)
             p.edit()
                 .putBoolean("active", true)
@@ -704,14 +859,16 @@ class BlockerRepository(private val context: Context) {
         } else {
             // Check if open window is active
             val openUntil = p.getLong("open_protection", 0L)
-            if (openUntil > 0L && now < openUntil) {
+            if (openUntil > 0L && BlockerStore.guardOpen(appContext, "protection")) {
                 confirmProtectionOff()
             } else {
                 val currentPending = p.getLong("pending_protection", 0L)
-                if (currentPending == 0L || now >= currentPending) {
+                if (currentPending == 0L || BlockerStore.isTimerExpired(appContext, "pending_protection", currentPending)) {
                     val delayMs = BlockerStore.delayMs(appContext)
+                    val projected = BlockerStore.startMonotonicPendingTarget(appContext, "pending_protection", delayMs)
+                    com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
                     p.edit()
-                        .putLong("pending_protection", now + delayMs)
+                        .putLong("pending_protection", projected)
                         .remove("open_protection")
                         .apply()
                     BlockerStore.updateIntegrityHmac(appContext)
@@ -722,6 +879,8 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun cancelProtectionPending() {
+        com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
+        com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
         val p = BlockerStore.prefs(appContext)
         p.edit()
             .remove("pending_protection")
@@ -733,10 +892,11 @@ class BlockerRepository(private val context: Context) {
 
     fun confirmProtectionOff() {
         val p = BlockerStore.prefs(appContext)
-        val now = SecureTime.now(appContext)
         val openUntil = p.getLong("open_protection", 0L)
         val pendingUntil = p.getLong("pending_protection", 0L)
-        if ((openUntil > 0L && now < openUntil) || (pendingUntil > 0L && now >= pendingUntil)) {
+        val openOk = openUntil > 0L && BlockerStore.guardOpen(appContext, "protection")
+        val pendingOk = pendingUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_protection", pendingUntil)
+        if (openOk || pendingOk) {
             DeviceOwnerHelper.updateUninstallBlocked(appContext, false)
             DeviceOwnerHelper.clearDisallowSafeBoot(appContext)
             // Programmatically deactivate Device Admin so user can uninstall freely
@@ -745,6 +905,8 @@ class BlockerRepository(private val context: Context) {
                 val admin = ComponentName(appContext, BlockerDeviceAdminReceiver::class.java)
                 runCatching { dpm.removeActiveAdmin(admin) }
             }
+            com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
+            com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
             p.edit()
                 .putBoolean("active", false)
                 .remove("pending_protection")
@@ -757,6 +919,8 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun cancelProtectionRequest() {
+        com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
+        com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
         val p = BlockerStore.prefs(appContext)
         p.edit()
             .remove("pending_protection")
@@ -836,20 +1000,19 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun setPreventPowerOff(enable: Boolean) {
-        val now = SecureTime.now(appContext)
         if (enable) {
             BlockerStore.setPreventPowerOff(appContext, true)
             BlockerStore.cancelPowerOffCooldown(appContext)
             refreshProtection()
         } else {
             val cooldownUntil = BlockerStore.powerOffCooldownUntil(appContext)
-            if (cooldownUntil > 0L && now >= cooldownUntil) {
+            if (cooldownUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_power_off_cooldown", cooldownUntil)) {
                 BlockerStore.setPreventPowerOff(appContext, false)
                 BlockerStore.cancelPowerOffCooldown(appContext)
                 refreshProtection()
-            } else {
+            } else if (cooldownUntil == 0L) {
                 val cooldownDuration = if (BlockerStore.isTimerDebug()) BlockerStore.resolveUnlockDelayDurationMs(appContext) else 2L * 60L * 60L * 1000L
-                BlockerStore.setPowerOffCooldown(appContext, now + cooldownDuration)
+                BlockerStore.startPowerOffCooldown(appContext, cooldownDuration)
                 refreshProtection()
             }
         }
@@ -1022,7 +1185,6 @@ class BlockerRepository(private val context: Context) {
 
     fun setSuppressNotificationsInFocus(enabled: Boolean) {
         val key = "suppress_notifications_in_focus"
-        val now = System.currentTimeMillis()
         if (enabled) {
             BlockerStore.cancelSettingUnlockTarget(appContext, key)
             BlockerStore.setSuppressNotificationsInFocus(appContext, true)
@@ -1034,13 +1196,13 @@ class BlockerRepository(private val context: Context) {
             val sActive = BlockerStore.studyActive(appContext)
             if (protActive || fActive || sActive) {
                 val target = BlockerStore.settingUnlockTarget(appContext, key)
-                if (target > 0L && now >= target) {
+                if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_$key", target)) {
                     BlockerStore.cancelSettingUnlockTarget(appContext, key)
                     BlockerStore.setSuppressNotificationsInFocus(appContext, false)
                     refreshFocusAndStudy()
                 } else if (target == 0L) {
                     val delayMs = BlockerStore.delayMs(appContext)
-                    BlockerStore.setSettingUnlockTarget(appContext, key, now + delayMs)
+                    BlockerStore.startSettingUnlock(appContext, key, delayMs)
                     refreshFocusAndStudy()
                 }
             } else {
@@ -1142,9 +1304,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun startQuickFocus(minutes: Int) {
-        val now = SecureTime.now(appContext)
-        val until = now + minutes * 60_000L
-        BlockerStore.prefs(appContext).edit().putLong("focus_until", until).apply()
+        BlockerStore.startQuickFocusTimer(appContext, minutes * 60_000L)
         BlockerStore.cancelPendingFocusUnlock(appContext)
         refreshFocusAndStudy()
         com.blocker.BlockerNotificationListenerService.sweepActiveNotificationsIfRunning()
@@ -1153,22 +1313,21 @@ class BlockerRepository(private val context: Context) {
 
     fun endQuickFocus() {
         com.blocker.FocusNotificationManager.onSessionCancelled(appContext)
-        BlockerStore.prefs(appContext).edit().putLong("focus_until", 0L).apply()
+        BlockerStore.clearQuickFocusTimer(appContext)
         BlockerStore.cancelPendingFocusUnlock(appContext)
         refreshFocusAndStudy()
     }
 
     fun requestEndQuickFocus() {
-        val now = SecureTime.now(appContext)
         val fActive = BlockerStore.focusActive(appContext)
         val protActive = BlockerStore.active(appContext)
         if (fActive || protActive) {
             val pending = BlockerStore.pendingFocusUnlockUntil(appContext)
-            if (pending > 0L && now >= pending) {
+            if (pending > 0L && BlockerStore.isTimerExpired(appContext, "pending_focus_unlock", pending)) {
                 endQuickFocus()
             } else if (pending == 0L) {
                 val delayMs = BlockerStore.delayMs(appContext)
-                BlockerStore.setPendingFocusUnlock(appContext, now + delayMs)
+                BlockerStore.startPendingFocusUnlock(appContext, delayMs)
                 refreshFocusAndStudy()
             }
         } else {
@@ -1182,7 +1341,6 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun refreshDistractionShield() {
-        val p = BlockerStore.prefs(appContext)
         val pendingMap = mutableMapOf<String, Long>()
         for (k in listOf(
             "block_yt_shorts",
@@ -1192,8 +1350,8 @@ class BlockerRepository(private val context: Context) {
             "block_incognito_mode",
             "enforce_safesearch_guard"
         )) {
-            val t = p.getLong("pending_setting_$k", 0L)
-            if (t > 0L) pendingMap[k] = t
+            val projected = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_setting_$k")
+            if (projected > 0L) pendingMap[k] = projected
         }
         val instaReels = BlockerStore.granularToggle(appContext, "block_insta_reels", false)
         val instaSearch = BlockerStore.granularToggle(appContext, "block_insta_search", false)
@@ -1217,7 +1375,6 @@ class BlockerRepository(private val context: Context) {
 
     fun toggleDistraction(key: String, enabled: Boolean) {
         val canonicalKey = if (key == "block_facebook_reels") "block_fb_reels" else key
-        val now = System.currentTimeMillis()
         if (enabled) {
             BlockerStore.cancelSettingUnlockTarget(appContext, canonicalKey)
             BlockerStore.prefs(appContext).edit().putBoolean(canonicalKey, true).remove("block_facebook_reels").apply()
@@ -1227,7 +1384,7 @@ class BlockerRepository(private val context: Context) {
             val fActive = BlockerStore.focusActive(appContext)
             if (protActive || fActive) {
                 val target = BlockerStore.settingUnlockTarget(appContext, canonicalKey)
-                if (target > 0L && now >= target) {
+                if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_$canonicalKey", target)) {
                     BlockerStore.cancelSettingUnlockTarget(appContext, canonicalKey)
                     BlockerStore.prefs(appContext).edit().putBoolean(canonicalKey, false).remove("block_facebook_reels").apply()
                     if (canonicalKey == "block_fb_reels") {
@@ -1237,7 +1394,7 @@ class BlockerRepository(private val context: Context) {
                     refreshDistractionShield()
                 } else if (target == 0L) {
                     val delayMs = BlockerStore.delayMs(appContext)
-                    BlockerStore.setSettingUnlockTarget(appContext, canonicalKey, now + delayMs)
+                    BlockerStore.startSettingUnlock(appContext, canonicalKey, delayMs)
                     refreshDistractionShield()
                 }
             } else {
@@ -1284,18 +1441,17 @@ class BlockerRepository(private val context: Context) {
             BlockerStore.cancelScheduleUnlock(appContext, id)
             refreshFocusAndStudy()
         } else {
-            val now = SecureTime.now(appContext)
             val protActive = BlockerStore.active(appContext)
             val fActive = BlockerStore.focusActive(appContext)
             if (protActive || fActive) {
                 val pending = BlockerStore.scheduleUnlockTarget(appContext, id)
-                if (pending > 0L && now >= pending) {
+                if (pending > 0L && BlockerStore.isTimerExpired(appContext, "pending_sched_unlock_$id", pending)) {
                     toggleScheduleEnabled(id, false)
                     BlockerStore.cancelScheduleUnlock(appContext, id)
                     refreshFocusAndStudy()
                 } else if (pending == 0L) {
                     val delayMs = BlockerStore.delayMs(appContext)
-                    BlockerStore.setScheduleUnlockTarget(appContext, id, now + delayMs, "disable")
+                    BlockerStore.startScheduleUnlock(appContext, id, delayMs, "disable")
                     refreshFocusAndStudy()
                 }
             } else {
@@ -1311,16 +1467,15 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun requestDeleteSchedule(id: String) {
-        val now = SecureTime.now(appContext)
         val protActive = BlockerStore.active(appContext)
         val fActive = BlockerStore.focusActive(appContext)
         if (protActive || fActive) {
             val pending = BlockerStore.scheduleUnlockTarget(appContext, id)
-            if (pending > 0L && now >= pending) {
+            if (pending > 0L && BlockerStore.isTimerExpired(appContext, "pending_sched_unlock_$id", pending)) {
                 deleteSchedule(id)
             } else if (pending == 0L) {
                 val delayMs = BlockerStore.delayMs(appContext)
-                BlockerStore.setScheduleUnlockTarget(appContext, id, now + delayMs, "delete")
+                BlockerStore.startScheduleUnlock(appContext, id, delayMs, "delete")
                 refreshFocusAndStudy()
             }
         } else {
@@ -1336,8 +1491,7 @@ class BlockerRepository(private val context: Context) {
     fun isScheduleActiveNow(s: FocusSchedule): Boolean = s.isRunningAt()
 
     fun isFocusCurrentlyLocked(): Boolean {
-        val now = System.currentTimeMillis()
-        val isManualFocusRunningNow = _focusState.value.focusUntil > now
+        val isManualFocusRunningNow = BlockerStore.focusRemainingMs(appContext) > 0L
         val isStudyLockdownRunningNow = _studyState.value.active
         val isScheduleRunningNow = _focusState.value.schedules.any { it.enabled && it.isRunningAt() }
         val isPrayerRunningNow = BlockerStore.anyPrayerActiveNow(appContext)
@@ -1364,15 +1518,14 @@ class BlockerRepository(private val context: Context) {
             BlockerStore.syncPrayerAutoDnd(appContext)
             refreshFocusAndStudy()
         } else {
-            val now = SecureTime.now(appContext)
             val protActive = BlockerStore.active(appContext)
             if (protActive) {
                 val pending = BlockerStore.pendingPrayerUnlockUntil(appContext, slotId)
-                if (pending > 0L && now >= pending) {
+                if (pending > 0L && BlockerStore.isTimerExpired(appContext, "pending_prayer_unlock_$slotId", pending)) {
                     disablePrayerSlotImmediate(slotId)
                 } else if (pending == 0L) {
                     val delayMs = BlockerStore.resolveUnlockDelayDurationMs(appContext)
-                    BlockerStore.setPendingPrayerUnlock(appContext, slotId, now + delayMs)
+                    BlockerStore.startPendingPrayerUnlock(appContext, slotId, delayMs)
                     refreshFocusAndStudy()
                 }
             } else {
@@ -1418,7 +1571,6 @@ class BlockerRepository(private val context: Context) {
         val isCurrentlyAllowed = current.contains(pkg)
         val locked = isFocusCurrentlyLocked()
         val protActive = _protectionState.value.isActive
-        val now = System.currentTimeMillis()
 
         if (!isCurrentlyAllowed) {
             // Attempting to ADD a new app
@@ -1428,12 +1580,12 @@ class BlockerRepository(private val context: Context) {
             }
             if (protActive && !BlockerStore.isSettingGuardOpen(appContext, "focus_apps")) {
                 val target = BlockerStore.settingUnlockTarget(appContext, "focus_apps")
-                if (target > 0L && now >= target) {
+                if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_focus_apps", target)) {
                     // Timer expired: open guard window and allow adding
                     BlockerStore.openSettingGuardWindow(appContext, "focus_apps")
                 } else if (target == 0L) {
                     val delayMs = BlockerStore.resolveUnlockDelayDurationMs(appContext)
-                    BlockerStore.setSettingUnlockTarget(appContext, "focus_apps", now + delayMs)
+                    BlockerStore.startSettingUnlock(appContext, "focus_apps", delayMs)
                     refreshFocusAndStudy()
                     return
                 } else {
@@ -1460,18 +1612,17 @@ class BlockerRepository(private val context: Context) {
         val isCurrentlyAllowed = currentApps.contains(pkg)
         val isActive = isScheduleActiveNow(sched)
         val protActive = _protectionState.value.isActive
-        val now = System.currentTimeMillis()
 
         if (!isCurrentlyAllowed) {
             // Adding a new allowed app to this schedule
             val lockKey = "sched_apps_$scheduleId"
             if ((isActive || protActive) && !BlockerStore.isSettingGuardOpen(appContext, lockKey)) {
                 val target = BlockerStore.settingUnlockTarget(appContext, lockKey)
-                if (target > 0L && now >= target) {
+                if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_$lockKey", target)) {
                     BlockerStore.openSettingGuardWindow(appContext, lockKey)
                 } else if (target == 0L) {
                     val delayMs = BlockerStore.resolveUnlockDelayDurationMs(appContext)
-                    BlockerStore.setSettingUnlockTarget(appContext, lockKey, now + delayMs)
+                    BlockerStore.startSettingUnlock(appContext, lockKey, delayMs)
                     refreshFocusAndStudy()
                     return
                 } else {
