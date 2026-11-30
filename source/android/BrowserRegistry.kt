@@ -197,6 +197,7 @@ object BrowserRegistry {
 
     private fun isExcludedPackage(context: Context, pkg: String): Boolean {
         if (isExcludedNonBrowserApp(pkg)) return true
+        if (MessagingAppExclusions.isExcludedMessagingApp(context, pkg)) return true
         val lower = pkg.trim().lowercase()
         if (lower == context.packageName.lowercase()) return true
         if (lower in EXCLUDED_SYSTEM_AND_WEBVIEW_PKGS) return true

@@ -337,9 +337,17 @@ object EncryptedBlocklistLoader {
             var j = i
             while (j < textLower.length && textLower[j].isLetterOrDigit()) j++
             val token = textLower.substring(i, j)
-            if (token in state.singleKeywordSet || token in customSingles) {
+            val stemS = if (token.length >= 5 && token.endsWith('s')) token.dropLast(1) else ""
+            val stemEs = if (token.length >= 6 && token.endsWith("es")) token.dropLast(2) else ""
+            val matchedTok = when {
+                token in state.singleKeywordSet || token in customSingles -> token
+                stemS.isNotEmpty() && (stemS in state.singleKeywordSet || stemS in customSingles) -> stemS
+                stemEs.isNotEmpty() && (stemEs in state.singleKeywordSet || stemEs in customSingles) -> stemEs
+                else -> null
+            }
+            if (matchedTok != null) {
                 if (safeRanges.none { it.first <= i && j <= it.last + 1 }) {
-                    return token
+                    return matchedTok
                 }
             }
             i = j

@@ -206,6 +206,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             "com.facebook.katana",
             "com.facebook.lite",
             "com.instagram.android",
+            "com.instagram.lite",
             "com.google.android.youtube"
         )
 
@@ -245,7 +246,19 @@ class BlockerAccessibilityService : AccessibilityService() {
         )
         private val INSTA_SEARCH_INPUT_IDS = listOf(
             "com.instagram.android:id/action_bar_search_edit_text",
-            "com.instagram.android:id/search_edit_text"
+            "com.instagram.android:id/search_edit_text",
+            "com.instagram.lite:id/action_bar_search_edit_text",
+            "com.instagram.lite:id/search_edit_text"
+        )
+        private val INSTA_DM_THREAD_IDS = listOf(
+            "com.instagram.android:id/row_thread_composer_edittext",
+            "com.instagram.android:id/row_thread_composer_textarea",
+            "com.instagram.android:id/direct_thread_composer_edittext",
+            "com.instagram.android:id/direct_thread_recycler_view",
+            "com.instagram.android:id/direct_thread_content",
+            "com.instagram.android:id/message_list",
+            "com.instagram.lite:id/row_thread_composer_edittext",
+            "com.instagram.lite:id/direct_thread_recycler_view"
         )
         private val FB_STORY_IDS = listOf(
             "com.facebook.katana:id/stories",
@@ -1182,6 +1195,8 @@ class BlockerAccessibilityService : AccessibilityService() {
     private val lastGranularHit = HashMap<String, Long>()
     private val lastGranularEventTime = HashMap<String, Long>()
     private var lastRedditEventTime = 0L
+    @Volatile private var lastInstaKeywordHitElapsedMs = 0L
+    @Volatile private var lastInstaKeywordScanElapsedMs = 0L
 
     private val prefListener = SharedPreferences.OnSharedPreferenceChangeListener { prefs, key ->
         if (key != null && key in RELOAD_KEYS) reloadKey(key)
@@ -2870,7 +2885,9 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var lastTamperEjectionTime = 0L
 
     private fun evaluateScreenWithNativeEngine(ev: AccessibilityEvent?, pkg: String): Boolean {
-        if (pkg == packageName || pkg in BANKING_PACKAGES || isLauncherPkg(pkg)) return false
+        if (pkg == packageName || pkg in BANKING_PACKAGES || isLauncherPkg(pkg) ||
+            MessagingAppExclusions.isExcludedMessagingApp(this, pkg)
+        ) return false
         val rootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
         if (rootPkg == packageName) return false
         val isShieldActive = selfProtectionActive()
@@ -3355,6 +3372,15 @@ class BlockerAccessibilityService : AccessibilityService() {
                 return
             }
 
+            // 2c. Instant Instagram search keyword interception BEFORE TYPE_VIEW_TEXT_CHANGED is dropped
+            val isInstagramPkg = (pkg == "com.instagram.android" || pkg == "com.instagram.lite")
+            if (isInstagramPkg &&
+                ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
+                (BlockerStore.isInitialSetupActivated(this) || BlockerStore.active(this))
+            ) {
+                if (checkInstagramKeywordSearch(pkg, ev)) return
+            }
+
             // 3. Drop text/focus/selection events outside Settings so non-Settings apps have zero keystroke/focus overhead
             if (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
                 ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
@@ -3372,7 +3398,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                 val isExemptFromContentThrottle = isApprovedBrowserForScanning(pkg) ||
                     pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES ||
                     pkg == "com.facebook.katana" || pkg == "com.facebook.lite" ||
-                    pkg == "com.instagram.android" || pkg == "com.google.android.youtube" ||
+                    pkg == "com.instagram.android" || pkg == "com.instagram.lite" ||
+                    pkg == "com.google.android.youtube" ||
                     pkg == "com.reddit.frontpage" || pkg in GRANULAR_TARGET_PKGS ||
                     isSettingsPkg(pkg) || isInstallerPkg(pkg) || isLauncherPkg(pkg) ||
                     pkg.contains("permissioncontroller") || pkg == "android"
@@ -3491,6 +3518,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
             if (pkg in GRANULAR_TARGET_PKGS) {
                 if (checkGranularInterception(pkg, ev)) return
+                if (isInstagramPkg && (BlockerStore.isInitialSetupActivated(this) || BlockerStore.active(this))) {
+                    if (checkInstagramKeywordSearch(pkg, ev)) return
+                }
             }
 
             val now = System.currentTimeMillis()
@@ -3761,7 +3791,10 @@ class BlockerAccessibilityService : AccessibilityService() {
             lastUsageCheck[pkg] = now
             if (checkAppUsageLimit(pkg)) return
         }
-        if (pkg != packageName && !isSettingsPkg(pkg) && !isActualSettingsPkg(pkg) && pkg !in exempt) {
+        if (pkg != packageName && !isSettingsPkg(pkg) && !isActualSettingsPkg(pkg) && pkg !in exempt &&
+            !isInstagramPkg &&
+            !MessagingAppExclusions.isExcludedMessagingApp(this, pkg)
+        ) {
             scanScreen(pkg)
         }
     } catch (_: Throwable) {
@@ -4156,6 +4189,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun checkBrowserFast(pkg: String, ev: AccessibilityEvent): Boolean {
+        if (MessagingAppExclusions.isExcludedMessagingApp(this, pkg)) return false
         if (System.currentTimeMillis() < (quietUntil[pkg] ?: 0L)) return true
         val targetIds = BROWSER_URL_IDS[pkg].orEmpty()
 
@@ -4263,6 +4297,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun checkUrlText(text: CharSequence, pkg: String): Boolean {
+        if (MessagingAppExclusions.isExcludedMessagingApp(this, pkg)) return false
         val str = text.toString()
         if (str.isNotBlank()) {
             lastBrowserUrlMap[pkg] = str
@@ -4373,7 +4408,10 @@ class BlockerAccessibilityService : AccessibilityService() {
     // ---------- Screen content monitor ----------
 
     private fun scanScreen(pkg: String) {
-        if (pkg == packageName || isSettingsPkg(pkg) || isActualSettingsPkg(pkg) || pkg in exempt) return
+        if (pkg == packageName || isSettingsPkg(pkg) || isActualSettingsPkg(pkg) || pkg in exempt ||
+            pkg == "com.instagram.android" || pkg == "com.instagram.lite" ||
+            MessagingAppExclusions.isExcludedMessagingApp(this, pkg)
+        ) return
         val root = rootInActiveWindow ?: return
         if (root.packageName?.toString() != pkg) {
             recycleNode(root)
@@ -7851,6 +7889,329 @@ class BlockerAccessibilityService : AccessibilityService() {
         } finally {
             runCatching { root.safeRecycle() }
         }
+    }
+
+    // ---------- Instagram Search Keyword Interception (Skips DM Threads) ----------
+
+    private fun checkInstagramKeywordSearch(pkg: String, ev: AccessibilityEvent?): Boolean {
+        if (pkg != "com.instagram.android" && pkg != "com.instagram.lite") return false
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (nowElapsed - lastInstaKeywordHitElapsedMs < 650L) return true
+
+        val evType = ev?.eventType ?: 0
+        if (evType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            if (nowElapsed - lastInstaKeywordScanElapsedMs < 100L) return false
+            lastInstaKeywordScanElapsedMs = nowElapsed
+        }
+
+        // Fast-path for keystrokes & search suggestion clicks using ev.source / ev.text
+        if (evType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED || evType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            val src = runCatching { ev?.source }.getOrNull()
+            try {
+                if (src != null && isInstagramDmComposerNodeOrAncestor(src)) {
+                    return false
+                }
+                val root = runCatching { rootInActiveWindow }.getOrNull()
+                try {
+                    if (root != null && isInstagramDmThread(root)) {
+                        return false
+                    }
+                    val isSearchSrc = (src != null && isInstagramSearchEditTextOrAncestor(src)) ||
+                        (root != null && isInstagramSearchContext(root))
+                    if (isSearchSrc) {
+                        val candidate = buildString {
+                            ev?.text?.forEach { t -> if (!t.isNullOrBlank()) append(t).append(' ') }
+                            if (evType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+                                ev?.contentDescription?.let { if (it.isNotBlank()) append(it).append(' ') }
+                                src?.contentDescription?.let { if (it.isNotBlank()) append(it).append(' ') }
+                            }
+                            src?.text?.let { if (it.isNotBlank()) append(it).append(' ') }
+                        }.trim()
+                        val hitKw = matchInstagramSearchKeyword(candidate)
+                        if (hitKw != null) {
+                            triggerInstagramSearchKeywordBlock(pkg, hitKw, src)
+                            return true
+                        }
+                    }
+                } finally {
+                    root?.safeRecycle()
+                }
+            } finally {
+                src?.safeRecycle()
+            }
+            if (evType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
+                return false
+            }
+        }
+
+        val root = runCatching { rootInActiveWindow }.getOrNull() ?: return false
+        if (root.packageName?.toString() != pkg) {
+            root.safeRecycle()
+            return false
+        }
+        var activeSearchEdit: AccessibilityNodeInfo? = null
+        try {
+            if (isInstagramDmThread(root)) return false
+
+            var hasExploreGrid = false
+            var hasFocusedOrFilledSearch = false
+            var hasSearchResultsChrome = false
+            val suggestionTexts = StringBuilder(512)
+
+            val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(96)
+            queue.add(root)
+            var budget = 240
+            try {
+                while (queue.isNotEmpty() && budget-- > 0) {
+                    val node = queue.removeFirst()
+                    val isRoot = (node === root)
+                    var retained = false
+                    try {
+                        val visible = runCatching { node.isVisibleToUser }.getOrDefault(true)
+                        if (!visible && !isRoot) continue
+
+                        if (isInstagramDmComposerNode(node)) {
+                            return false
+                        }
+
+                        val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+                        if ("explore_grid" in viewId || "media_grid" in viewId) {
+                            hasExploreGrid = true
+                        }
+
+                        val isEdit = runCatching { node.isEditable }.getOrDefault(false) ||
+                            node.className?.toString()?.contains("EditText", ignoreCase = true) == true
+                        if (isEdit && isInstagramSearchEditText(node)) {
+                            val txt = node.text?.toString().orEmpty()
+                            if (txt.isNotBlank()) {
+                                matchInstagramSearchKeyword(txt)?.let { hitKw ->
+                                    triggerInstagramSearchKeywordBlock(pkg, hitKw, node)
+                                    return true
+                                }
+                                hasFocusedOrFilledSearch = true
+                            }
+                            if (node.isFocused) {
+                                hasFocusedOrFilledSearch = true
+                            }
+                            if (activeSearchEdit == null) {
+                                activeSearchEdit = node
+                                retained = true
+                            }
+                        } else if (!isEdit) {
+                            val t = node.text?.toString().orEmpty()
+                            val cd = node.contentDescription?.toString().orEmpty()
+                            val tl = t.trim().lowercase()
+                            if (tl == "recent" || tl == "recent searches" || tl == "see all results" ||
+                                tl == "for you" || tl == "accounts" || tl == "audio" ||
+                                tl == "tags" || tl == "places" || "search_row" in viewId ||
+                                "search_result" in viewId || "keyword" in viewId
+                            ) {
+                                hasSearchResultsChrome = true
+                            }
+                            if (t.isNotBlank() && t.length <= 140 && suggestionTexts.length < 3072) {
+                                suggestionTexts.append(t).append(' ')
+                            }
+                            if (cd.isNotBlank() && cd.length <= 140 && suggestionTexts.length < 3072) {
+                                suggestionTexts.append(cd).append(' ')
+                            }
+                        }
+
+                        val count = node.safeChildCount()
+                        for (i in 0 until count) {
+                            if (budget - queue.size <= 0) break
+                            val c = node.safeGetChild(i) ?: continue
+                            queue.add(c)
+                        }
+                    } finally {
+                        if (!isRoot && !retained) node.safeRecycle()
+                    }
+                }
+            } finally {
+                while (queue.isNotEmpty()) {
+                    val rem = queue.removeFirst()
+                    if (rem !== root) rem.safeRecycle()
+                }
+            }
+
+            // Inspect suggestion/result rows whenever user is actively searching or viewing search results
+            val isTypingOrViewingSearchResults = hasFocusedOrFilledSearch || hasSearchResultsChrome ||
+                (activeSearchEdit != null && !hasExploreGrid)
+            if (isTypingOrViewingSearchResults && suggestionTexts.isNotEmpty()) {
+                matchInstagramSearchKeyword(suggestionTexts.toString())?.let { hitKw ->
+                    triggerInstagramSearchKeywordBlock(pkg, hitKw, activeSearchEdit)
+                    return true
+                }
+            }
+            return false
+        } finally {
+            activeSearchEdit?.let { if (it !== root) it.safeRecycle() }
+            root.safeRecycle()
+        }
+    }
+
+    private fun isInstagramDmComposerNode(node: AccessibilityNodeInfo): Boolean {
+        val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+        if ("row_thread_composer" in viewId || "thread_composer" in viewId ||
+            "direct_thread" in viewId || "message_composer" in viewId ||
+            "direct_inbox" in viewId || "message_list" in viewId
+        ) {
+            return true
+        }
+        val isEdit = runCatching { node.isEditable }.getOrDefault(false) ||
+            node.className?.toString()?.contains("EditText", ignoreCase = true) == true
+        if (!isEdit) return false
+
+        val hint = if (Build.VERSION.SDK_INT >= 26) runCatching { node.hintText?.toString() }.getOrNull().orEmpty().lowercase() else ""
+        val cd = node.contentDescription?.toString()?.lowercase().orEmpty()
+        val combined = "$hint $cd"
+        if ("search" in combined || "meta ai" in combined) return false
+        return "message..." in combined || "send message" in combined ||
+            "type a message" in combined || "reply" in combined ||
+            (combined.contains("message") && "search" !in viewId)
+    }
+
+    private inline fun matchesNodeOrAncestor(
+        node: AccessibilityNodeInfo,
+        maxDepth: Int = 5,
+        predicate: (AccessibilityNodeInfo) -> Boolean
+    ): Boolean {
+        var cur: AccessibilityNodeInfo? = node
+        var depth = 0
+        while (cur != null && depth++ < maxDepth) {
+            val current = cur
+            if (predicate(current)) {
+                if (current !== node) current.safeRecycle()
+                return true
+            }
+            val nextParent = runCatching { current.parent }.getOrNull()
+            if (current !== node) current.safeRecycle()
+            cur = nextParent
+        }
+        if (cur != null && cur !== node) cur.safeRecycle()
+        return false
+    }
+
+    private fun isInstagramDmComposerNodeOrAncestor(node: AccessibilityNodeInfo): Boolean =
+        matchesNodeOrAncestor(node) { isInstagramDmComposerNode(it) }
+
+    private fun isInstagramDmThread(root: AccessibilityNodeInfo): Boolean {
+        if (hasAnyNodeId(root, INSTA_DM_THREAD_IDS)) return true
+        val cls = root.className?.toString()?.lowercase().orEmpty()
+        if ("directthread" in cls || "inbox" in cls) return true
+        return false
+    }
+
+    private fun isInstagramSearchEditText(node: AccessibilityNodeInfo): Boolean {
+        if (isInstagramDmComposerNode(node)) return false
+        val viewId = node.viewIdResourceName?.lowercase().orEmpty()
+        if (viewId in INSTA_SEARCH_INPUT_IDS ||
+            "action_bar_search" in viewId ||
+            "search_edit_text" in viewId ||
+            "search_bar" in viewId ||
+            "search" in viewId
+        ) {
+            return true
+        }
+        val isEdit = runCatching { node.isEditable }.getOrDefault(false) ||
+            node.className?.toString()?.contains("EditText", ignoreCase = true) == true
+        if (!isEdit) return false
+        val hint = if (Build.VERSION.SDK_INT >= 26) runCatching { node.hintText?.toString() }.getOrNull().orEmpty().lowercase() else ""
+        val cd = node.contentDescription?.toString()?.lowercase().orEmpty()
+        return "search" in hint || "ask meta ai" in hint || "search" in cd || "ask meta ai" in cd
+    }
+
+    private fun isInstagramSearchEditTextOrAncestor(node: AccessibilityNodeInfo): Boolean =
+        matchesNodeOrAncestor(node) { cur ->
+            val viewId = cur.viewIdResourceName?.lowercase().orEmpty()
+            isInstagramSearchEditText(cur) || "search_row" in viewId || "search_result" in viewId || "typeahead" in viewId
+        }
+
+    private fun isInstagramSearchContext(root: AccessibilityNodeInfo): Boolean {
+        for (id in INSTA_SEARCH_INPUT_IDS) {
+            val list = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull()
+            if (!list.isNullOrEmpty()) {
+                for (n in list) n.safeRecycle()
+                return true
+            }
+        }
+        return isTabSelectedById(root, "com.instagram.android:id/search_tab") ||
+            isTabSelectedById(root, "com.instagram.lite:id/search_tab")
+    }
+
+    private fun matchInstagramSearchKeyword(rawText: String): String? {
+        if (rawText.isBlank()) return null
+        com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
+        val norm = rawText.trim().lowercase(java.util.Locale.ROOT)
+        nativeMatchTextForSearch(rawText)?.let { kw ->
+            if (!isMatchShieldedByWhitelist(norm, kw)) return kw
+        }
+        return com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+            textLower = norm,
+            customKeywords = keywords,
+            whitelist = whitelist
+        )
+    }
+
+    private fun hasActiveBlockedInstagramSearch(root: AccessibilityNodeInfo): Boolean {
+        if (isInstagramDmThread(root)) return false
+        for (id in INSTA_SEARCH_INPUT_IDS) {
+            val list = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull()
+            if (!list.isNullOrEmpty()) {
+                var matched = false
+                for (n in list) {
+                    if (runCatching { n.isVisibleToUser }.getOrDefault(true)) {
+                        val txt = n.text?.toString().orEmpty()
+                        if (txt.isNotBlank() && matchInstagramSearchKeyword(txt) != null) {
+                            matched = true
+                        }
+                    }
+                    n.safeRecycle()
+                }
+                if (matched) return true
+            }
+        }
+        return false
+    }
+
+    private fun triggerInstagramSearchKeywordBlock(
+        pkg: String,
+        matchedKeyword: String,
+        searchNode: AccessibilityNodeInfo?
+    ) {
+        lastInstaKeywordHitElapsedMs = SystemClock.elapsedRealtime()
+        quietUntil[pkg] = System.currentTimeMillis() + 650L
+        BlockerStore.incr(this, "keywords")
+
+        if (searchNode != null && runCatching { searchNode.isEditable }.getOrDefault(false) &&
+            !isInstagramDmComposerNode(searchNode)
+        ) {
+            runCatching {
+                val args = android.os.Bundle().apply {
+                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "")
+                }
+                searchNode.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)
+            }
+        }
+
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        val reason = BlockReason(BlockCategory.KEYWORD, matchedKeyword)
+        OverlayHudManager.show(
+            this,
+            if (isBangla()) "নিষিদ্ধ কীওয়ার্ড অনুসন্ধান ব্লক করা হয়েছে" else "Restricted keyword search blocked",
+            1,
+            reason
+        )
+
+        main.postDelayed({
+            val r = runCatching { rootInActiveWindow }.getOrNull() ?: return@postDelayed
+            try {
+                if (r.packageName?.toString() == pkg && hasActiveBlockedInstagramSearch(r)) {
+                    performGlobalAction(GLOBAL_ACTION_HOME)
+                }
+            } finally {
+                r.safeRecycle()
+            }
+        }, 250L)
     }
 
     private fun isTabSelectedById(root: AccessibilityNodeInfo, tabId: String): Boolean {
