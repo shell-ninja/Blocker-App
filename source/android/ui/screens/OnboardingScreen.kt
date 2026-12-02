@@ -9,6 +9,7 @@ import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,6 +50,7 @@ fun OnboardingScreen(
     val perms by repo.permissionsState.collectAsState()
     val scrollState = rememberScrollState()
     val lifecycleOwner = LocalLifecycleOwner.current
+    var showPermissionGuideSheet by remember { mutableStateOf(false) }
 
     var isBatteryGranted by remember {
         mutableStateOf(
@@ -69,15 +71,12 @@ fun OnboardingScreen(
         }
     }
 
-    val totalCount = 7
+    val totalCount = 4
     val effectiveBatteryGranted = isBatteryGranted || perms.batteryOptimizationsIgnored
     val grantedCount = listOf(
         perms.accessibility,
-        perms.deviceAdmin,
         perms.overlay,
-        perms.dndAccess,
-        perms.notificationAccess,
-        perms.usageAccess,
+        perms.deviceAdmin,
         effectiveBatteryGranted
     ).count { it }
 
@@ -142,72 +141,100 @@ fun OnboardingScreen(
             )
         }
 
+        // Prominent Trust Guide Trigger Button
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(14.dp))
+                .clickable { showPermissionGuideSheet = true },
+            color = Color(0xFF16102B),
+            shape = RoundedCornerShape(14.dp),
+            border = BorderStroke(1.dp, Color(0xFF5B44A3).copy(alpha = 0.7f))
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF8B5CF6).copy(alpha = 0.18f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_shield_info),
+                        contentDescription = null,
+                        tint = Color(0xFFC4B5FD),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = "Why are these permissions needed?",
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Color(0xFFF5F3FF),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "100% offline • Zero data collected • Never leaves your device",
+                        fontSize = 11.5.sp,
+                        color = Color(0xFFA59BC8),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Icon(
+                    imageVector = CyberIcons.ChevronRight,
+                    contentDescription = "Open guide",
+                    tint = Color(0xFFA78BFA),
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+        }
+
         Spacer(modifier = Modifier.height(4.dp))
 
         // 1. Accessibility Service
         PermissionSetupCard(
             title = "Accessibility Service",
-            description = "Reads browser address bar URLs and detects blocked apps in 0ms.",
+            description = "Core web, app, and anti-tamper protection in real time.",
             iconVector = CyberIcons.Eye,
             isGranted = perms.accessibility,
             onGrantClick = { repo.openPermissionSettings(context, "accessibility") }
         )
 
-        // 2. Device Administrator
-        PermissionSetupCard(
-            title = "Device Administrator",
-            description = "Prevents Blocker from being uninstalled or bypassed while active.",
-            iconVector = CyberIcons.ShieldCheck,
-            isGranted = perms.deviceAdmin,
-            onGrantClick = { repo.openPermissionSettings(context, "deviceAdmin") }
-        )
-
-        // 3. Display Over Other Apps
+        // 2. Display Over Other Apps
         PermissionSetupCard(
             title = "Display Over Other Apps",
-            description = "Shows blocking warning HUD and reminder screens over restricted content.",
+            description = "Shows the instant block screen over restricted sites and apps.",
             iconVector = CyberIcons.Layers,
             isGranted = perms.overlay,
             onGrantClick = { repo.openPermissionSettings(context, "overlay") }
         )
 
-        // 4. Do Not Disturb Access
+        // 3. Device Administrator
         PermissionSetupCard(
-            title = "Do Not Disturb Access",
-            description = "Auto-silences incoming sounds and alerts during Study & Prayer focus sessions.",
-            iconVector = CyberIcons.Dnd,
-            isGranted = perms.dndAccess,
-            onGrantClick = { repo.openPermissionSettings(context, "dnd") }
+            title = "Device Administrator",
+            description = "Prevents impulsive uninstallation while Protection Mode is active.",
+            iconVector = CyberIcons.ShieldCheck,
+            isGranted = perms.deviceAdmin,
+            onGrantClick = { repo.openPermissionSettings(context, "deviceAdmin") }
         )
 
-        // 5. Notification Access
+        // 4. Unrestricted Battery / Background Survival (Recommended)
         PermissionSetupCard(
-            title = "Notification Access",
-            description = "Suppresses distracting notifications from blocked apps during focus.",
-            iconVector = CyberIcons.NotificationsOff,
-            isGranted = perms.notificationAccess,
-            onGrantClick = { repo.openPermissionSettings(context, "notification") }
-        )
-
-        // 6. Usage Access
-        PermissionSetupCard(
-            title = "Usage Access",
-            description = "Enables Daily Usage tracking, screen time graphs, and daily app limits.",
-            iconVector = CyberIcons.Apps,
-            isGranted = perms.usageAccess,
-            onGrantClick = { repo.openPermissionSettings(context, "usageAccess") }
-        )
-
-        // 7. Unrestricted Battery Usage
-        PermissionSetupCard(
-            title = "Unrestricted Battery Usage",
-            description = "Prevents Android from pausing Blocker in the background",
+            title = "Unrestricted Battery (Recommended)",
+            description = "Stops system memory cleaners from closing Blocker in the background.",
             iconVector = CyberIcons.Battery,
             isGranted = effectiveBatteryGranted,
             onGrantClick = {
-                PermissionFlowTracker.isLaunchingPermissionIntent = true
-                PermissionFlowTracker.lastBatteryPermissionRequestMs = SystemClock.elapsedRealtime()
-                MainActivity.isLaunchingExternal = true
+                com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.BATTERY_UNRESTRICTED)
                 val pkgUri = Uri.parse("package:${context.packageName}")
                 runCatching {
                     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri).apply {
@@ -262,7 +289,7 @@ fun OnboardingScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        val coreGranted = perms.accessibility && perms.deviceAdmin && perms.overlay && perms.dndAccess && effectiveBatteryGranted
+        val coreGranted = perms.accessibility && perms.deviceAdmin && perms.overlay
 
         if (coreGranted) {
             Button(
@@ -315,6 +342,173 @@ fun OnboardingScreen(
                     softWrap = false
                 )
             }
+        }
+    }
+
+    if (showPermissionGuideSheet) {
+        @OptIn(ExperimentalMaterial3Api::class)
+        ModalBottomSheet(
+            onDismissRequest = { showPermissionGuideSheet = false },
+            containerColor = Color(0xFF0E091B),
+            contentColor = Color(0xFFF5F3FF)
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(36.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Color(0xFF8B5CF6).copy(alpha = 0.2f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            painter = painterResource(id = R.drawable.ic_shield_info),
+                            contentDescription = null,
+                            tint = Color(0xFFC4B5FD),
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Privacy & Permission Guide",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFFF5F3FF)
+                        )
+                        Text(
+                            text = "Every permission is strictly on-device and transparent",
+                            fontSize = 12.sp,
+                            color = Color(0xFFA59BC8)
+                        )
+                    }
+                }
+
+                PermissionGuideItemCard(
+                    icon = CyberIcons.Eye,
+                    title = "Accessibility Service",
+                    whyNeeded = "Detects blocked adult sites, keywords, short-form reels, and unauthorized settings changes in real time.",
+                    privacyGuarantee = "Runs 100% on-device; never records keystrokes, passwords, or private chats (messaging apps are excluded)."
+                )
+
+                PermissionGuideItemCard(
+                    icon = CyberIcons.Layers,
+                    title = "Display Over Other Apps (Overlay)",
+                    whyNeeded = "Shows the instant block screen when a restricted site, keyword, or locked app is opened.",
+                    privacyGuarantee = "Only draws temporary block banners and tamper curtains."
+                )
+
+                PermissionGuideItemCard(
+                    icon = CyberIcons.ShieldCheck,
+                    title = "Device Administrator",
+                    whyNeeded = "Prevents impulsive one-tap uninstallation while Protection Mode is active.",
+                    privacyGuarantee = "Cannot wipe your phone or read personal files."
+                )
+
+                PermissionGuideItemCard(
+                    icon = CyberIcons.Battery,
+                    title = "Unrestricted Battery & Background Survival",
+                    whyNeeded = "Stops Android's built-in memory and RAM cleaners from silently shutting Blocker down in the background.",
+                    privacyGuarantee = "Uses minimal battery with no background network traffic."
+                )
+
+                Surface(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    color = Color(0xFF10B981).copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.35f))
+                ) {
+                    Row(
+                        modifier = Modifier.padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Icon(
+                            imageVector = CyberIcons.Check,
+                            contentDescription = null,
+                            tint = Color(0xFF34D399),
+                            modifier = Modifier.size(18.dp)
+                        )
+                        Text(
+                            text = "Blocker works completely offline. No servers, no analytics, no personal data collection.",
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp,
+                            color = Color(0xFFD1FAE5),
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+
+                Button(
+                    onClick = { showPermissionGuideSheet = false },
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                    modifier = Modifier.fillMaxWidth().height(46.dp)
+                ) {
+                    Text("Got It", color = Color.White, fontWeight = FontWeight.SemiBold)
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+            }
+        }
+    }
+}
+
+@Composable
+private fun PermissionGuideItemCard(
+    icon: ImageVector,
+    title: String,
+    whyNeeded: String,
+    privacyGuarantee: String
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = Color(0xFF151029),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth().padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = Color(0xFFA78BFA),
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = title,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color(0xFFF5F3FF)
+                )
+            }
+            Text(
+                text = "Why it's needed: $whyNeeded",
+                fontSize = 12.sp,
+                lineHeight = 16.5.sp,
+                color = Color(0xFFD4CEF0)
+            )
+            Text(
+                text = "Privacy guarantee: $privacyGuarantee",
+                fontSize = 11.5.sp,
+                lineHeight = 16.sp,
+                color = Color(0xFF34D399)
+            )
         }
     }
 }

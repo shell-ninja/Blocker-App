@@ -184,6 +184,9 @@ class BlockerRepository(private val context: Context) {
     private val _blockedApps = MutableStateFlow<Set<String>>(emptySet())
     val blockedApps: StateFlow<Set<String>> = _blockedApps.asStateFlow()
 
+    private val _pendingAppUnblocks = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val pendingAppUnblocks: StateFlow<Map<String, Long>> = _pendingAppUnblocks.asStateFlow()
+
     private val _blockedDomains = MutableStateFlow<Set<String>>(emptySet())
     val blockedDomains: StateFlow<Set<String>> = _blockedDomains.asStateFlow()
 
@@ -849,6 +852,8 @@ class BlockerRepository(private val context: Context) {
             com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
             com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
             DeviceOwnerHelper.updateUninstallBlocked(appContext, true)
+            com.blocker.DeviceOwnerController.applyProtectionPolicies(appContext, _blockedApps.value)
+            com.blocker.BlockerForegroundService.start(appContext)
             p.edit()
                 .putBoolean("active", true)
                 .remove("pending_protection")
@@ -897,13 +902,16 @@ class BlockerRepository(private val context: Context) {
         val openOk = openUntil > 0L && BlockerStore.guardOpen(appContext, "protection")
         val pendingOk = pendingUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_protection", pendingUntil)
         if (openOk || pendingOk) {
+            com.blocker.DeviceOwnerController.releaseProtectionPolicies(appContext, _blockedApps.value)
             DeviceOwnerHelper.updateUninstallBlocked(appContext, false)
             DeviceOwnerHelper.clearDisallowSafeBoot(appContext)
-            // Programmatically deactivate Device Admin so user can uninstall freely
-            val dpm = appContext.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
-            if (dpm != null) {
-                val admin = ComponentName(appContext, BlockerDeviceAdminReceiver::class.java)
-                runCatching { dpm.removeActiveAdmin(admin) }
+            // Programmatically deactivate Device Admin so user can uninstall freely (unless Device Owner)
+            if (!com.blocker.DeviceOwnerController.isDeviceOwner(appContext)) {
+                val dpm = appContext.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+                if (dpm != null) {
+                    val admin = ComponentName(appContext, BlockerDeviceAdminReceiver::class.java)
+                    runCatching { dpm.removeActiveAdmin(admin) }
+                }
             }
             com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
             com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
@@ -1053,19 +1061,69 @@ class BlockerRepository(private val context: Context) {
         val current = _blockedApps.value.toMutableSet()
         if (current.contains(pkg)) {
             if (BlockerStore.active(appContext) || BlockerStore.focusActive(appContext)) {
+                requestAppUnblock(pkg)
                 return
             }
             current.remove(pkg)
+            com.blocker.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
+            com.blocker.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = false)
         } else {
             current.add(pkg)
+            com.blocker.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
+            if (BlockerStore.active(appContext)) {
+                com.blocker.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = true)
+            }
         }
         BlockerStore.putSet(appContext, "apps", current)
         _blockedApps.value = current
+        _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
 
         // Update list
         _installedApps.value = _installedApps.value.map {
             if (it.packageName == pkg) it.copy(isBlocked = current.contains(pkg)) else it
         }
+    }
+
+    fun requestAppUnblock(pkg: String) {
+        if (!BlockerStore.active(appContext) && !BlockerStore.focusActive(appContext)) {
+            val current = _blockedApps.value.toMutableSet()
+            current.remove(pkg)
+            BlockerStore.putSet(appContext, "apps", current)
+            _blockedApps.value = current
+            com.blocker.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = false)
+            _installedApps.value = _installedApps.value.map {
+                if (it.packageName == pkg) it.copy(isBlocked = false) else it
+            }
+            return
+        }
+        val durationMs = if (BlockerStore.isTimerDebug()) BlockerStore.DEBUG_UNLOCK_DURATION_MS else BlockerStore.DAY_MS
+        com.blocker.MonotonicClockGuard.startAppUnblockTimer(appContext, pkg, durationMs)
+        _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
+    }
+
+    fun cancelAppUnblock(pkg: String) {
+        com.blocker.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
+        _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
+    }
+
+    fun tickPendingAppUnblocks() {
+        val completed = com.blocker.MonotonicClockGuard.checkAndCompletePendingAppUnblocks(appContext)
+        if (completed.isNotEmpty()) {
+            val current = _blockedApps.value.toMutableSet()
+            var changed = false
+            for (pkg in completed) {
+                if (current.remove(pkg)) changed = true
+            }
+            if (changed) {
+                BlockerStore.putSet(appContext, "apps", current)
+                _blockedApps.value = current
+                com.blocker.DeviceOwnerController.syncBlockedPackages(appContext, completed.toSet(), suspend = false)
+                _installedApps.value = _installedApps.value.map {
+                    if (it.packageName in completed) it.copy(isBlocked = false) else it
+                }
+            }
+        }
+        _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
     }
 
     fun setAppLimit(pkg: String, limitMinutes: Int) {
@@ -1153,9 +1211,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun requestNotificationAccess(context: Context) {
-        com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
-        com.blocker.PermissionFlowTracker.lastNotificationAccessRequestMs = SystemClock.elapsedRealtime()
-        MainActivity.isLaunchingExternal = true
+        com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.NOTIFICATION_LISTENER)
         val act = context.findActivity() ?: (context as? Activity)
         val listenerComponent = ComponentName(
             appContext,
@@ -1647,15 +1703,17 @@ class BlockerRepository(private val context: Context) {
 
     fun openPermissionSettings(context: Context, kind: String) {
         val pkg = appContext.packageName
-        com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
-        MainActivity.isLaunchingExternal = true
-
-        if (kind == "dnd") {
-            com.blocker.PermissionFlowTracker.lastDndPermissionRequestMs = android.os.SystemClock.elapsedRealtime()
-        } else if (kind == "notification") {
-            com.blocker.PermissionFlowTracker.lastNotificationAccessRequestMs = android.os.SystemClock.elapsedRealtime()
-        } else if (kind == "battery") {
-            com.blocker.PermissionFlowTracker.lastBatteryPermissionRequestMs = android.os.SystemClock.elapsedRealtime()
+        when (kind) {
+            "dnd" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.DND_ACCESS)
+            "notification" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.NOTIFICATION_LISTENER)
+            "usageAccess" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.USAGE_ACCESS)
+            "battery" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.BATTERY_UNRESTRICTED)
+            "exactAlarm" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.EXACT_ALARM)
+            "location" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.LOCATION)
+            else -> {
+                com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
+                MainActivity.isLaunchingExternal = true
+            }
         }
 
         if (kind == "deviceAdmin") {
@@ -1713,6 +1771,17 @@ class BlockerRepository(private val context: Context) {
             "notification" -> listOf(
                 Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS),
                 Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS)
+            )
+            "exactAlarm" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                listOf(
+                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$pkg")),
+                    Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                )
+            } else {
+                listOf(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")))
+            }
+            "location" -> listOf(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
             )
             "settings" -> listOf(Intent(Settings.ACTION_SETTINGS))
             else -> emptyList()

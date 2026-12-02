@@ -179,6 +179,7 @@ fun PrayerFocusTab(
     val activeSlot = slots.firstOrNull { it.isRunningAt(nowDt, jumuahEnabled) }
 
     var editingSlot by remember { mutableStateOf<PrayerSlot?>(null) }
+    var pendingPrayerSlotForDnd by remember { mutableStateOf<String?>(null) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -349,7 +350,12 @@ fun PrayerFocusTab(
                         NordicSwitch(
                             checked = slot.isEnabled,
                             onCheckedChange = { wantEnable ->
-                                repo.requestTogglePrayerSlot(slot.id, wantEnable)
+                                val perms = repo.permissionsState.value
+                                if (wantEnable && slot.autoDnd && !perms.dndAccess) {
+                                    pendingPrayerSlotForDnd = slot.id
+                                } else {
+                                    repo.requestTogglePrayerSlot(slot.id, wantEnable)
+                                }
                             }
                         )
                     }
@@ -489,6 +495,26 @@ fun PrayerFocusTab(
                 editingSlot = null
             },
             onDismiss = { editingSlot = null }
+        )
+    }
+
+    pendingPrayerSlotForDnd?.let { slotId ->
+        JustInTimePermissionSheet(
+            title = "Do Not Disturb Access Required",
+            featureName = "Prayer Mode",
+            reason = "Allows Prayer Mode to automatically silence calls and notifications during scheduled prayer times.",
+            privacyNote = "Only adjusts Do Not Disturb during your enabled prayer slots.",
+            icon = CyberIcons.Dnd,
+            onGrant = {
+                pendingPrayerSlotForDnd = null
+                repo.openPermissionSettings(context, "dnd")
+            },
+            onDismiss = { pendingPrayerSlotForDnd = null },
+            allowSkipLabel = "Enable Prayer Slot Without Auto-DND",
+            onSkip = {
+                pendingPrayerSlotForDnd = null
+                repo.requestTogglePrayerSlot(slotId, true)
+            }
         )
     }
 }

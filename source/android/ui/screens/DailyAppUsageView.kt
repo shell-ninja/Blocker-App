@@ -113,8 +113,7 @@ fun DailyAppUsageView(
 
                     Button(
                         onClick = {
-                            PermissionFlowTracker.isLaunchingPermissionIntent = true
-                            com.blocker.MainActivity.isLaunchingExternal = true
+                            PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.USAGE_ACCESS)
                             val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
                                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                             }

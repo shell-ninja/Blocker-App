@@ -8,6 +8,8 @@ class MainApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         SystemExemptions.init(this)
+        ProtectionWatchdogWorker.schedule(this)
+        DeviceOwnerController.applyMaxLockdown(this)
         BlockerStore.seedDefaultKeywordsMigration(this)
         EncryptedBlocklistLoader.initAsync(this)
         if (BlockerStore.set(this, "domains").isNotEmpty() || BlockerStore.set(this, "keywords").isNotEmpty()) {

@@ -257,9 +257,32 @@ def main() -> None:
     existing_domains, existing_keywords = load_existing_blocklist()
     curated_domains = {d for item in _decompress_blob(CURATED_DOM_BLOB) if (d := _normalize_domain(item))}
     curated_keywords = {re.sub(r"\s+", " ", k) for k in _decompress_blob(CURATED_KW_BLOB) if k}
+    extra_adult_keywords = {
+        "busty", "big tits", "big boobs", "huge tits", "pawg", "bbw", "milf",
+        "stepmom", "stepsis", "stepbro", "hentai", "ecchi", "ahegao", "futanari",
+        "onlyfans", "fansly", "chaturbate", "stripchat", "bongacams", "cam4",
+        "livejasmin", "myfreecams", "xvideos", "xnxx", "pornhub", "xhamster",
+        "redtube", "youporn", "spankbang", "eporner", "hqporner", "beeg",
+        "tnaflix", "porntrex", "motherless", "rule34", "nhentai", "hanime",
+        "fakku", "gelbooru", "danbooru", "e-hentai", "erome", "fapello",
+        "thothub", "leaked nudes", "nude leaks", "sex tape", "sextape",
+        "blowjob", "handjob", "footjob", "rimjob", "deepthroat", "creampie",
+        "cumshot", "facial", "gangbang", "threesome", "orgy", "bukkake",
+        "bdsm", "bondage", "femdom", "domination", "cuckold", "hotwife",
+        "swinger", "anal sex", "vaginal", "dildo", "vibrator", "buttplug",
+        "fleshlight", "camgirl", "camwhore", "escort", "callgirl", "stripper",
+        "peep show", "upskirt", "cameltoe", "nipslip", "nsfw", "xxx",
+        "pornstar", "porno", "pornography", "erotica", "smut", "fap",
+        "masturbate", "masturbation", "jerk off", "jack off", "orgasm",
+        "squirt", "squirting", "lesbian sex", "gay porn", "trans porn",
+        "shemale", "ladyboy", "incest", "taboo porn", "jav", "uncensored jav"
+    }
+    false_positive_block = {
+        "hot", "sexy", "model", "girl", "massage", "dating", "adult", "video", "live"
+    }
 
     all_domains = sorted(stevenblack | existing_domains | curated_domains)
-    all_keywords = sorted(existing_keywords | curated_keywords)
+    all_keywords = sorted((existing_keywords | curated_keywords | extra_adult_keywords) - false_positive_block)
 
     dom_payload = ("\n".join(all_domains) + "\n").encode("utf-8")
     kw_payload = ("\n".join(all_keywords) + "\n").encode("utf-8")

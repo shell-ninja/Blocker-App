@@ -393,9 +393,9 @@ object SecureTime {
 
 /** Shared state between the RN module, accessibility service and device admin receiver. */
 object BlockerStore {
-    const val APP_VERSION = "1.0.7.1"
-    const val DISPLAY_VERSION = "1.0.7.1"
-    const val BUILD_NUMBER = 147
+    val APP_VERSION: String get() = BuildConfig.VERSION_NAME
+    val DISPLAY_VERSION: String get() = BuildConfig.VERSION_NAME
+    val BUILD_NUMBER: Int get() = BuildConfig.VERSION_CODE
     const val NOTIFICATION_ID_BANKING_MODE = 1005
     const val DAY_MS = 86_400_000L
     const val DEBUG_UNLOCK_DURATION_MS = 3000L

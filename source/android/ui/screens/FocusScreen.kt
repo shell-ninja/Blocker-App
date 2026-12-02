@@ -153,8 +153,11 @@ fun FocusScreen(
     val focus by repo.focusState.collectAsState()
     val study by repo.studyState.collectAsState()
     val protection by repo.protectionState.collectAsState()
+    val perms by repo.permissionsState.collectAsState()
     val apps by repo.installedApps.collectAsState()
     val context = LocalContext.current
+    var pendingJitPrompt by remember { mutableStateOf<String?>(null) }
+    var pendingFocusDurationMin by remember { mutableStateOf(0) }
 
     val isWifiOn = remember(focus.active) { repo.isWifiEnabled() }
 
@@ -724,7 +727,14 @@ fun FocusScreen(
                             Btn(
                                 label = "Start Focus Session ($finalDurationLabel)",
                                 icon = CyberIcons.Play,
-                                onClick = { repo.startQuickFocus(finalDurationMin) },
+                                onClick = {
+                                    if (!perms.usageAccess) {
+                                        pendingFocusDurationMin = finalDurationMin
+                                        pendingJitPrompt = "focus_usage"
+                                    } else {
+                                        repo.startQuickFocus(finalDurationMin)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1037,7 +1047,13 @@ fun FocusScreen(
                             )
                             NordicSwitch(
                                 checked = focus.suppressNotificationsInFocus,
-                                onCheckedChange = { repo.setSuppressNotificationsInFocus(it) }
+                                onCheckedChange = { enable ->
+                                    if (enable && !focus.hasNotificationAccess) {
+                                        pendingJitPrompt = "notif_suppress"
+                                    } else {
+                                        repo.setSuppressNotificationsInFocus(enable)
+                                    }
+                                }
                             )
                         }
 
@@ -1700,7 +1716,13 @@ fun FocusScreen(
                             Btn(
                                 label = "Launch Study Lockout (${studyFocusMins}m, ${studyRounds} rounds)",
                                 icon = CyberIcons.Play,
-                                onClick = { repo.startStudySession(studyFocusMins, studyBreakMins, studyRounds) },
+                                onClick = {
+                                    if (!perms.dndAccess) {
+                                        pendingJitPrompt = "study_dnd"
+                                    } else {
+                                        repo.startStudySession(studyFocusMins, studyBreakMins, studyRounds)
+                                    }
+                                },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
@@ -1714,6 +1736,61 @@ fun FocusScreen(
             PrayerFocusTab(
                 focus = focus,
                 repo = repo
+            )
+        }
+    }
+
+    when (pendingJitPrompt) {
+        "focus_usage" -> {
+            JustInTimePermissionSheet(
+                title = "Usage Access Required",
+                featureName = "Focus Mode",
+                reason = "Allows Focus Mode to detect foreground apps and track app usage accurately during your session.",
+                privacyNote = "Usage stats remain strictly on your device.",
+                icon = CyberIcons.Apps,
+                onGrant = {
+                    pendingJitPrompt = null
+                    repo.openPermissionSettings(context, "usageAccess")
+                },
+                onDismiss = { pendingJitPrompt = null },
+                allowSkipLabel = "Start Focus Without Usage Access",
+                onSkip = {
+                    pendingJitPrompt = null
+                    repo.startQuickFocus(pendingFocusDurationMin.coerceAtLeast(1))
+                }
+            )
+        }
+        "study_dnd" -> {
+            JustInTimePermissionSheet(
+                title = "Do Not Disturb Access Required",
+                featureName = "Study Mode",
+                reason = "Allows Study Mode to silence incoming alert sounds automatically during focus intervals.",
+                privacyNote = "Only toggles DND mode during active study intervals.",
+                icon = CyberIcons.Dnd,
+                onGrant = {
+                    pendingJitPrompt = null
+                    repo.openPermissionSettings(context, "dnd")
+                },
+                onDismiss = { pendingJitPrompt = null },
+                allowSkipLabel = "Launch Study Without Auto-DND",
+                onSkip = {
+                    pendingJitPrompt = null
+                    repo.startStudySession(studyFocusMins, studyBreakMins, studyRounds)
+                }
+            )
+        }
+        "notif_suppress" -> {
+            JustInTimePermissionSheet(
+                title = "Notification Access Required",
+                featureName = "Notification Suppressor",
+                reason = "Automatically hides distracting notifications from blocked apps while Focus, Study, or Prayer Mode is active.",
+                privacyNote = "Never reads, logs, or transmits message contents.",
+                icon = CyberIcons.NotificationsOff,
+                onGrant = {
+                    pendingJitPrompt = null
+                    repo.requestNotificationAccess(context)
+                },
+                onDismiss = { pendingJitPrompt = null }
             )
         }
     }

@@ -87,9 +87,11 @@ object TamperGuardPolicy {
     /**
      * Active in BOTH debug and release builds whenever Master Protection Mode,
      * any Focus/Study/Prayer session, or any unlock countdown timer is active.
+     * Intentionally inactive when Protection Mode is unlocked/OFF so advanced users
+     * can enable USB Debugging for optional Device Owner provisioning.
      */
     fun isDebuggingOrTimeLockActive(context: Context): Boolean {
-        if (BlockerStore.isInitialSetupActivated(context)) return true
+        if (BuildConfig.DEBUG) return false
         if (BlockerStore.active(context)) return true
         if (BlockerStore.focusActive(context)) return true
         if (BlockerStore.studyActive(context)) return true

@@ -18,6 +18,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,22 +120,49 @@ fun HomeScreen(
                     Spacer(modifier = Modifier.width(14.dp))
 
                     Column {
+                        val isDeviceOwner = remember { com.blocker.DeviceOwnerController.isDeviceOwner(context) }
+                        val statusLabel = when {
+                            isDeviceOwner && protection.isActive -> "KERNEL LOCK • ACTIVE"
+                            protection.isActive -> "MAXIMUM PROTECTION • ACTIVE"
+                            else -> "UNLOCKED"
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(
+                                    if (protection.isActive) NordicColors.AccentPrimary.copy(alpha = 0.2f)
+                                    else Color(0xFF2A1D42)
+                                )
+                                .padding(horizontal = 7.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = statusLabel,
+                                color = if (protection.isActive) Color(0xFFC4B5FD) else NordicColors.TextSecondary,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (protection.isActive) "Protection Active" else "Protection Paused",
+                            text = if (protection.isActive) "Maximum Protection" else "Protection Paused",
                             color = NordicColors.TextPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.2).sp
                         )
                         Spacer(modifier = Modifier.height(2.dp))
+                        val counts by repo.builtinBlocklistCounts.collectAsState()
                         Text(
                             text = if (protection.isActive) {
-                                "Adult filters, keywords & limits enforced"
+                                "${counts.first} domains • ${counts.second} keywords encrypted"
                             } else {
                                 "Shield is currently paused"
                             },
                             color = NordicColors.TextSecondary,
-                            fontSize = 12.sp,
+                            fontSize = 11.5.sp,
                             lineHeight = 16.sp
                         )
                     }
@@ -145,6 +173,45 @@ fun HomeScreen(
                     onCheckedChange = { repo.toggleProtection(it) }
                 )
             }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Interactive System Health Strip
+        val batteryOk = remember { com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context) }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            HealthPill(
+                label = "Accessibility",
+                ok = perms.accessibility,
+                onClick = {
+                    if (!perms.accessibility) {
+                        com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
+                        com.blocker.MainActivity.isLaunchingExternal = true
+                        runCatching {
+                            context.startActivity(
+                                android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        }
+                    }
+                },
+                modifier = Modifier.weight(1f)
+            )
+            HealthPill(
+                label = "Battery",
+                ok = batteryOk,
+                onClick = { if (!batteryOk) com.blocker.BackgroundSurvivalHelper.requestIgnoreBatteryOptimizations(context) },
+                modifier = Modifier.weight(1f)
+            )
+            HealthPill(
+                label = "RAM Guard",
+                ok = com.blocker.DeviceOwnerController.isDeviceOwner(context) || batteryOk,
+                onClick = { com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context) },
+                modifier = Modifier.weight(1f)
+            )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -746,5 +813,44 @@ fun DailyBlockedActivityGraph(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun HealthPill(
+    label: String,
+    ok: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bgColor = if (ok) Color(0xFF10B981).copy(alpha = 0.14f) else Color(0xFFF59E0B).copy(alpha = 0.16f)
+    val borderColor = if (ok) Color(0xFF10B981).copy(alpha = 0.4f) else Color(0xFFF59E0B).copy(alpha = 0.5f)
+    val textColor = if (ok) Color(0xFF34D399) else Color(0xFFFBBF24)
+
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(bgColor)
+            .border(0.8.dp, borderColor, RoundedCornerShape(10.dp))
+            .clickable { onClick() }
+            .padding(horizontal = 8.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center
+    ) {
+        Icon(
+            imageVector = if (ok) CyberIcons.Check else CyberIcons.Shield,
+            contentDescription = null,
+            tint = textColor,
+            modifier = Modifier.size(13.dp)
+        )
+        Spacer(modifier = Modifier.width(5.dp))
+        Text(
+            text = label,
+            color = textColor,
+            fontSize = 11.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
     }
 }

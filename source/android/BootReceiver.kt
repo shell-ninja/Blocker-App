@@ -23,8 +23,12 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         val action = intent?.action ?: return
 
-        if (action == Intent.ACTION_BOOT_COMPLETED || action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+        if (action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_USER_PRESENT
+        ) {
             MonotonicClockGuard.onBootCompleted(context)
+            ProtectionWatchdogWorker.schedule(context)
             val pauseSnap = com.blocker.engine.tamper.AccessibilityPauseState.load(context)
             if (pauseSnap.isGuardRequired()) {
                 com.blocker.engine.tamper.AccessibilityPauseGuardService.start(context)
@@ -34,6 +38,7 @@ class BootReceiver : BroadcastReceiver() {
             }
             BlockerForegroundService.start(context)
             DeviceOwnerHelper.enforceDisallowSafeBoot(context)
+            DeviceOwnerController.applyMaxLockdown(context)
 
             // Auto-restore Accessibility Service if WRITE_SECURE_SETTINGS is granted
             if (BlockerStore.active(context) && BlockerStore.shield(context)) {

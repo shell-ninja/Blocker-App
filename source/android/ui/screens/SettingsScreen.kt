@@ -26,6 +26,7 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -577,6 +578,18 @@ fun SettingsScreen(
             onCancelEnforcementUnlock = { repo.cancelBrowserWhitelistEnforcementUnlock() },
             onToggleBrowser = { pkg, approve -> repo.toggleApprovedBrowser(pkg, approve) },
             onCancelBrowserUnlock = { pkg -> repo.cancelBrowserApprovalUnlock(pkg) }
+        )
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Background & RAM Protection (Universal across all Android OEMs)
+        BackgroundSurvivalCard()
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Nuclear Protection (Device Owner)
+        DeviceOwnerSetupCard(
+            isProtectionLocked = protection.isActive || focus.active || study.active
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -1907,5 +1920,339 @@ private fun BrowserWhitelistCard(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun BackgroundSurvivalCard() {
+    val context = LocalContext.current
+    val guidance = remember { com.blocker.BackgroundSurvivalHelper.getBrandGuidance() }
+    val batteryOk = remember { com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context) }
+
+    Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = CyberIcons.Battery,
+                    contentDescription = null,
+                    tint = Color(0xFFA78BFA),
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = guidance.title,
+                    color = NordicColors.TextPrimary,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (batteryOk) Color(0xFF10B981).copy(alpha = 0.16f)
+                            else Color(0xFFF59E0B).copy(alpha = 0.16f)
+                        )
+                        .border(
+                            0.8.dp,
+                            if (batteryOk) Color(0xFF10B981).copy(alpha = 0.45f)
+                            else Color(0xFFF59E0B).copy(alpha = 0.45f),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                ) {
+                    Text(
+                        text = if (batteryOk) "OPTIMIZED" else "ACTION NEEDED",
+                        color = if (batteryOk) Color(0xFF34D399) else Color(0xFFFBBF24),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            Text(
+                text = "Prevent System Cleaners from Stopping Blocker. ${guidance.instruction}",
+                color = NordicColors.TextSecondary,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp
+            )
+
+            Button(
+                onClick = { com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context) },
+                shape = RoundedCornerShape(10.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                modifier = Modifier.fillMaxWidth().height(42.dp)
+            ) {
+                Text(
+                    text = if (batteryOk) "Open Auto-Start & Battery Settings" else "Allow Unrestricted Battery",
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
+    val context = LocalContext.current
+    val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
+    var isDeviceOwner by remember { mutableStateOf(com.blocker.DeviceOwnerController.isDeviceOwner(context)) }
+    var guideExpanded by remember { mutableStateOf(false) }
+    var showRemoveDialog by remember { mutableStateOf(false) }
+    var copiedNotice by remember { mutableStateOf(false) }
+
+    Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Icon(
+                    imageVector = CyberIcons.Shield,
+                    contentDescription = null,
+                    tint = if (isDeviceOwner) Color(0xFF34D399) else Color(0xFFA78BFA),
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = "Nuclear Protection",
+                    color = NordicColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            if (isDeviceOwner) Color(0xFF10B981).copy(alpha = 0.18f)
+                            else Color(0xFFA59BC8).copy(alpha = 0.14f)
+                        )
+                        .border(
+                            0.8.dp,
+                            if (isDeviceOwner) Color(0xFF10B981).copy(alpha = 0.5f)
+                            else Color(0xFFA59BC8).copy(alpha = 0.35f),
+                            RoundedCornerShape(8.dp)
+                        )
+                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                ) {
+                    Text(
+                        text = if (isDeviceOwner) "ACTIVE" else "OPTIONAL",
+                        color = if (isDeviceOwner) Color(0xFF34D399) else Color(0xFFA59BC8),
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            Text(
+                text = if (isDeviceOwner) {
+                    "OS Kernel Lock is active. Uninstall, Force-Stop, RAM cleaners, Date & Time, and Debugging are enforced directly by Android."
+                } else {
+                    "Standard maximum protection is already active by default. Optional PC/ADB Kernel Lock adds OS-level protection against RAM cleaners and force-stop."
+                },
+                color = NordicColors.TextSecondary,
+                fontSize = 12.5.sp,
+                lineHeight = 18.sp
+            )
+
+            if (!isDeviceOwner) {
+                Surface(
+                    onClick = { guideExpanded = !guideExpanded },
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF1B1536),
+                    border = BorderStroke(1.dp, Color(0xFF4C3B87).copy(alpha = 0.65f)),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text(
+                            text = if (guideExpanded) "Hide Setup" else "Show Optional PC Setup (Advanced)",
+                            color = Color(0xFFC4B5FD),
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        Icon(
+                            imageVector = if (guideExpanded) CyberIcons.ExpandLess else CyberIcons.ExpandMore,
+                            contentDescription = null,
+                            tint = Color(0xFFA78BFA),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+
+                AnimatedVisibility(visible = guideExpanded) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Text(
+                            text = "1. Make sure Protection Mode is unlocked/OFF first so USB Debugging can be enabled temporarily.\n" +
+                                "2. Connect your phone to a PC with ADB installed (remove work/Google accounts temporarily if Android prompts).\n" +
+                                "3. Run this command once on your PC:",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 12.sp,
+                            lineHeight = 18.sp
+                        )
+
+                        val adbCmd = remember { com.blocker.DeviceOwnerController.getAdbCommand(context) }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF090614))
+                                .border(1.dp, Color(0xFF4C3B87), RoundedCornerShape(10.dp))
+                                .horizontalScroll(rememberScrollState())
+                                .padding(12.dp)
+                        ) {
+                            Text(
+                                text = adbCmd,
+                                color = Color(0xFFC4B5FD),
+                                fontSize = 12.sp,
+                                maxLines = 1,
+                                softWrap = false,
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Button(
+                                onClick = {
+                                    clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(adbCmd))
+                                    copiedNotice = true
+                                },
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = com.blocker.R.drawable.ic_copy),
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = if (copiedNotice) "Copied!" else "Copy Command",
+                                    color = Color.White,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    isDeviceOwner = com.blocker.DeviceOwnerController.isDeviceOwner(context)
+                                    if (isDeviceOwner) {
+                                        com.blocker.DeviceOwnerController.applyMaxLockdown(context)
+                                    }
+                                },
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = RoundedCornerShape(10.dp),
+                                border = BorderStroke(1.dp, Color(0xFF4C3B87)),
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = CyberIcons.Refresh,
+                                    contentDescription = null,
+                                    tint = Color(0xFFA78BFA),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Verify Status",
+                                    color = NordicColors.TextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (isDeviceOwner && !isProtectionLocked) {
+                OutlinedButton(
+                    onClick = { showRemoveDialog = true },
+                    modifier = Modifier.fillMaxWidth().height(42.dp),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, Color(0xFFFF6B8A).copy(alpha = 0.55f))
+                ) {
+                    Text(
+                        text = "Remove Kernel Lock",
+                        color = Color(0xFFFF6B8A),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+
+    if (showRemoveDialog) {
+        AlertDialog(
+            onDismissRequest = { showRemoveDialog = false },
+            containerColor = Color(0xFF120C24),
+            title = { Text("Remove Kernel Lock?", color = NordicColors.TextPrimary, fontWeight = FontWeight.Bold) },
+            text = {
+                Text(
+                    "This will release kernel-level uninstall, Force Stop, and Date/Time locks. You can re-enable it anytime via ADB.",
+                    color = NordicColors.TextSecondary,
+                    fontSize = 13.sp
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    com.blocker.DeviceOwnerController.clearDeviceOwner(context)
+                    isDeviceOwner = com.blocker.DeviceOwnerController.isDeviceOwner(context)
+                    showRemoveDialog = false
+                }) {
+                    Text("Remove", color = Color(0xFFFF6B8A), fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRemoveDialog = false }) {
+                    Text("Cancel", color = NordicColors.TextSecondary)
+                }
+            }
+        )
     }
 }

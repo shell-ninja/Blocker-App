@@ -95,6 +95,7 @@ class BlockerForegroundService : Service {
                 Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
                     MonotonicClockGuard.checkpointAll(this@BlockerForegroundService)
+                    DeviceOwnerController.applyMaxLockdown(this@BlockerForegroundService)
                     if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this@BlockerForegroundService)) {
                         TamperGuardPolicy.enforceAdbOffViaSecureSettings(this@BlockerForegroundService, forceWrite = true)
                     }
@@ -122,6 +123,7 @@ class BlockerForegroundService : Service {
         super.onCreate()
         SystemExemptions.init(this)
         MonotonicClockGuard.onBootCompleted(this)
+        DeviceOwnerController.applyMaxLockdown(this)
         if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this)) {
             TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
         }

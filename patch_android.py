@@ -243,8 +243,13 @@ if "BlockerAccessibilityService" not in t:
         <intent-filter>
             <action android:name="android.intent.action.BOOT_COMPLETED"/>
             <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            <action android:name="android.intent.action.USER_PRESENT"/>
         </intent-filter>
     </receiver>
+    <service
+        android:name=".ProtectionWatchdogService"
+        android:permission="android.permission.BIND_JOB_SERVICE"
+        android:exported="true" />
     """
     if "<application" not in t or "</application>" not in t:
         sys.exit("ERROR: unexpected AndroidManifest.xml layout")
@@ -317,8 +322,13 @@ if "BootReceiver" not in t:
         <intent-filter>
             <action android:name="android.intent.action.BOOT_COMPLETED"/>
             <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
+            <action android:name="android.intent.action.USER_PRESENT"/>
         </intent-filter>
-    </receiver>""")
+    </receiver>
+    <service
+        android:name=".ProtectionWatchdogService"
+        android:permission="android.permission.BIND_JOB_SERVICE"
+        android:exported="true" />""")
 if "BlockerVpnService" not in t:
     extra_components.append("""    <service
         android:name=".BlockerVpnService"
@@ -362,6 +372,18 @@ if "TimeTamperReceiver" not in t:
             <action android:name="android.intent.action.QUICKBOOT_POWEROFF"/>
         </intent-filter>
     </receiver>""")
+if "ProtectionWatchdogService" not in t:
+    extra_components.append("""    <service
+        android:name=".ProtectionWatchdogService"
+        android:permission="android.permission.BIND_JOB_SERVICE"
+        android:exported="true" />""")
+if "USER_PRESENT" not in t and 'android:name=".BootReceiver"' in t:
+    t = t.replace(
+        '<action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>',
+        '<action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>\n            <action android:name="android.intent.action.USER_PRESENT"/>',
+        1
+    )
+    write(mf, t)
 if extra_components:
     t = t.replace("</application>", "\n".join(extra_components) + "\n</application>", 1)
     write(mf, t)

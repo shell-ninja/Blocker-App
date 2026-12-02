@@ -34,10 +34,23 @@ fun AppBlockerScreen(
 ) {
     val apps by repo.installedApps.collectAsState()
     val isRefreshing by repo.isRefreshingApps.collectAsState()
+    val pendingAppUnblocks by repo.pendingAppUnblocks.collectAsState()
+    val context = androidx.compose.ui.platform.LocalContext.current
     var searchQuery by remember { mutableStateOf("") }
     var filterTab by remember { mutableStateOf(0) } // 0 = All, 1 = Blocked, 2 = User, 3 = System
     var selectedAppForLimit by remember { mutableStateOf<AppItem?>(null) }
+    var pendingUnblockConfirmApp by remember { mutableStateOf<AppItem?>(null) }
     var appsSubTab by remember { mutableStateOf(0) } // 0 = Block Apps, 1 = Daily Usage
+
+    LaunchedEffect(Unit) {
+        repo.tickPendingAppUnblocks()
+    }
+    LaunchedEffect(pendingAppUnblocks.isNotEmpty()) {
+        while (pendingAppUnblocks.isNotEmpty()) {
+            kotlinx.coroutines.delay(1000L)
+            repo.tickPendingAppUnblocks()
+        }
+    }
 
     val filteredApps = remember(apps, searchQuery, filterTab) {
         apps.filter { app ->
@@ -310,12 +323,79 @@ fun AppBlockerScreen(
                     items(filteredApps, key = { it.packageName }, contentType = { "app_row" }) { app ->
                         AppRow(
                             app = app,
-                            onToggle = { repo.toggleAppBlock(app.packageName) },
+                            pendingUnblockMs = pendingAppUnblocks[app.packageName] ?: 0L,
+                            onToggle = {
+                                val isProtected = com.blocker.BlockerStore.active(context) ||
+                                    com.blocker.BlockerStore.focusActive(context)
+                                if (app.isBlocked && isProtected) {
+                                    pendingUnblockConfirmApp = app
+                                } else {
+                                    repo.toggleAppBlock(app.packageName)
+                                }
+                            },
+                            onCancelUnblock = { repo.cancelAppUnblock(app.packageName) },
                             onLimitClick = { selectedAppForLimit = app },
                             showLimitSetterOnly = false
                         )
                     }
                 }
+            }
+        }
+    }
+
+    // Unblock Waiting Period Confirmation Bottom Sheet
+    if (pendingUnblockConfirmApp != null) {
+        val targetApp = pendingUnblockConfirmApp!!
+        val waitText = if (com.blocker.BlockerStore.isTimerDebug()) "3 seconds" else "24 hours"
+        @OptIn(ExperimentalMaterial3Api::class)
+        ModalBottomSheet(
+            onDismissRequest = { pendingUnblockConfirmApp = null },
+            containerColor = Color(0xFF120C24),
+            contentColor = NordicColors.TextPrimary
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 24.dp, vertical = 16.dp)
+            ) {
+                Text(
+                    text = "Start Unblock Waiting Period?",
+                    color = NordicColors.TextPrimary,
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "Protection is active. ${targetApp.label} will remain blocked during the $waitText cooling-off period and will automatically unblock when the timer completes.",
+                    color = NordicColors.TextSecondary,
+                    fontSize = 13.5.sp,
+                    lineHeight = 19.sp
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = { pendingUnblockConfirmApp = null },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp)
+                    ) {
+                        Text("Keep Blocked", color = NordicColors.TextSecondary)
+                    }
+                    Button(
+                        onClick = {
+                            repo.requestAppUnblock(targetApp.packageName)
+                            pendingUnblockConfirmApp = null
+                        },
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = NordicColors.AccentPrimary)
+                    ) {
+                        Text("Start $waitText", color = Color.White, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Spacer(modifier = Modifier.height(20.dp))
             }
         }
     }
@@ -393,7 +473,9 @@ fun AppBlockerScreen(
 @Composable
 private fun AppRow(
     app: AppItem,
+    pendingUnblockMs: Long = 0L,
     onToggle: () -> Unit,
+    onCancelUnblock: () -> Unit = {},
     onLimitClick: () -> Unit,
     showLimitSetterOnly: Boolean = false
 ) {
@@ -482,6 +564,46 @@ private fun AppRow(
                     NordicSwitch(
                         checked = app.isBlocked,
                         onCheckedChange = { onToggle() }
+                    )
+                }
+            }
+
+            if (pendingUnblockMs > 0L) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(Color(0xFF1A1033))
+                        .border(0.8.dp, NordicColors.AccentPrimary.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    val totalSec = (pendingUnblockMs / 1000L).coerceAtLeast(1L)
+                    val hrs = totalSec / 3600L
+                    val mins = (totalSec % 3600L) / 60L
+                    val secs = totalSec % 60L
+                    val timeLabel = when {
+                        hrs > 0 -> "${hrs}h ${mins}m"
+                        mins > 0 -> "${mins}m ${secs}s"
+                        else -> "${secs}s"
+                    }
+                    Text(
+                        text = "Unblocking in $timeLabel",
+                        color = NordicColors.AccentPrimary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = "Cancel",
+                        color = Color(0xFFFF6B8A),
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .clickable { onCancelUnblock() }
+                            .padding(horizontal = 8.dp, vertical = 2.dp)
                     )
                 }
             }

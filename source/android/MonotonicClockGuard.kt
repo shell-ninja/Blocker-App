@@ -326,10 +326,51 @@ object MonotonicClockGuard {
         val keys = prefs(c).all.keys.filter { it.startsWith(KEY_PREFIX) }
         for (k in keys) {
             val timerId = k.removePrefix(KEY_PREFIX)
-            if ((timerId.startsWith("pending_") || timerId == "restore_backup") && getRemainingMs(c, timerId) > 0L) {
+            if ((timerId.startsWith("pending_") || timerId == "restore_backup" || timerId.startsWith(APP_UNBLOCK_PREFIX)) && getRemainingMs(c, timerId) > 0L) {
                 return true
             }
         }
         return false
+    }
+
+    private const val APP_UNBLOCK_PREFIX = "app_unblock_"
+
+    fun startAppUnblockTimer(c: Context, packageName: String, durationMs: Long): Long {
+        return startTimer(c, "$APP_UNBLOCK_PREFIX$packageName", durationMs)
+    }
+
+    fun cancelAppUnblockTimer(c: Context, packageName: String) {
+        cancelTimer(c, "$APP_UNBLOCK_PREFIX$packageName")
+    }
+
+    fun getAppUnblockRemainingMs(c: Context, packageName: String): Long {
+        return getRemainingMs(c, "$APP_UNBLOCK_PREFIX$packageName")
+    }
+
+    fun getPendingAppUnblocks(c: Context): Map<String, Long> = synchronized(lock) {
+        val result = mutableMapOf<String, Long>()
+        val keys = prefs(c).all.keys.filter { it.startsWith("$KEY_PREFIX$APP_UNBLOCK_PREFIX") }
+        for (k in keys) {
+            val pkg = k.removePrefix("$KEY_PREFIX$APP_UNBLOCK_PREFIX")
+            val rem = getRemainingMs(c, "$APP_UNBLOCK_PREFIX$pkg")
+            if (rem > 0L) {
+                result[pkg] = rem
+            }
+        }
+        return result
+    }
+
+    fun checkAndCompletePendingAppUnblocks(c: Context): List<String> = synchronized(lock) {
+        val completed = mutableListOf<String>()
+        val keys = prefs(c).all.keys.filter { it.startsWith("$KEY_PREFIX$APP_UNBLOCK_PREFIX") }
+        for (k in keys) {
+            val pkg = k.removePrefix("$KEY_PREFIX$APP_UNBLOCK_PREFIX")
+            val rem = getRemainingMs(c, "$APP_UNBLOCK_PREFIX$pkg")
+            if (rem <= 0L) {
+                cancelTimer(c, "$APP_UNBLOCK_PREFIX$pkg")
+                completed.add(pkg)
+            }
+        }
+        return completed
     }
 }

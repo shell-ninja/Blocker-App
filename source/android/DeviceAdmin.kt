@@ -39,6 +39,11 @@ object DeviceOwnerHelper {
      * Wrapped in try-catch so normal Device Admin mode is unaffected.
      */
     fun enforceDisallowSafeBoot(context: Context) {
+        if (BuildConfig.DEBUG) {
+            clearDisallowSafeBoot(context)
+            updateUninstallBlocked(context, false)
+            return
+        }
         try {
             val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return
             if (dpm.isDeviceOwnerApp(context.packageName)) {
@@ -70,11 +75,12 @@ object DeviceOwnerHelper {
     }
 
     fun updateUninstallBlocked(context: Context, blocked: Boolean) {
+        val effectiveBlocked = if (BuildConfig.DEBUG) false else blocked
         try {
             val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return
             if (dpm.isDeviceOwnerApp(context.packageName)) {
                 val admin = getAdminComponent(context)
-                dpm.setUninstallBlocked(admin, context.packageName, blocked)
+                dpm.setUninstallBlocked(admin, context.packageName, effectiveBlocked)
             }
         } catch (_: Exception) {}
     }

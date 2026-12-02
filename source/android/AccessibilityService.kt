@@ -49,8 +49,29 @@ import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.launch
 
 class BlockerAccessibilityService : AccessibilityService() {
+
+    private val engineScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }
+    )
+
+    private data class ScanRequest(
+        val eventType: Int,
+        val packageName: String,
+        val className: String,
+        val textSnapshot: String,
+        val timestampMs: Long
+    )
+
+    private val scanChannel = Channel<ScanRequest>(Channel.CONFLATED)
 
     companion object {
         const val TAG = "BlockerA11y"
@@ -1323,6 +1344,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             TamperCurtainOverlay.dismissImmediately(this)
             TamperCurtainOverlay.cleanup(this)
             OverlayHudManager.cleanup()
+            runCatching { scanChannel.close() }
+            runCatching { engineScope.cancel() }
             TamperShieldManager.cleanup()
             removeOverlay()
         } catch (t: Throwable) {
@@ -1367,7 +1390,15 @@ class BlockerAccessibilityService : AccessibilityService() {
                 BlockerStore.setBankingMode(this, false)
             }
             DeviceOwnerHelper.enforceDisallowSafeBoot(this)
+            DeviceOwnerController.applyMaxLockdown(this)
             loadAppIdentity()
+            engineScope.launch {
+                for (req in scanChannel) {
+                    runCatching {
+                        processScanRequest(req)
+                    }
+                }
+            }
             BlockerStore.seedDefaultApps(this)   // default app blocks work even before Blocker's own UI is ever opened
             BlockerStore.seedDefaultKeywordsMigration(this)
             refreshLauncherPackages()
@@ -1453,6 +1484,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             TamperCurtainOverlay.dismissImmediately(this)
             TamperCurtainOverlay.cleanup(this)
             OverlayHudManager.cleanup()
+            runCatching { scanChannel.close() }
+            runCatching { engineScope.cancel() }
             TamperShieldManager.cleanup()
             NativeBlockerBridge.unload()
             super.onDestroy()
@@ -2891,8 +2924,12 @@ class BlockerAccessibilityService : AccessibilityService() {
         val rootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
         if (rootPkg == packageName) return false
         val isShieldActive = selfProtectionActive()
-        val blockDateTime = shouldBlockDateTime()
-        val blockSchedPower = shouldBlockScheduledPower()
+        if (BuildConfig.DEBUG && (isSettingsPkg(pkg) || isInstallerPkg(pkg))) return false
+        if (!BuildConfig.DEBUG && DeviceOwnerController.isDeviceOwner(this) &&
+            (isSettingsPkg(pkg) || isInstallerPkg(pkg))
+        ) return false
+        val blockDateTime = !BuildConfig.DEBUG && shouldBlockDateTime()
+        val blockSchedPower = !BuildConfig.DEBUG && shouldBlockScheduledPower()
         if (!BlockerStore.active(this) && !isShieldActive && !blockDateTime && !blockSchedPower) return false
 
         val (isDndFlowNative, dndAllowedNative) = evaluateDndFlowAccess(pkg, ev, runCatching { rootInActiveWindow }.getOrNull())
@@ -3298,17 +3335,53 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
-        try {
+        runCatching {
             val ev = e ?: return
             val pkg = ev.packageName?.toString() ?: return
             if (pkg == packageName) {
                 resetSelfWindowTrackingState()
                 return
             }
+            if (isImePkg(pkg)) return
+            if (powerManager == null) {
+                powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+            }
+            if (powerManager?.isInteractive == false) return
+            if (pkg in BANKING_PACKAGES) return
 
-            if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-                ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+            val eventType = ev.eventType
+            if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
                 lastEventProcessedElapsedMs = SystemClock.elapsedRealtime()
+            }
+
+            val cls = ev.className?.toString() ?: ""
+            val textSnap = runCatching {
+                ev.text.joinToString(" ").take(512)
+            }.getOrDefault("")
+
+            scanChannel.trySend(
+                ScanRequest(
+                    eventType = eventType,
+                    packageName = pkg,
+                    className = cls,
+                    textSnapshot = textSnap,
+                    timestampMs = SystemClock.elapsedRealtime()
+                )
+            )
+        }
+    }
+
+    private fun processScanRequest(req: ScanRequest) {
+        try {
+            val pkg = req.packageName
+            @Suppress("DEPRECATION")
+            val ev = AccessibilityEvent.obtain(req.eventType).apply {
+                packageName = pkg
+                className = req.className
+                if (req.textSnapshot.isNotEmpty()) {
+                    text.add(req.textSnapshot)
+                }
             }
 
             // Track last active non-system application package
@@ -3316,17 +3389,14 @@ class BlockerAccessibilityService : AccessibilityService() {
                 lastActiveAppPackage = pkg
             }
 
-            // 0. Top-priority defense: Check if Power Menu Dialog is showing over any app
-            if (checkPowerMenuDialog(ev, pkg)) return
+            // 0. Top-priority defense: Check if Power Menu Dialog is showing over any app (Release only)
+            if (!BuildConfig.DEBUG && checkPowerMenuDialog(ev, pkg)) return
 
             // 1. Absolute zero-lag safety boundary:
-            // If foreground active window or event source belongs to Blocker:
+            // If foreground active window belongs to Blocker:
             // The user is inside Blocker! NEVER kick, evaluate, or tamper-check our own app!
             val rootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
-            val srcPkg = runCatching { ev.source?.packageName?.toString() }.getOrNull()
-            val isInsideSelf = (rootPkg == packageName) || (srcPkg == packageName)
-
-            if (isInsideSelf) {
+            if (rootPkg == packageName) {
                 resetSelfWindowTrackingState()
                 return
             }
@@ -3337,26 +3407,27 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
             previousEventPkg = pkg
 
-            // 2. Zero lag when typing: drop IME keyboards instantly
-            if (isImePkg(pkg)) return
-
-            if (powerManager == null) {
-                powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
-            }
-            if (powerManager?.isInteractive == false) {
+            // Zero-Kick Permission Grant Window (strictly scoped to allowed grant screens;
+            // HARD SECURITY BOUNDARY inside isAllowedGrantScreen blocks Uninstall, PackageInstaller,
+            // Device Admin deactivation, Blocker App Info/Clear Data/Force Stop, Dev Options, Date & Time)
+            if (PermissionFlowTracker.isGrantWindowActive() &&
+                PermissionFlowTracker.isAllowedGrantScreen(pkg, req.className, req.textSnapshot)
+            ) {
                 return
             }
 
-            // LAYER 1 ZERO-RACE ANTI-TAMPER FAST-PATH (notificationTimeout = 0, synchronous):
-            // Runs BEFORE FocusEnforcer, throttling, text-change/focus drops, and PermissionFlowTracker gates.
-            if (isSettingsPkg(pkg) || pkg == "android" || pkg == "com.android.systemui") {
-                if (handleZeroRaceSettingsFastPath(ev, pkg)) {
-                    return
-                }
-                if (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
-                    ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
-                    ev.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
-                    return
+            // LAYER 1 ZERO-RACE ANTI-TAMPER FAST-PATH:
+            // Skipped in debug builds AND skipped when Device Owner handles OS locks natively in release.
+            if (!BuildConfig.DEBUG && !DeviceOwnerController.isDeviceOwner(this)) {
+                if (isSettingsPkg(pkg) || pkg == "android" || pkg == "com.android.systemui") {
+                    if (handleZeroRaceSettingsFastPath(ev, pkg)) {
+                        return
+                    }
+                    if (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+                        ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                        ev.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+                        return
+                    }
                 }
             }
 
@@ -5256,6 +5327,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     // (e.g. Compose) and only runs on every 6th poll.
 
     private fun selfProtectionActive(): Boolean {
+        if (BuildConfig.DEBUG) return false
         if (!BlockerStore.active(this)) return false
         if (!BlockerStore.shield(this)) return false
         if (BlockerStore.guardOpen(this, "protection") || BlockerStore.guardOpen(this, "shield")) return false
