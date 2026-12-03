@@ -248,7 +248,8 @@ class BlockerForegroundService : Service {
 
         // High-priority anti-tamper watchdog (Layer 1 & 2 fallback):
         // Guarded strictly against active curtain, 1800ms cooldown, and stale UsageStatsManager history.
-        val lockActive = TamperGuardPolicy.isDebuggingOrTimeLockActive(this)
+        val lockActive = !BuildConfig.DEBUG && TamperGuardPolicy.isDebuggingOrTimeLockActive(this) &&
+            !DeviceOwnerController.isActiveMaxLockdown(this)
         if (lockActive && (TamperGuardPolicy.isSettingsPackage(pkg) || pkg == "com.android.systemui")) {
             TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
 
@@ -264,10 +265,10 @@ class BlockerForegroundService : Service {
 
             if (!blockedByCurtainOrCooldown && !staleUsageStats) {
                 val isVerifiedSettings = pkg.trim().lowercase(java.util.Locale.ROOT) in setOf(
-                    "com.android.settings", "com.transsion.settings", "com.samsung.android.settings",
-                    "com.miui.settings", "com.coloros.settings", "com.oplus.settings",
-                    "com.vivo.settings", "com.huawei.settings", "com.oneplus.settings",
-                    "com.google.android.settings.intelligence"
+                    "com.android.settings", "com.transsion.settings", "com.transsion.appmanager",
+                    "com.samsung.android.settings", "com.miui.settings", "com.coloros.settings",
+                    "com.oplus.settings", "com.vivo.settings", "com.huawei.settings",
+                    "com.oneplus.settings", "com.google.android.settings.intelligence"
                 )
                 if (isVerifiedSettings && TamperGuardPolicy.isDateTimeClassName(topCls)) {
                     if (svc != null) {
@@ -436,7 +437,6 @@ class BlockerForegroundService : Service {
     }
 
     private fun checkAndNotifyIfAccessibilityDisabled() {
-        if (com.blocker.engine.tamper.AccessibilityPauseState.load(this).isPausedNow()) return
         runCatching {
             val cr = contentResolver
             val enabledServices = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()

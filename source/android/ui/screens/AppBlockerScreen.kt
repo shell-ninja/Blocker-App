@@ -312,8 +312,49 @@ fun AppBlockerScreen(
             Spacer(modifier = Modifier.height(14.dp))
 
             if (isRefreshing && apps.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = NordicColors.AccentPrimary)
+                LazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    items(6) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(64.dp)
+                                .clip(RoundedCornerShape(18.dp))
+                                .background(Color(0xFF130F21))
+                                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(18.dp))
+                                .padding(horizontal = 14.dp, vertical = 12.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(38.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .background(Color(0xFF1F1938))
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    Box(
+                                        modifier = Modifier
+                                            .width(120.dp)
+                                            .height(12.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Color(0xFF231C40))
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .width(80.dp)
+                                            .height(9.dp)
+                                            .clip(RoundedCornerShape(4.dp))
+                                            .background(Color(0xFF1A1432))
+                                    )
+                                }
+                            }
+                        }
+                    }
                 }
             } else {
                 LazyColumn(
@@ -347,17 +388,10 @@ fun AppBlockerScreen(
     if (pendingUnblockConfirmApp != null) {
         val targetApp = pendingUnblockConfirmApp!!
         val waitText = if (com.blocker.BlockerStore.isTimerDebug()) "3 seconds" else "24 hours"
-        @OptIn(ExperimentalMaterial3Api::class)
-        ModalBottomSheet(
-            onDismissRequest = { pendingUnblockConfirmApp = null },
-            containerColor = Color(0xFF120C24),
-            contentColor = NordicColors.TextPrimary
+        GlassModalBottomSheet(
+            onDismissRequest = { pendingUnblockConfirmApp = null }
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 24.dp, vertical = 16.dp)
-            ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Start Unblock Waiting Period?",
                     color = NordicColors.TextPrimary,
@@ -376,26 +410,23 @@ fun AppBlockerScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    OutlinedButton(
+                    AccentGlassSecondaryButton(
+                        text = "Keep Blocked",
                         onClick = { pendingUnblockConfirmApp = null },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp)
-                    ) {
-                        Text("Keep Blocked", color = NordicColors.TextSecondary)
-                    }
-                    Button(
+                        modifier = Modifier.weight(1f)
+                    )
+                    val haptics = androidx.compose.ui.platform.LocalHapticFeedback.current
+                    AccentGlassPrimaryButton(
+                        text = "Start $waitText",
                         onClick = {
+                            haptics.performHapticFeedback(androidx.compose.ui.hapticfeedback.HapticFeedbackType.LongPress)
                             repo.requestAppUnblock(targetApp.packageName)
                             pendingUnblockConfirmApp = null
                         },
-                        modifier = Modifier.weight(1f),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = NordicColors.AccentPrimary)
-                    ) {
-                        Text("Start $waitText", color = Color.White, fontWeight = FontWeight.SemiBold)
-                    }
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(10.dp))
             }
         }
     }
@@ -403,70 +434,67 @@ fun AppBlockerScreen(
     // App Limit Modal
     if (selectedAppForLimit != null) {
         val app = selectedAppForLimit!!
-        AlertDialog(
-            onDismissRequest = { selectedAppForLimit = null },
-            containerColor = NordicColors.CardSurface,
-            title = {
-                Text(
-                    text = "Daily Limit: ${app.label}",
-                    color = NordicColors.TextPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                Column {
-                    Text(
-                        text = "Block app once daily usage exceeds limit:",
-                        color = NordicColors.TextSecondary,
-                        fontSize = 13.sp
-                    )
-                    Spacer(modifier = Modifier.height(14.dp))
-                    val limits = listOf(0 to "No Limit", 15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour", 120 to "2 hours")
-                    limits.forEach { (mins, text) ->
-                        val isCurrent = app.limitMinutes == mins
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (isCurrent) NordicColors.CardSurfaceHero else Color.Transparent)
-                                .border(
-                                    1.dp,
-                                    if (isCurrent) NordicColors.AccentPrimary.copy(alpha = 0.4f) else Color.Transparent,
-                                    RoundedCornerShape(8.dp)
-                                )
-                                .clickable {
-                                    repo.setAppLimit(app.packageName, mins)
-                                    selectedAppForLimit = null
-                                }
-                                .padding(vertical = 10.dp, horizontal = 12.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = text,
-                                color = if (isCurrent) NordicColors.TextPrimary else NordicColors.TextSecondary,
-                                fontSize = 14.sp,
-                                fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
-                            )
-                            if (isCurrent) {
-                                Icon(
-                                    imageVector = CyberIcons.Check,
-                                    contentDescription = null,
-                                    tint = NordicColors.AccentPrimary,
-                                    modifier = Modifier.size(16.dp)
-                                )
-                            }
+        AccentGlassDialog(
+            onDismissRequest = { selectedAppForLimit = null }
+        ) {
+            Text(
+                text = "Daily Limit: ${app.label}",
+                color = AccentGlassColors.Title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Block app once daily usage exceeds limit:",
+                color = AccentGlassColors.Body,
+                fontSize = 13.sp
+            )
+            Spacer(modifier = Modifier.height(14.dp))
+            val limits = listOf(0 to "No Limit", 15 to "15 minutes", 30 to "30 minutes", 45 to "45 minutes", 60 to "1 hour", 120 to "2 hours")
+            limits.forEach { (mins, text) ->
+                val isCurrent = app.limitMinutes == mins
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isCurrent) Color(0xFF7C4DFF).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f))
+                        .border(
+                            1.dp,
+                            if (isCurrent) Color(0xFF9F6BFF).copy(alpha = 0.6f) else Color.Transparent,
+                            RoundedCornerShape(10.dp)
+                        )
+                        .clickable {
+                            repo.setAppLimit(app.packageName, mins)
+                            selectedAppForLimit = null
                         }
+                        .padding(vertical = 10.dp, horizontal = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = text,
+                        color = if (isCurrent) AccentGlassColors.Title else AccentGlassColors.Body,
+                        fontSize = 14.sp,
+                        fontWeight = if (isCurrent) FontWeight.Bold else FontWeight.Normal
+                    )
+                    if (isCurrent) {
+                        Icon(
+                            imageVector = CyberIcons.Check,
+                            contentDescription = null,
+                            tint = Color(0xFFC4B5FD),
+                            modifier = Modifier.size(16.dp)
+                        )
                     }
                 }
-            },
-            confirmButton = {
-                TextButton(onClick = { selectedAppForLimit = null }) {
-                    Text("Close", color = NordicColors.AccentPrimary, fontWeight = FontWeight.Bold)
-                }
+                Spacer(modifier = Modifier.height(4.dp))
             }
-        )
+            Spacer(modifier = Modifier.height(10.dp))
+            AccentGlassSecondaryButton(
+                text = "Close",
+                onClick = { selectedAppForLimit = null },
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
     }
 }
 

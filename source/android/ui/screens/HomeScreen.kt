@@ -16,7 +16,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.BorderStroke
@@ -91,6 +93,48 @@ fun HomeScreen(
             )
         }
 
+        // One-Tap Device Admin Recovery Alert (Release builds when Protection is active & Admin disabled)
+        if (!com.blocker.BuildConfig.DEBUG && (protection.isActive || repo.isInitialSetupActivated()) && !perms.deviceAdmin) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .clickable { repo.openPermissionSettings(context, "deviceAdmin") },
+                color = Color(0xFFF59E0B).copy(alpha = 0.16f),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        imageVector = CyberIcons.Warning,
+                        contentDescription = null,
+                        tint = Color(0xFFFBBF24),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = "Device Admin Inactive — Tap to Re-enable",
+                        color = Color(0xFFFDE68A),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        imageVector = CyberIcons.ChevronRight,
+                        contentDescription = null,
+                        tint = Color(0xFFFBBF24),
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
         // 1. Primary Hero 3D Master Protection Card
         Hero3DCard(
             modifier = Modifier
@@ -121,33 +165,63 @@ fun HomeScreen(
 
                     Column {
                         val isDeviceOwner = remember { com.blocker.DeviceOwnerController.isDeviceOwner(context) }
+                        var remainingPauseMs by remember {
+                            mutableLongStateOf(com.blocker.engine.tamper.AccessibilityPauseState.getRemainingPauseMs(context))
+                        }
+                        LaunchedEffect(pauseState.pauseUntilEpochMs) {
+                            remainingPauseMs = com.blocker.engine.tamper.AccessibilityPauseState.getRemainingPauseMs(context)
+                            while (remainingPauseMs > 0L) {
+                                kotlinx.coroutines.delay(1000L)
+                                remainingPauseMs = com.blocker.engine.tamper.AccessibilityPauseState.getRemainingPauseMs(context)
+                            }
+                        }
+                        val isFilteringPaused = remainingPauseMs > 0L
+                        val pauseSec = (remainingPauseMs.coerceAtLeast(0L) / 1000L)
+                        val pauseFmt = String.format(java.util.Locale.US, "%02d:%02d", pauseSec / 60L, pauseSec % 60L)
                         val statusLabel = when {
+                            isFilteringPaused && protection.isActive -> "FILTERING PAUSED • $pauseFmt"
                             isDeviceOwner && protection.isActive -> "KERNEL LOCK • ACTIVE"
                             protection.isActive -> "MAXIMUM PROTECTION • ACTIVE"
                             else -> "UNLOCKED"
                         }
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(
-                                    if (protection.isActive) NordicColors.AccentPrimary.copy(alpha = 0.2f)
-                                    else Color(0xFF2A1D42)
+                        AnimatedContent(
+                            targetState = statusLabel,
+                            label = "hero_status_pill"
+                        ) { labelText ->
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(
+                                        when {
+                                            isFilteringPaused -> Color(0xFFF59E0B).copy(alpha = 0.2f)
+                                            protection.isActive -> NordicColors.AccentPrimary.copy(alpha = 0.2f)
+                                            else -> Color(0xFF2A1D42)
+                                        }
+                                    )
+                                    .padding(horizontal = 7.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = labelText,
+                                    color = when {
+                                        isFilteringPaused -> Color(0xFFFBBF24)
+                                        protection.isActive -> Color(0xFFC4B5FD)
+                                        else -> NordicColors.TextSecondary
+                                    },
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
                                 )
-                                .padding(horizontal = 7.dp, vertical = 2.dp)
-                        ) {
-                            Text(
-                                text = statusLabel,
-                                color = if (protection.isActive) Color(0xFFC4B5FD) else NordicColors.TextSecondary,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            }
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = if (protection.isActive) "Maximum Protection" else "Protection Paused",
+                            text = when {
+                                isFilteringPaused && protection.isActive -> "Filtering Paused (10m)"
+                                protection.isActive -> "Maximum Protection"
+                                else -> "Protection Paused"
+                            },
                             color = NordicColors.TextPrimary,
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
@@ -156,21 +230,26 @@ fun HomeScreen(
                         Spacer(modifier = Modifier.height(2.dp))
                         val counts by repo.builtinBlocklistCounts.collectAsState()
                         Text(
-                            text = if (protection.isActive) {
-                                "${counts.first} domains • ${counts.second} keywords encrypted"
-                            } else {
-                                "Shield is currently paused"
+                            text = when {
+                                isFilteringPaused && protection.isActive -> "Anti-tamper & uninstall protection active"
+                                protection.isActive -> "${counts.first} domains • ${counts.second} keywords encrypted"
+                                else -> "Shield is currently paused"
                             },
                             color = NordicColors.TextSecondary,
                             fontSize = 11.5.sp,
-                            lineHeight = 16.sp
+                            lineHeight = 16.sp,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                         )
                     }
                 }
 
+                val haptics = LocalHapticFeedback.current
                 NordicSwitch(
                     checked = protection.isActive,
-                    onCheckedChange = { repo.toggleProtection(it) }
+                    onCheckedChange = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        repo.toggleProtection(it)
+                    }
                 )
             }
         }
@@ -201,9 +280,13 @@ fun HomeScreen(
                 modifier = Modifier.weight(1f)
             )
             HealthPill(
-                label = "Battery",
-                ok = batteryOk,
-                onClick = { if (!batteryOk) com.blocker.BackgroundSurvivalHelper.requestIgnoreBatteryOptimizations(context) },
+                label = "Admin Lock",
+                ok = perms.deviceAdmin,
+                onClick = {
+                    if (!perms.deviceAdmin) {
+                        repo.openPermissionSettings(context, "deviceAdmin")
+                    }
+                },
                 modifier = Modifier.weight(1f)
             )
             HealthPill(
@@ -549,57 +632,45 @@ fun HomeScreen(
     }
 
     if (!pauseState.hasDecidedOptIn) {
-        Dialog(
+        AccentGlassDialog(
             onDismissRequest = { /* Non-dismissible: user must make a one-time choice */ },
-            properties = DialogProperties(
-                dismissOnBackPress = false,
-                dismissOnClickOutside = false
-            )
+            dismissOnBackPress = false,
+            dismissOnClickOutside = false
         ) {
-            Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
-                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Text(
-                        text = "NEW FEATURE SETUP",
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        letterSpacing = 1.1.sp,
-                        color = Color(0xFFA78BFA)
-                    )
-                    Text(
-                        text = "Temporary Accessibility Pause (10m)",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFF5F3FF)
-                    )
-                    Text(
-                        text = "Would you like to enable the 10-minute Accessibility pause option in Settings for Banking app compatibility? System Settings and Uninstall Protection stay strictly locked during the pause.\n\nThis is a one-time choice: if you keep it hidden, it will not appear in Settings.",
-                        fontSize = 12.5.sp,
-                        lineHeight = 18.sp,
-                        color = Color(0xFF9E94C4)
-                    )
-                    Tactile3DButton(
-                        text = "Enable 10m Pause Option",
-                        onClick = {
-                            AccessibilityPauseState.finalizeOptInDecision(context, enabled = true)
-                        },
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    OutlinedButton(
-                        onClick = {
-                            AccessibilityPauseState.finalizeOptInDecision(context, enabled = false)
-                        },
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(14.dp),
-                        border = BorderStroke(1.dp, Color(0xFF4C3B87))
-                    ) {
-                        Text(
-                            text = "Keep Permanently Hidden",
-                            color = Color(0xFFD8B4FE),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "NEW FEATURE SETUP",
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    letterSpacing = 1.1.sp,
+                    color = AccentGlassColors.Caption
+                )
+                Text(
+                    text = "10-Minute Filtering Pause",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = AccentGlassColors.Title
+                )
+                Text(
+                    text = "Would you like to enable the 10-minute filtering pause option in Settings for Banking app compatibility? Uninstall & anti-tamper protection remain active during the pause.\n\nThis is a one-time choice: if you keep it hidden, it will not appear in Settings.",
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp,
+                    color = AccentGlassColors.Body
+                )
+                AccentGlassPrimaryButton(
+                    text = "Enable 10m Pause Option",
+                    onClick = {
+                        AccessibilityPauseState.finalizeOptInDecision(context, enabled = true)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
+                AccentGlassSecondaryButton(
+                    text = "Keep Permanently Hidden",
+                    onClick = {
+                        AccessibilityPauseState.finalizeOptInDecision(context, enabled = false)
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }

@@ -33,9 +33,6 @@ class BootReceiver : BroadcastReceiver() {
             if (pauseSnap.isGuardRequired()) {
                 com.blocker.engine.tamper.AccessibilityPauseGuardService.start(context)
             }
-            if (pauseSnap.isPausedNow()) {
-                return
-            }
             BlockerForegroundService.start(context)
             DeviceOwnerHelper.enforceDisallowSafeBoot(context)
             DeviceOwnerController.applyMaxLockdown(context)

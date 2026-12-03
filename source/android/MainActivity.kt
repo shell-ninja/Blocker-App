@@ -25,7 +25,8 @@ enum class AllowedGrantType {
     DND_ACCESS,
     BATTERY_UNRESTRICTED,
     EXACT_ALARM,
-    LOCATION
+    LOCATION,
+    DEVICE_ADMIN
 }
 
 object PermissionFlowTracker {
@@ -78,7 +79,7 @@ object PermissionFlowTracker {
 
     /**
      * HARD SECURITY BOUNDARY: Never whitelist Uninstall, PackageInstaller, Device Admin deactivation,
-     * Blocker's Clear Data / Force Stop / App Info, Developer Options, or Date & Time screens.
+     * Blocker's Clear Data / Force Stop / App Info, Accessibility disable, Developer Options, or Date & Time screens.
      */
     fun isAllowedGrantScreen(pkg: String, cls: String?, textSnapshot: String?): Boolean {
         if (!isGrantWindowActive()) return false
@@ -86,16 +87,20 @@ object PermissionFlowTracker {
         val c = cls.orEmpty().lowercase()
         val t = textSnapshot.orEmpty().lowercase()
 
-        // Hard block on sensitive system/tamper surfaces
+        // Hard block on sensitive system/tamper surfaces — regardless of activeGrantType
         if (p.contains("packageinstaller") || p.contains("uninstall")) return false
-        if (c.contains("deviceadmin") || c.contains("uninstaller") || c.contains("development") ||
+        if ((c.contains("deviceadmin") && activeGrantType != AllowedGrantType.DEVICE_ADMIN) ||
+            c.contains("uninstaller") || c.contains("development") ||
             c.contains("developeroptions") || c.contains("wirelessdebug") || c.contains("adb") ||
             c.contains("datetime") || c.contains("dateandtime") || c.contains("timezone") ||
             c.contains("installedappdetails") || c.contains("applicationdetails")
         ) return false
         if (t.contains("uninstall") || t.contains("force stop") || t.contains("clear data") ||
             t.contains("clear storage") || t.contains("deactivate") || t.contains("developer options") ||
-            t.contains("usb debugging") || t.contains("wireless debugging")
+            t.contains("usb debugging") || t.contains("wireless debugging") ||
+            t.contains("date & time") || t.contains("date and time") ||
+            t.contains("set time automatically") || t.contains("automatic date") ||
+            t.contains("use blocker") || t.contains("app info")
         ) return false
 
         val isGrantHostPkg = p.contains("settings") || p.contains("permissioncontroller") ||
@@ -104,17 +109,19 @@ object PermissionFlowTracker {
 
         return when (activeGrantType) {
             AllowedGrantType.USAGE_ACCESS ->
-                c.contains("usage") || t.contains("usage access") || p.contains("settings")
+                c.contains("usage") || t.contains("usage access")
             AllowedGrantType.NOTIFICATION_LISTENER ->
-                c.contains("notification") || t.contains("notification access") || p.contains("settings")
+                c.contains("notification") || t.contains("notification access") || t.contains("device & app notifications")
             AllowedGrantType.DND_ACCESS ->
-                c.contains("zen") || c.contains("notificationpolicy") || t.contains("do not disturb") || p.contains("settings")
+                c.contains("zen") || c.contains("notificationpolicy") || t.contains("do not disturb")
             AllowedGrantType.BATTERY_UNRESTRICTED ->
-                c.contains("battery") || c.contains("power") || p.contains("settings") || p == "android"
+                c.contains("battery") || c.contains("power") || t.contains("battery optimization") || t.contains("unrestricted")
             AllowedGrantType.EXACT_ALARM ->
-                c.contains("alarm") || t.contains("alarms & reminders") || p.contains("settings")
+                c.contains("alarm") || t.contains("alarms & reminders")
             AllowedGrantType.LOCATION ->
-                p.contains("permissioncontroller") || c.contains("permission") || t.contains("location") || p.contains("settings")
+                p.contains("permissioncontroller") || c.contains("permission") || t.contains("location")
+            AllowedGrantType.DEVICE_ADMIN ->
+                (c.contains("deviceadmin") || t.contains("activate")) && !t.contains("deactivate")
             null -> false
         }
     }

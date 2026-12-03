@@ -26,29 +26,30 @@ object AccessibilityPauseController {
     }
 
     fun canStartPause(context: Context, adminReceiverClass: Class<*>): Pair<Boolean, String?> {
-        val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as DevicePolicyManager
-        val adminActive = dpm.isAdminActive(ComponentName(context, adminReceiverClass))
-        if (!adminActive) return false to "Device Admin must be active to keep Uninstall Protection locked."
-        if (!Settings.canDrawOverlays(context)) return false to "Overlay permission is required to lock Settings."
         return true to null
     }
 
     fun startTenMinutePause(
         context: Context,
-        disableSelfAction: () -> Unit
+        disableSelfAction: () -> Unit = {}
     ) {
         val appCtx = context.applicationContext
-        // 1. Persist state synchronously FIRST
+        // 1. Persist monotonic 10-minute filtering pause anchor via MonotonicClockGuard
         val endEpochMs = AccessibilityPauseState.startTenMinutePause(appCtx)
 
-        // 2. Start Foreground Guard Service BEFORE turning off Accessibility
-        AccessibilityPauseGuardService.start(appCtx)
-
-        // 3. Schedule exact 10-minute wake alarm
+        // 2. Schedule 10-minute expiry reset alarm (do NOT start AccessibilityPauseGuardService,
+        // because BlockerAccessibilityService stays running 100% of the time!)
         scheduleExpiryAlarm(appCtx, endEpochMs)
 
-        // 4. Disable Accessibility Service (API 24+)
+        // 3. Security core remains always-on
         runCatching { disableSelfAction() }
+    }
+
+    fun cancelFilteringPause(context: Context) {
+        val appCtx = context.applicationContext
+        cancelExpiryAlarm(appCtx)
+        AccessibilityPauseState.clearAllOnAccessibilityReconnected(appCtx)
+        AccessibilityPauseGuardService.stop(appCtx)
     }
 
     fun scheduleExpiryAlarm(context: Context, triggerAtEpochMs: Long) {

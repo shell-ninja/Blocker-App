@@ -48,25 +48,29 @@ fun UpdateModal(
     val totalMb = if (updateState.totalBytes > 0) String.format("%.1f MB", updateState.totalBytes / (1024f * 1024f)) else sizeMb
     val progressPercent = (updateState.downloadProgress * 100).toInt()
 
+    DisposableEffect(Unit) {
+        GlassBackdropState.push()
+        onDispose { GlassBackdropState.pop() }
+    }
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        ApplyAccentGlassWindowBlur(40)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0xCC050814))
+                .background(Color(0x55090414))
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
+            AccentGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f)
-                    .clip(RoundedCornerShape(22.dp))
-                    .background(Color(0xFF0E1322))
-                    .border(1.dp, CyberAccent.copy(alpha = 0.35f), RoundedCornerShape(22.dp))
-                    .padding(20.dp)
+                    .fillMaxHeight(0.88f),
+                cornerRadius = 24.dp
             ) {
                 // Header Bar
                 Row(

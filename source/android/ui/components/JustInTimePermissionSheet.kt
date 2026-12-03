@@ -15,7 +15,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun JustInTimePermissionSheet(
     title: String,
@@ -28,15 +27,9 @@ fun JustInTimePermissionSheet(
     allowSkipLabel: String? = null,
     onSkip: (() -> Unit)? = null
 ) {
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        containerColor = Color(0xFF0E091B),
-        contentColor = Color(0xFFF5F3FF)
-    ) {
+    GlassModalBottomSheet(onDismissRequest = onDismiss) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 22.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
@@ -106,27 +99,21 @@ fun JustInTimePermissionSheet(
                 }
             }
 
-            Button(
+            AccentGlassPrimaryButton(
+                text = "Grant Permission",
                 onClick = onGrant,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
-                modifier = Modifier.fillMaxWidth().height(46.dp)
-            ) {
-                Text("Grant Permission", color = Color.White, fontWeight = FontWeight.SemiBold)
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
 
             if (allowSkipLabel != null && onSkip != null) {
-                OutlinedButton(
+                AccentGlassSecondaryButton(
+                    text = allowSkipLabel,
                     onClick = onSkip,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color(0xFF4C3B87)),
-                    modifier = Modifier.fillMaxWidth().height(44.dp)
-                ) {
-                    Text(allowSkipLabel, color = Color(0xFFA59BC8), fontWeight = FontWeight.Medium)
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(6.dp))
         }
     }
 }

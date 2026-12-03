@@ -73,6 +73,12 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private val scanChannel = Channel<ScanRequest>(Channel.CONFLATED)
 
+    private val tamperScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }
+    )
+
+    private val tamperChannel = Channel<ScanRequest>(capacity = 64)
+
     companion object {
         const val TAG = "BlockerA11y"
         // package -> URL bar view IDs (all 27 approved browser families)
@@ -1346,6 +1352,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             OverlayHudManager.cleanup()
             runCatching { scanChannel.close() }
             runCatching { engineScope.cancel() }
+            runCatching { tamperChannel.close() }
+            runCatching { tamperScope.cancel() }
             TamperShieldManager.cleanup()
             removeOverlay()
         } catch (t: Throwable) {
@@ -1360,7 +1368,10 @@ class BlockerAccessibilityService : AccessibilityService() {
             instance = this
             MonotonicClockGuard.onBootCompleted(this)
             com.blocker.engine.tamper.AccessibilityPauseController.cancelExpiryAlarm(this)
-            com.blocker.engine.tamper.AccessibilityPauseState.clearAllOnAccessibilityReconnected(this)
+            val snap = com.blocker.engine.tamper.AccessibilityPauseState.load(this)
+            if (!snap.isPausedNow()) {
+                com.blocker.engine.tamper.AccessibilityPauseState.clearAllOnAccessibilityReconnected(this)
+            }
             com.blocker.engine.tamper.AccessibilityPauseGuardService.stop(this)
             SystemExemptions.init(this)
             runCatching {
@@ -1396,6 +1407,13 @@ class BlockerAccessibilityService : AccessibilityService() {
                 for (req in scanChannel) {
                     runCatching {
                         processScanRequest(req)
+                    }
+                }
+            }
+            tamperScope.launch {
+                for (req in tamperChannel) {
+                    runCatching {
+                        processPriorityTamper(req)
                     }
                 }
             }
@@ -1486,6 +1504,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             OverlayHudManager.cleanup()
             runCatching { scanChannel.close() }
             runCatching { engineScope.cancel() }
+            runCatching { tamperChannel.close() }
+            runCatching { tamperScope.cancel() }
             TamperShieldManager.cleanup()
             NativeBlockerBridge.unload()
             super.onDestroy()
@@ -2716,6 +2736,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     private val VERIFIED_SYSTEM_SETTINGS_PACKAGES = setOf(
         "com.android.settings",
         "com.transsion.settings",
+        "com.transsion.appmanager",
         "com.samsung.android.settings",
         "com.miui.settings",
         "com.coloros.settings",
@@ -2724,6 +2745,13 @@ class BlockerAccessibilityService : AccessibilityService() {
         "com.huawei.settings",
         "com.oneplus.settings",
         "com.google.android.settings.intelligence"
+    )
+
+    private val VERIFIED_INSTALLER_PACKAGES = setOf(
+        "com.google.android.packageinstaller",
+        "com.android.packageinstaller",
+        "com.samsung.android.packageinstaller",
+        "com.miui.packageinstaller"
     )
 
     private fun isVerifiedSystemSettingsPackage(pkg: String?): Boolean {
@@ -2925,7 +2953,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (rootPkg == packageName) return false
         val isShieldActive = selfProtectionActive()
         if (BuildConfig.DEBUG && (isSettingsPkg(pkg) || isInstallerPkg(pkg))) return false
-        if (!BuildConfig.DEBUG && DeviceOwnerController.isDeviceOwner(this) &&
+        if (!BuildConfig.DEBUG && DeviceOwnerController.isActiveMaxLockdown(this) &&
             (isSettingsPkg(pkg) || isInstallerPkg(pkg))
         ) return false
         val blockDateTime = !BuildConfig.DEBUG && shouldBlockDateTime()
@@ -3360,15 +3388,228 @@ class BlockerAccessibilityService : AccessibilityService() {
                 ev.text.joinToString(" ").take(512)
             }.getOrDefault("")
 
-            scanChannel.trySend(
-                ScanRequest(
-                    eventType = eventType,
-                    packageName = pkg,
-                    className = cls,
-                    textSnapshot = textSnap,
-                    timestampMs = SystemClock.elapsedRealtime()
-                )
+            val req = ScanRequest(
+                eventType = eventType,
+                packageName = pkg,
+                className = cls,
+                textSnapshot = textSnap,
+                timestampMs = SystemClock.elapsedRealtime()
             )
+            if (!BuildConfig.DEBUG) {
+                val lowerPkg = pkg.lowercase()
+                val isPriorityTamper = lowerPkg in VERIFIED_SYSTEM_SETTINGS_PACKAGES ||
+                    lowerPkg in VERIFIED_INSTALLER_PACKAGES ||
+                    isSettingsPkg(pkg) || isInstallerPkg(pkg) ||
+                    pkg == "android" || pkg == "com.android.systemui" ||
+                    eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                if (isPriorityTamper) {
+                    tamperChannel.trySend(req)
+                }
+            }
+            scanChannel.trySend(req)
+        }
+    }
+
+    private fun collectPriorityWindowText(root: AccessibilityNodeInfo?, maxNodes: Int = 60): String {
+        if (root == null) return ""
+        val sb = StringBuilder()
+        val queue = ArrayDeque<AccessibilityNodeInfo>()
+        queue.add(root)
+        var visited = 0
+        while (queue.isNotEmpty() && visited < maxNodes) {
+            val node = queue.removeFirst()
+            visited++
+            runCatching {
+                val t = node.text?.toString()
+                if (!t.isNullOrBlank()) sb.append(t).append(' ')
+                val cd = node.contentDescription?.toString()
+                if (!cd.isNullOrBlank()) sb.append(cd).append(' ')
+                val count = node.childCount
+                for (i in 0 until count) {
+                    node.getChild(i)?.let { queue.add(it) }
+                }
+            }
+            if (node !== root) {
+                runCatching { node.safeRecycle() }
+            }
+        }
+        while (queue.isNotEmpty()) {
+            val leftover = queue.removeFirst()
+            if (leftover !== root) runCatching { leftover.safeRecycle() }
+        }
+        return sb.toString()
+    }
+
+    private fun executePriorityTamperKick(title: String, message: String) {
+        main.post {
+            runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
+            runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+            main.postDelayed({ runCatching { performGlobalAction(GLOBAL_ACTION_BACK) } }, 40L)
+            main.postDelayed({ runCatching { performGlobalAction(GLOBAL_ACTION_HOME) } }, 80L)
+            runCatching {
+                TamperCurtainOverlay.showBriefly(
+                    context = this,
+                    title = title,
+                    message = message,
+                    onGoHome = { runCatching { performGlobalAction(GLOBAL_ACTION_HOME) } }
+                )
+            }
+        }
+    }
+
+    private fun processPriorityTamper(req: ScanRequest) {
+        if (BuildConfig.DEBUG) return
+        if (!BlockerStore.isInitialSetupActivated(this) && !BlockerStore.active(this)) return
+        if (DeviceOwnerController.isActiveMaxLockdown(this)) return
+
+        val root = runCatching { rootInActiveWindow }.getOrNull()
+        try {
+            val activeRootPkg = runCatching { root?.packageName?.toString() }.getOrNull()
+            if (activeRootPkg == packageName) {
+                resetSelfWindowTrackingState()
+                return
+            }
+
+            val effectivePkg = (activeRootPkg ?: req.packageName).trim().lowercase()
+            val isVerifiedSettings = effectivePkg in VERIFIED_SYSTEM_SETTINGS_PACKAGES
+            val isVerifiedInstaller = effectivePkg in VERIFIED_INSTALLER_PACKAGES
+
+            // STRICT ISOLATION: Never run App Info, Uninstall, or Date & Time checks outside verified Settings/Installer
+            if (!isVerifiedSettings && !isVerifiedInstaller) {
+                return
+            }
+
+            val rootText = collectPriorityWindowText(root)
+            val windowText = (req.textSnapshot + " " + rootText).lowercase()
+
+            if (PermissionFlowTracker.isGrantWindowActive() &&
+                PermissionFlowTracker.isAllowedGrantScreen(effectivePkg, req.className, windowText)
+            ) {
+                return
+            }
+
+            val clsLower = req.className.lowercase()
+            val mentionsSelf = "blocker" in windowText || "com.blocker" in windowText
+            val isBn = isBangla()
+
+            // 1. PackageInstaller: Block Uninstall IMMEDIATELY, Allow Legitimate APK Updates/Installs
+            if (isVerifiedInstaller && mentionsSelf) {
+                val isUninstallDialog = "uninstall" in windowText ||
+                    "delete" in windowText ||
+                    "remove" in windowText ||
+                    "do you want to uninstall" in windowText
+                val isLegitUpdateOrInstall = ("update" in windowText ||
+                    "do you want to update" in windowText ||
+                    "install" in windowText ||
+                    "updating" in windowText ||
+                    "app installed" in windowText) && !isUninstallDialog
+
+                if (isLegitUpdateOrInstall) {
+                    return
+                }
+                if (isUninstallDialog) {
+                    BlockerStore.incr(this, "tamper")
+                    executePriorityTamperKick(
+                        title = if (isBn) "আনইনস্টল সুরক্ষা সক্রিয়" else "Uninstall Protected",
+                        message = if (isBn) "সুরক্ষা মোড চালু থাকা অবস্থায় Blocker আনইনস্টল করা যাবে না।"
+                                  else "Blocker cannot be uninstalled while Protection Mode is active."
+                    )
+                    return
+                }
+            }
+
+            if (isVerifiedSettings) {
+                // 2. Blocker App Info Lock (Zero-debounce immediate kick on first frame)
+                val hasAppInfoControls = "uninstall" in windowText ||
+                    "force stop" in windowText ||
+                    "clear storage" in windowText ||
+                    "clear data" in windowText ||
+                    "storage & cache" in windowText ||
+                    "app info" in windowText ||
+                    ("notifications" in windowText && "permissions" in windowText)
+                if (mentionsSelf && hasAppInfoControls) {
+                    BlockerStore.incr(this, "tamper")
+                    executePriorityTamperKick(
+                        title = if (isBn) "অ্যাপ তথ্য সুরক্ষিত" else "App Info Protected",
+                        message = if (isBn) "সুরক্ষা মোড চালু থাকা অবস্থায় Blocker অ্যাপ সেটিংস খোলা যাবে না।"
+                                  else "Blocker App Info is locked while Protection Mode is active."
+                    )
+                    return
+                }
+
+                // 3. Device Admin Deactivation Lock (Allow re-activation when !isAdminActive)
+                val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? android.app.admin.DevicePolicyManager
+                val isAdminActive = dpm?.isAdminActive(ComponentName(this, BlockerDeviceAdminReceiver::class.java)) == true
+                if (!isAdminActive) {
+                    if ("device admin" in windowText || "device administrator" in windowText || "activate" in windowText) {
+                        return
+                    }
+                } else {
+                    val hasDeactivateControls = "deactivate" in windowText ||
+                        "deactivate this device admin app" in windowText ||
+                        "deactivate & uninstall" in windowText ||
+                        ("device admin" in windowText && "remove" in windowText)
+                    if (mentionsSelf && hasDeactivateControls && "activate" !in windowText) {
+                        BlockerStore.incr(this, "tamper")
+                        executePriorityTamperKick(
+                            title = if (isBn) "ডিভাইস অ্যাডমিন সুরক্ষিত" else "Device Admin Protected",
+                            message = if (isBn) "সুরক্ষা মোড চালু থাকা অবস্থায় Device Admin নিষ্ক্রিয় করা যাবে না।"
+                                      else "Device Administrator cannot be deactivated while Protection Mode is active."
+                        )
+                        return
+                    }
+                }
+
+                // 4. Accessibility Disable Lock (ALWAYS enforced, even during 10-minute filtering pause!)
+                val hasA11yControls = "use blocker" in windowText ||
+                    "turn off" in windowText ||
+                    "accessibility" in windowText
+                if (mentionsSelf && hasA11yControls) {
+                    BlockerStore.incr(this, "tamper")
+                    executePriorityTamperKick(
+                        title = if (isBn) "অ্যাক্সেসিবিলিটি সুরক্ষিত" else "Accessibility Protected",
+                        message = if (isBn) "সুরক্ষা মোড চালু থাকা অবস্থায় Accessibility বন্ধ করা যাবে না।"
+                                  else "Accessibility Service cannot be turned off while Protection Mode is active."
+                    )
+                    return
+                }
+
+                // 5. Strict Settings-Only Date & Time Lock (Allow parent Settings -> System menu)
+                val isParentSystemMenu = "developer options" in windowText ||
+                    "languages" in windowText ||
+                    "language & input" in windowText ||
+                    "languages & input" in windowText ||
+                    "system update" in windowText ||
+                    "reset options" in windowText ||
+                    "gestures" in windowText ||
+                    "backup" in windowText ||
+                    "multiple users" in windowText
+                if (isParentSystemMenu) {
+                    return
+                }
+
+                val isDateTimeClass = TamperGuardPolicy.isDateTimeClassName(clsLower)
+                val hasInnerDateTimeControls = "set time automatically" in windowText ||
+                    "automatic date & time" in windowText ||
+                    "auto-set time" in windowText ||
+                    "use network-provided time" in windowText ||
+                    "set time zone automatically" in windowText ||
+                    "automatic time zone" in windowText ||
+                    "use 24-hour format" in windowText ||
+                    "use locale default" in windowText ||
+                    ("set date" in windowText && "set time" in windowText)
+                if (isDateTimeClass || hasInnerDateTimeControls) {
+                    BlockerStore.incr(this, "tamper")
+                    executePriorityTamperKick(
+                        title = if (isBn) "তারিখ ও সময় সেটিংস লক করা" else "Date & Time Settings Locked",
+                        message = if (isBn) "সুরক্ষা চালু থাকা অবস্থায় তারিখ ও সময় পরিবর্তন করা যাবে না।"
+                                  else "Date & Time settings cannot be opened while Protection Mode is active."
+                    )
+                    return
+                }
+            }
+        } finally {
+            recycleNode(root)
         }
     }
 
@@ -3417,8 +3658,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             // LAYER 1 ZERO-RACE ANTI-TAMPER FAST-PATH:
-            // Skipped in debug builds AND skipped when Device Owner handles OS locks natively in release.
-            if (!BuildConfig.DEBUG && !DeviceOwnerController.isDeviceOwner(this)) {
+            // Skipped in debug builds AND skipped when Device Owner Max Lockdown is actively enforced.
+            if (!BuildConfig.DEBUG && !DeviceOwnerController.isActiveMaxLockdown(this)) {
                 if (isSettingsPkg(pkg) || pkg == "android" || pkg == "com.android.systemui") {
                     if (handleZeroRaceSettingsFastPath(ev, pkg)) {
                         return
@@ -3431,9 +3672,13 @@ class BlockerAccessibilityService : AccessibilityService() {
                 }
             }
 
+            val isFilteringPaused = runCatching {
+                com.blocker.engine.tamper.AccessibilityPauseState.isPausedNow(this)
+            }.getOrDefault(false)
+
             // --- CRITICAL ZERO-LAG FOCUS MODE ENFORCEMENT ON EVERY EVENT ---
-            if (SystemExemptions.isNeverBlockPackage(this, pkg)) {
-                // Never block exempt launcher or system package
+            if (isFilteringPaused || SystemExemptions.isNeverBlockPackage(this, pkg)) {
+                // Never block exempt launcher/system package or during 10-min filtering pause
             } else if (FocusEnforcer.evaluateAndEnforce(this, ev)) {
                 return
             }
@@ -3445,7 +3690,8 @@ class BlockerAccessibilityService : AccessibilityService() {
 
             // 2c. Instant Instagram search keyword interception BEFORE TYPE_VIEW_TEXT_CHANGED is dropped
             val isInstagramPkg = (pkg == "com.instagram.android" || pkg == "com.instagram.lite")
-            if (isInstagramPkg &&
+            if (!isFilteringPaused &&
+                isInstagramPkg &&
                 ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED &&
                 (BlockerStore.isInitialSetupActivated(this) || BlockerStore.active(this))
             ) {
@@ -3540,10 +3786,10 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (guardLauncherInstant(ev, pkg)) return
 
             // --- NATIVE C++20 ZERO-GC ENGINE: Microsecond UI Tree & Tamper Evaluation ---
-            if (evaluateScreenWithNativeEngine(ev, pkg)) return
+            if (!isFilteringPaused && evaluateScreenWithNativeEngine(ev, pkg)) return
 
-            // INSTANT PRIORITY INTERCEPT: Blocked apps & Unapproved Browsers are kicked out immediately
-            if (BlockerStore.active(this) && pkg in apps) {
+            // INSTANT PRIORITY INTERCEPT: Blocked apps & Unapproved Browsers (paused during 10-min filtering pause)
+            if (!isFilteringPaused && BlockerStore.active(this) && pkg in apps) {
                 hit(
                     "apps",
                     getFearAllahHeading(),
@@ -3555,7 +3801,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 )
                 return
             }
-            if (BrowserRegistry.isDisallowedBrowser(this, pkg)) {
+            if (!isFilteringPaused && BrowserRegistry.isDisallowedBrowser(this, pkg)) {
                 hit(
                     "apps",
                     if (isBangla()) "অননুমোদিত ব্রাউজার ব্লক করা হয়েছে" else "Unapproved Browser Blocked",
@@ -3570,7 +3816,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             // --- 0MS ZERO-LATENCY BROWSER GATEKEEPER: Instant check before throttles, usage, or settings ---
-            if (BlockerStore.active(this)) {
+            if (!isFilteringPaused && BlockerStore.active(this)) {
                 if (blockIncognitoMode && pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES) {
                     if (checkIncognitoFast(pkg)) return
                 }
@@ -3584,10 +3830,10 @@ class BlockerAccessibilityService : AccessibilityService() {
                 ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
 
             // --- TOP-PRIORITY DEFENSE: Intercept Reddit & Granular Targets directly ---
-            if (pkg == "com.reddit.frontpage") {
+            if (!isFilteringPaused && pkg == "com.reddit.frontpage") {
                 if (checkRedditInterception(ev)) return
             }
-            if (pkg in GRANULAR_TARGET_PKGS) {
+            if (!isFilteringPaused && pkg in GRANULAR_TARGET_PKGS) {
                 if (checkGranularInterception(pkg, ev)) return
                 if (isInstagramPkg && (BlockerStore.isInitialSetupActivated(this) || BlockerStore.active(this))) {
                     if (checkInstagramKeywordSearch(pkg, ev)) return

@@ -2,17 +2,17 @@
   <img src="assets/app-icon-source.png" alt="Blocker icon" width="120" />
 </p>
 
-# Blocker `1.0.7.1`
+# Blocker `1.0.7.2`
 
-> **Current Version:** `1.0.7.1` | **Platform:** Android 8.0+ (API 26+) | **License:** Open Source
+> **Current Version:** `1.0.7.2` | **Platform:** Android 8.0+ (API 26+) | **License:** Open Source
 
 A privacy-focused, zero-telemetry Android distraction and content blocker built with Pure Kotlin, Jetpack Compose, a native C++ matching engine, and Android Accessibility Services.
 
 > [!IMPORTANT]
 > **Recommendation: Install the Debug Version First!**  
-> We strongly recommend installing and testing the **Debug version** (`Blocker-debug-1.0.7.1.apk`) before installing the Release build.  
-> - **Test with 3-Second Timers:** The Debug build uses short **3-second** unlock delay timers, allowing you to freely explore, configure your custom blocklists, test focus schedules, and adjust settings without risk of accidentally locking yourself out.  
-> - **Upgrade When Ready:** Once you have thoroughly tested the app and confirmed everything suits your exact needs, proceed to install the **Release version** (`Blocker-release-1.0.7.1.apk`), which enforces real **1 to 30 day** / 24-hour covenant delayed-unlock timers with strict anti-tamper security and no backdoors.
+> We strongly recommend installing and testing the **Debug version** (`Blocker-debug-1.0.7.2.apk`) before installing the Release build.  
+> - **Test with 3-Second Timers:** The Debug build uses short **3-second** unlock delay timers and relaxed tamper/uninstall rules, allowing you to freely explore, configure your custom blocklists, test focus schedules, and adjust settings without risk of accidentally locking yourself out.  
+> - **Upgrade When Ready:** Once you have thoroughly tested the app and confirmed everything suits your exact needs, proceed to install the **Release version** (`Blocker-release-1.0.7.2.apk`), which enforces real **1 to 30 day** / 24-hour covenant delayed-unlock timers with strict anti-tamper security and no backdoors.
 
 > [!WARNING]
 > **Play Protect Warning During Installation**  
@@ -27,6 +27,25 @@ A privacy-focused, zero-telemetry Android distraction and content blocker built 
 ---
 
 Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetry, and no account required. It blocks distracting websites, full-screen short-form video players (YouTube Shorts, Instagram Reels, Facebook Reels), and adult domains across browsers and apps.
+
+---
+
+## What's New in 1.0.7.2
+
+- **ANR-Free Non-Blocking Accessibility Engine & Priority Tamper Lane:**
+  - Moved heavy screen/node inspection off the Main Thread onto a dedicated `engineScope` + conflated `Channel<ScanRequest>`, eliminating `"Blocker has stopped"` ANRs.
+  - Added a dedicated `tamperScope` / `tamperChannel` priority lane so `TYPE_WINDOW_STATE_CHANGED`, `SubSettings`, App Info, PackageInstaller, Device Admin, Accessibility, and inner Date & Time screens are never dropped during scroll/content bursts.
+- **Hardened 10-Minute Filtering Pause & Blocked App Unblock Flow:**
+  - Scoped the 10-minute pause strictly to content/distraction filtering while keeping `BlockerAccessibilityService`, Device Admin, App Info, Uninstall, and Date & Time locks 100% active.
+  - Fixed the Blocked Apps unblock toggle with a confirmation sheet, live `MonotonicClockGuard` inline countdown (`tnum`), `"Cancel"` action, and automatic completion.
+- **Hybrid Device Owner ("Nuclear Protection") & Universal OEM Background Survival:**
+  - Added release-only `DeviceOwnerController.applyMaxLockdown` (`setUninstallBlocked`, `setUserControlDisabledPackages`, `DISALLOW_CONFIG_DATE_TIME`, `DISALLOW_DEBUGGING_FEATURES`) with clean unlock handoff and a collapsible ADB setup card in Settings.
+  - Added brand-adaptive Background & RAM Protection (`BackgroundSurvivalHelper`) across Transsion/Infinix, Samsung, Xiaomi/Redmi/POCO, OPPO/Realme/OnePlus, Vivo/iQOO, Huawei/Honor, and Stock Android, plus `ProtectionWatchdogService` (`JobScheduler`).
+- **Progressive (Just-in-Time) Permissions & Trust Guide:**
+  - Streamlined initial onboarding to the 4 core permissions with a `"Why are these permissions needed?"` offline privacy guide, and added Just-in-Time permission sheets for Focus, Study, Prayer, Notification Suppressor, and Daily Usage with `PermissionFlowTracker.beginFeatureGrant` safe grant whitelisting.
+- **Royal Purple Frosted-Glass UI & Expanded Keywords:**
+  - Added `AccentGlassPopup` / `GlassModalBottomSheet` with translucent royal-violet glass gradients, specular rim highlights, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop `Modifier.blur`.
+  - Expanded `bl_k.enc` to **226** encrypted adult keywords with false-positive filtering.
 
 ---
 

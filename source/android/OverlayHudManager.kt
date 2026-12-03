@@ -6,6 +6,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
@@ -69,12 +70,14 @@ object OverlayHudManager {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(10))
 
-            background = GradientDrawable().apply {
-                setColor(0xEE110D22.toInt()) // Elevated Dark Violet-Obsidian
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xAD4B23A0.toInt(), 0xB824124D.toInt(), 0xC2160B33.toInt())
+            ).apply {
                 cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0xFF4C3B87.toInt()) // TopEdgeHighlight violet rim
+                setStroke(dp(1), 0x66C4A7FF.toInt())
             }
-            elevation = dp(8).toFloat()
+            elevation = dp(10).toFloat()
         }
 
         val iconIv = android.widget.ImageView(context).apply {
@@ -131,6 +134,10 @@ object OverlayHudManager {
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = dp(54) // Safe status-bar / cutout clearance
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                blurBehindRadius = 40
+            }
         }
 
         hudContainer = container

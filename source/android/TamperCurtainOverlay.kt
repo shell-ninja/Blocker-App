@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
@@ -227,9 +228,13 @@ object TamperCurtainOverlay {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                PixelFormat.OPAQUE
+                PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    blurBehindRadius = 40
+                }
             }
 
             val added = runCatching {
@@ -297,9 +302,13 @@ object TamperCurtainOverlay {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                PixelFormat.OPAQUE
+                PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
+                    blurBehindRadius = 40
+                }
             }
 
             val added = runCatching {
@@ -369,7 +378,7 @@ object TamperCurtainOverlay {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#070512"))
+            setBackgroundColor(0x55090414)
             setPadding(dp(24), dp(32), dp(24), dp(32))
             isClickable = true
             // CRITICAL: Hide entire overlay from AccessibilityService so it can NEVER scan its own text!
@@ -381,11 +390,11 @@ object TamperCurtainOverlay {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(24), dp(22), dp(22))
             background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#1A1333"), Color.parseColor("#0D091D"))
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xAD4B23A0.toInt(), 0xB824124D.toInt(), 0xC2160B33.toInt())
             ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), Color.parseColor("#7C3AED"))
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0x66C4A7FF.toInt())
             }
         }
 
@@ -462,7 +471,7 @@ object TamperCurtainOverlay {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#070512"))
+            setBackgroundColor(0x55090414)
             setPadding(dp(24), dp(32), dp(24), dp(32))
             isClickable = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -473,11 +482,11 @@ object TamperCurtainOverlay {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(24), dp(22), dp(22))
             background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#1A1333"), Color.parseColor("#0D091D"))
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xAD4B23A0.toInt(), 0xB824124D.toInt(), 0xC2160B33.toInt())
             ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), Color.parseColor("#EF4444"))
+                cornerRadius = dp(24).toFloat()
+                setStroke(dp(1), 0x66C4A7FF.toInt())
             }
         }
 

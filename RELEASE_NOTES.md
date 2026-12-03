@@ -4,7 +4,37 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ---
 
-## v1.0.7.1 (Current Release)
+## v1.0.7.2 (Current Release)
+
+**Release Date:** December 3, 2026  
+**Version:** 1.0.7.2  
+**Build:** `versionCode`: `1007358` debug / `1107358` release (`versionName`: `"1.0.7.2"`)
+
+### Major Fixes & Enhancements:
+- **ANR-Free Accessibility Worker & Dedicated Priority Tamper Lane:**
+  - Refactored `BlockerAccessibilityService.onAccessibilityEvent()` to extract lightweight scalar metadata in <2ms and dispatch content scans to `engineScope` (`Channel.CONFLATED`).
+  - Added a dedicated `tamperScope` / `tamperChannel` priority lane for verified System Settings (`SubSettings` included) and PackageInstaller windows so App Info, Uninstall, Device Admin, Accessibility disable, and inner Date & Time screens are caught immediately on the first frame.
+  - Preserved parent `Settings -> System` accessibility while locking inner Date & Time detail controls, and allowed legitimate `PackageInstaller` APK updates while blocking uninstalls.
+- **Hardened 10-Minute Filtering Pause & Device Admin Recovery:**
+  - Converted the 10-minute pause into a `MonotonicClockGuard`-anchored **10-Minute Filtering Pause** (`filtering_pause_10m`) that pauses content/distraction filtering only while keeping Accessibility, Device Admin, App Info, Uninstall, and Date & Time 100% locked.
+  - Fixed Device Admin re-activation when inactive and added a one-tap `"Device Admin Inactive — Tap to Re-enable"` recovery banner on the Dashboard.
+- **Blocked App Unblock Waiting Period:**
+  - Fixed toggling blocked apps OFF while protected: opens a confirmation sheet, persists per-app `MonotonicClockGuard` timers, renders live inline countdowns + `"Cancel"`, and auto-unblocks at 0.
+- **Release-Only Device Owner ("Nuclear Protection") & Relaxed Debug Rules:**
+  - Added `DeviceOwnerController.applyMaxLockdown` for release builds (uninstall lock, `setUserControlDisabledPackages`, `DISALLOW_CONFIG_DATE_TIME`, `DISALLOW_DEBUGGING_FEATURES`) with clean unlock handoff and a collapsible ADB setup card in Settings.
+  - Relaxed tamper/uninstall/Recents locks in `BuildConfig.DEBUG` for frictionless testing while keeping all content filtering active.
+- **Progressive (Just-in-Time) Permissions & Universal Background Survival:**
+  - Scoped initial onboarding to the 4 core permissions with a `"Why are these permissions needed?"` Privacy & Permission Guide, and added Just-in-Time permission sheets for Focus, Study, Prayer, Notification Suppressor, and Daily Usage with `PermissionFlowTracker.beginFeatureGrant` safe grant whitelisting.
+  - Added brand-adaptive `BackgroundSurvivalHelper` (Infinix/Transsion, Samsung, Xiaomi, OPPO/Realme/OnePlus, Vivo/iQOO, Huawei/Honor, Stock Android) and `ProtectionWatchdogService` (`JobScheduler`).
+- **Royal Purple Frosted-Glass UI & Expanded Blocklists:**
+  - Applied `AccentGlassPopup` / `GlassModalBottomSheet` royal-violet frosted-glass surfaces, specular rims, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop blur across all dialogs, bottom sheets, and floating overlays.
+  - Expanded `bl_k.enc` to **226** encrypted keywords and cleaned version displays to `Version 1.0.7.2`.
+- **Deliverables:**
+  - `Blocker-debug-1.0.7.2.apk` and `Blocker-release-1.0.7.2.apk`.
+
+---
+
+## v1.0.7.1
 
 **Release Date:** November 29, 2026  
 **Version:** 1.0.7.1  

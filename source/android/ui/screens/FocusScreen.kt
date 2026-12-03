@@ -1799,24 +1799,27 @@ fun FocusScreen(
     // Add / Edit Schedule Dialog
     // ==========================================
     if (showAddOrEditSchedule) {
+        DisposableEffect(Unit) {
+            GlassBackdropState.push()
+            onDispose { GlassBackdropState.pop() }
+        }
         Dialog(
             onDismissRequest = { showAddOrEditSchedule = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false)
+            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
+            ApplyAccentGlassWindowBlur(40)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.65f))
+                    .background(Color(0x55090414))
+                    .navigationBarsPadding()
+                    .imePadding()
                     .padding(16.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(NordicColors.CardSurface)
-                        .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(20.dp))
-                        .padding(20.dp)
+                AccentGlassSurface(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 24.dp
                 ) {
                     // Title Row
                     Row(
@@ -2093,25 +2096,30 @@ fun ScheduleAppPickerDialog(
     var searchQuery by remember { mutableStateOf("") }
     var tabIndex by remember { mutableStateOf(0) } // 0: User, 1: System, 2: All
 
+    DisposableEffect(Unit) {
+        GlassBackdropState.push()
+        onDispose { GlassBackdropState.pop() }
+    }
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        ApplyAccentGlassWindowBlur(40)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.65f))
+                .background(Color(0x55090414))
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
+            AccentGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(NordicColors.CardSurface)
-                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(20.dp))
-                    .padding(16.dp)
+                    .fillMaxHeight(0.88f),
+                cornerRadius = 24.dp,
+                contentPadding = PaddingValues(16.dp)
             ) {
                 // Header
                 Row(

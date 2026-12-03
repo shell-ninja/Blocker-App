@@ -1710,6 +1710,7 @@ class BlockerRepository(private val context: Context) {
             "battery" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.BATTERY_UNRESTRICTED)
             "exactAlarm" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.EXACT_ALARM)
             "location" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.LOCATION)
+            "deviceAdmin" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.DEVICE_ADMIN)
             else -> {
                 com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
                 MainActivity.isLaunchingExternal = true

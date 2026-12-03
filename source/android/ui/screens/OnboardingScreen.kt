@@ -265,7 +265,7 @@ fun OnboardingScreen(
             ) {
                 Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                     Text(
-                        text = "Temporary Accessibility Pause (Optional)",
+                        text = "10-Minute Filtering Pause (Optional)",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFF5F3FF),
@@ -274,7 +274,7 @@ fun OnboardingScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Allow pausing Accessibility for 10 minutes later (for Banking apps). Leave OFF to keep this option completely hidden.",
+                        text = "Temporarily pauses content filtering for 10 minutes (for Banking apps). Uninstall & anti-tamper protection remain active.",
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         color = Color(0xFF9E94C4)
@@ -346,17 +346,13 @@ fun OnboardingScreen(
     }
 
     if (showPermissionGuideSheet) {
-        @OptIn(ExperimentalMaterial3Api::class)
-        ModalBottomSheet(
-            onDismissRequest = { showPermissionGuideSheet = false },
-            containerColor = Color(0xFF0E091B),
-            contentColor = Color(0xFFF5F3FF)
+        com.blocker.ui.components.GlassModalBottomSheet(
+            onDismissRequest = { showPermissionGuideSheet = false }
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 20.dp, vertical = 8.dp),
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -448,16 +444,13 @@ fun OnboardingScreen(
                     }
                 }
 
-                Button(
+                com.blocker.ui.components.AccentGlassPrimaryButton(
+                    text = "Got It",
                     onClick = { showPermissionGuideSheet = false },
-                    shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
-                    modifier = Modifier.fillMaxWidth().height(46.dp)
-                ) {
-                    Text("Got It", color = Color.White, fontWeight = FontWeight.SemiBold)
-                }
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(6.dp))
             }
         }
     }

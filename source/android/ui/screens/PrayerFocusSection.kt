@@ -532,26 +532,29 @@ private fun PrayerSlotConfigDialog(
     var durationMin by remember(slot.id) { mutableStateOf(slot.durationMinutes.coerceIn(10, 90)) }
     var autoDnd by remember(slot.id) { mutableStateOf(slot.autoDnd) }
 
+    DisposableEffect(Unit) {
+        GlassBackdropState.push()
+        onDispose { GlassBackdropState.pop() }
+    }
     Dialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
+        ApplyAccentGlassWindowBlur(40)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.68f))
+                .background(Color(0x55090414))
+                .navigationBarsPadding()
+                .imePadding()
                 .padding(16.dp),
             contentAlignment = Alignment.Center
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(NordicColors.CardSurface)
-                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(20.dp))
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+            AccentGlassSurface(
+                modifier = Modifier.fillMaxWidth(),
+                cornerRadius = 24.dp
             ) {
+                Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -743,6 +746,7 @@ private fun PrayerSlotConfigDialog(
                         kind = BtnKind.PRIMARY,
                         modifier = Modifier.weight(1f)
                     )
+                }
                 }
             }
         }

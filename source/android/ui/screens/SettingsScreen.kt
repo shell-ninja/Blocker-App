@@ -471,19 +471,21 @@ fun SettingsScreen(
 
         if (pauseState.allowTempPauseOptIn) {
             Spacer(modifier = Modifier.height(10.dp))
-            var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
-            var errorMsg by remember { mutableStateOf<String?>(null) }
+            var remainingPauseMs by remember {
+                mutableLongStateOf(AccessibilityPauseState.getRemainingPauseMs(context))
+            }
+            var showConfirmFilteringPause by remember { mutableStateOf(false) }
 
             LaunchedEffect(pauseState.pauseUntilEpochMs) {
-                while (pauseState.pauseUntilEpochMs > System.currentTimeMillis()) {
-                    nowMs = System.currentTimeMillis()
+                remainingPauseMs = AccessibilityPauseState.getRemainingPauseMs(context)
+                while (remainingPauseMs > 0L) {
                     delay(1000L)
+                    remainingPauseMs = AccessibilityPauseState.getRemainingPauseMs(context)
                 }
-                nowMs = System.currentTimeMillis()
             }
 
-            val isPaused = pauseState.isPausedNow(nowMs)
-            val remainingSec = ((pauseState.pauseUntilEpochMs - nowMs).coerceAtLeast(0L) / 1000L)
+            val isPaused = remainingPauseMs > 0L
+            val remainingSec = (remainingPauseMs.coerceAtLeast(0L) / 1000L)
             val formattedCountdown = String.format(Locale.US, "%02d:%02d", remainingSec / 60L, remainingSec % 60L)
 
             Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
@@ -496,7 +498,7 @@ fun SettingsScreen(
                         color = Color(0xFFA78BFA)
                     )
                     Text(
-                        text = "Temporary Accessibility Pause (10m)",
+                        text = "10-Minute Filtering Pause",
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold,
                         color = Color(0xFFF5F3FF),
@@ -508,62 +510,97 @@ fun SettingsScreen(
                     when {
                         isPaused -> {
                             Text(
-                                text = "Accessibility Paused: $formattedCountdown remaining — Settings & Uninstall Locked",
+                                text = "Filtering Paused • $formattedCountdown — Uninstall & Anti-Tamper Active",
                                 fontSize = 12.5.sp,
                                 color = Color(0xFF34D399),
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                             Tactile3DButton(
-                                text = "Re-enable Accessibility Now",
+                                text = "Resume Filtering Now",
                                 onClick = {
-                                    AccessibilityPauseController.openAccessibilitySettingsForReEnable(context)
-                                },
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
-                        pauseState.isAwaitingReEnable -> {
-                            Text(
-                                text = "10-Minute Pause Ended — Re-enable Accessibility Required",
-                                fontSize = 12.5.sp,
-                                color = Color(0xFFFB7185)
-                            )
-                            Tactile3DButton(
-                                text = "Re-enable Accessibility Now",
-                                onClick = {
-                                    AccessibilityPauseController.openAccessibilitySettingsForReEnable(context)
+                                    AccessibilityPauseController.cancelFilteringPause(context)
+                                    remainingPauseMs = 0L
                                 },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
                         else -> {
                             Text(
-                                text = "Disables Accessibility for 10 minutes so Banking apps work. System Settings & App Uninstallation remain strictly locked.",
+                                text = "Temporarily pauses content filtering for 10 minutes. Uninstall & anti-tamper protection remain active.",
                                 fontSize = 12.5.sp,
                                 lineHeight = 17.sp,
                                 color = Color(0xFF9E94C4)
                             )
-                            if (errorMsg != null) {
-                                Text(text = errorMsg!!, fontSize = 12.sp, color = Color(0xFFFB7185))
-                            }
                             Tactile3DButton(
-                                text = "Pause Accessibility for 10 Minutes",
-                                onClick = {
-                                    val (ok, reason) = AccessibilityPauseController.canStartPause(
-                                        context,
-                                        BlockerDeviceAdminReceiver::class.java
-                                    )
-                                    if (!ok) {
-                                        errorMsg = reason
-                                    } else {
-                                        errorMsg = null
-                                        AccessibilityPauseController.startTenMinutePause(context) {
-                                            BlockerAccessibilityService.instance?.disableSelf()
-                                        }
-                                    }
-                                },
+                                text = "Pause Filtering for 10 Minutes",
+                                onClick = { showConfirmFilteringPause = true },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         }
+                    }
+                }
+            }
+
+            if (showConfirmFilteringPause) {
+                GlassModalBottomSheet(onDismissRequest = { showConfirmFilteringPause = false }) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(Color(0xFF8B5CF6).copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = CyberIcons.Shield,
+                                contentDescription = null,
+                                tint = Color(0xFFC4B5FD),
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Pause Content Filtering?",
+                                color = Color(0xFFF6F4FF),
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "10-Minute Banking Compatibility Window",
+                                color = Color(0xFFA78BFA),
+                                fontSize = 12.sp
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = "Content and distraction filtering (websites, keywords, Reels/Shorts, and Focus app blocks) will pause for 10 minutes. Uninstall, App Info, Device Admin, and anti-tamper protection remain 100% locked.",
+                        color = Color(0xFFCFC7E8),
+                        fontSize = 13.sp,
+                        lineHeight = 18.5.sp
+                    )
+                    Spacer(modifier = Modifier.height(16.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AccentGlassSecondaryButton(
+                            text = "Cancel",
+                            onClick = { showConfirmFilteringPause = false },
+                            modifier = Modifier.weight(1f)
+                        )
+                        AccentGlassPrimaryButton(
+                            text = "Pause 10m",
+                            onClick = {
+                                AccessibilityPauseController.startTenMinutePause(context)
+                                remainingPauseMs = AccessibilityPauseState.getRemainingPauseMs(context)
+                                showConfirmFilteringPause = false
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
             }
@@ -856,12 +893,33 @@ fun SettingsScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(text = "Installed Version", color = NordicColors.TextSecondary, fontSize = 12.5.sp)
-                Text(
-                    text = "${BlockerStore.DISPLAY_VERSION} (build ${BlockerStore.BUILD_NUMBER})",
-                    color = NordicColors.TextPrimary,
-                    fontSize = 12.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Text(
+                        text = "Version ${com.blocker.BuildConfig.VERSION_NAME}",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    if (com.blocker.BuildConfig.DEBUG) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(Color(0xFFF59E0B).copy(alpha = 0.2f))
+                                .border(0.8.dp, Color(0xFFF59E0B).copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = "Debug",
+                                color = Color(0xFFFBBF24),
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -1143,12 +1201,32 @@ fun SettingsScreen(
                     .clip(RoundedCornerShape(4.dp))
             )
             Spacer(modifier = Modifier.width(7.dp))
-            Text(
-                text = "Blocker ${BlockerStore.DISPLAY_VERSION} (build ${BlockerStore.BUILD_NUMBER})",
-                color = NordicColors.TextSecondary,
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.Medium
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = "Blocker • Version ${com.blocker.BuildConfig.VERSION_NAME}",
+                    color = NordicColors.TextSecondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+                if (com.blocker.BuildConfig.DEBUG) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xFFF59E0B).copy(alpha = 0.18f))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    ) {
+                        Text(
+                            text = "Debug",
+                            color = Color(0xFFFBBF24),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(modifier = Modifier.height(28.dp))
@@ -1224,16 +1302,8 @@ private fun SetPasswordDialog(
     val strength = remember(password) { BlockerStore.validatePasswordStrength(password) }
     val passwordsMatch = password.isNotEmpty() && password == confirmPassword
 
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(NordicColors.CardSurface)
-                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(22.dp))
-                .padding(20.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+    AccentGlassDialog(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth()) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Box(
                         modifier = Modifier
@@ -1364,7 +1434,6 @@ private fun SetPasswordDialog(
             }
         }
     }
-}
 
 @Composable
 private fun PasswordCheckItem(label: String, passed: Boolean) {
@@ -1413,16 +1482,8 @@ private fun ConfirmPasswordDialog(
     var isPassVisible by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(NordicColors.CardSurface)
-                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(22.dp))
-                .padding(20.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+    AccentGlassDialog(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = title,
                     color = NordicColors.TextPrimary,
@@ -1505,7 +1566,6 @@ private fun ConfirmPasswordDialog(
             }
         }
     }
-}
 
 @Composable
 private fun ChangePasswordDialog(
@@ -1521,16 +1581,8 @@ private fun ChangePasswordDialog(
     val strength = remember(newPassword) { BlockerStore.validatePasswordStrength(newPassword) }
     val passwordsMatch = newPassword.isNotEmpty() && newPassword == confirmNewPassword
 
-    Dialog(onDismissRequest = onDismiss) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
-                .background(NordicColors.CardSurface)
-                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(22.dp))
-                .padding(20.dp)
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
+    AccentGlassDialog(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth()) {
                 Text(
                     text = "Change Master Password",
                     color = NordicColors.TextPrimary,
@@ -1672,7 +1724,6 @@ private fun ChangePasswordDialog(
             }
         }
     }
-}
 
 @Composable
 private fun RestoreGateView(
@@ -2228,31 +2279,41 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
     }
 
     if (showRemoveDialog) {
-        AlertDialog(
-            onDismissRequest = { showRemoveDialog = false },
-            containerColor = Color(0xFF120C24),
-            title = { Text("Remove Kernel Lock?", color = NordicColors.TextPrimary, fontWeight = FontWeight.Bold) },
-            text = {
-                Text(
-                    "This will release kernel-level uninstall, Force Stop, and Date/Time locks. You can re-enable it anytime via ADB.",
-                    color = NordicColors.TextSecondary,
-                    fontSize = 13.sp
+        AccentGlassDialog(onDismissRequest = { showRemoveDialog = false }) {
+            Text(
+                text = "Remove Kernel Lock?",
+                color = AccentGlassColors.Title,
+                fontSize = 17.sp,
+                fontWeight = FontWeight.Bold
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            Text(
+                text = "This will release kernel-level uninstall, Force Stop, and Date/Time locks. You can re-enable it anytime via ADB.",
+                color = AccentGlassColors.Body,
+                fontSize = 13.sp,
+                lineHeight = 18.sp
+            )
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AccentGlassSecondaryButton(
+                    text = "Cancel",
+                    onClick = { showRemoveDialog = false },
+                    modifier = Modifier.weight(1f)
                 )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    com.blocker.DeviceOwnerController.clearDeviceOwner(context)
-                    isDeviceOwner = com.blocker.DeviceOwnerController.isDeviceOwner(context)
-                    showRemoveDialog = false
-                }) {
-                    Text("Remove", color = Color(0xFFFF6B8A), fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showRemoveDialog = false }) {
-                    Text("Cancel", color = NordicColors.TextSecondary)
-                }
+                AccentGlassPrimaryButton(
+                    text = "Remove",
+                    destructive = true,
+                    onClick = {
+                        com.blocker.DeviceOwnerController.clearDeviceOwner(context)
+                        isDeviceOwner = com.blocker.DeviceOwnerController.isDeviceOwner(context)
+                        showRemoveDialog = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
             }
-        )
+        }
     }
 }
