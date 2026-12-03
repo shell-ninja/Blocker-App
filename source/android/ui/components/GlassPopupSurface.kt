@@ -15,18 +15,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
-fun applyGlassDialogBlur(window: Window?, blurRadiusPx: Int = 40) {
+fun applyGlassDialogBlur(window: Window?, blurRadiusPx: Int = 56) {
     if (window == null) return
     runCatching {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
+        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
         window.setDimAmount(0.28f)
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-            val attrs = window.attributes
-            attrs.blurBehindRadius = blurRadiusPx
-            window.attributes = attrs
-            window.setBackgroundBlurRadius(blurRadiusPx)
-        }
+        com.blocker.OverlayBackdropBlur.applyCrossWindowBlur(window.context, window, blurRadiusPx)
     }
 }
 
@@ -62,10 +57,10 @@ fun GlassModalBottomSheet(
         onDismissRequest = onDismissRequest,
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
-        scrimColor = Color(0x55090414),
+        scrimColor = Color(0x1F090414),
         dragHandle = null
     ) {
-        ApplyAccentGlassWindowBlur(40)
+        ApplyAccentGlassWindowBlur(56)
         AccentGlassSurface(
             isBottomSheet = true,
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)

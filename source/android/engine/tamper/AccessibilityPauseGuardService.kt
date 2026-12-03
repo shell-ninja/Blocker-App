@@ -1,6 +1,7 @@
 package com.blocker.engine.tamper
 
 import com.blocker.BlockerAccessibilityService
+import com.blocker.OverlayBackdropBlur
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -334,10 +335,14 @@ class AccessibilityPauseGuardService : Service() {
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                PixelFormat.OPAQUE
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+                PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
+                dimAmount = 0.28f
+                OverlayBackdropBlur.applyCrossWindowBlur(this@AccessibilityPauseGuardService, this, 56)
             }
             runCatching {
                 wm.addView(view, params)
@@ -369,7 +374,7 @@ class AccessibilityPauseGuardService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(Color.parseColor("#070512"))
+            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x14090414 else 0x55090414)
             setPadding(dp(24), dp(32), dp(24), dp(32))
         }
 
@@ -378,11 +383,15 @@ class AccessibilityPauseGuardService : Service() {
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(26), dp(22), dp(24))
             background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#1D153B"), Color.parseColor("#0F0B20"))
+                GradientDrawable.Orientation.TL_BR,
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    intArrayOf(0x8C5B2DC6.toInt(), 0x942D1666.toInt(), 0x9E190B3A.toInt())
+                } else {
+                    intArrayOf(0xCC4B23A0.toInt(), 0xD424124D.toInt(), 0xDC160B33.toInt())
+                }
             ).apply {
                 cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), Color.parseColor("#8B5CF6"))
+                setStroke(dp(1), 0x88D8C7FF.toInt())
             }
         }
 

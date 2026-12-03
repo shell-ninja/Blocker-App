@@ -13,7 +13,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -24,7 +23,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.components.BrandTopBar
-import com.blocker.ui.components.GlassBackdropState
 import com.blocker.ui.components.CyberIcons
 import com.blocker.ui.components.NordicTexturedScaffold
 import com.blocker.ui.screens.*
@@ -73,14 +71,7 @@ fun BlockerAppRoot(
         // Prevent exiting during active lockout
     }
 
-    val backdropBlurRadius by animateDpAsState(
-        targetValue = if (GlassBackdropState.isBlurActive && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) 14.dp else 0.dp,
-        animationSpec = tween(220),
-        label = "glass_backdrop_blur"
-    )
-    val blurModifier = if (backdropBlurRadius > 0.dp) Modifier.blur(backdropBlurRadius) else Modifier
-
-    NordicTexturedScaffold(modifier = modifier.then(blurModifier)) {
+    NordicTexturedScaffold(modifier = modifier) {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()

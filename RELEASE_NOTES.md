@@ -8,7 +8,7 @@ This document contains release notes, changelogs, and notable changes for all re
 
 **Release Date:** December 3, 2026  
 **Version:** 1.0.7.2  
-**Build:** `versionCode`: `1007358` debug / `1107358` release (`versionName`: `"1.0.7.2"`)
+**Build:** `versionCode`: `1007361` debug / `1107361` release (`versionName`: `"1.0.7.2"`)
 
 ### Major Fixes & Enhancements:
 - **ANR-Free Accessibility Worker & Dedicated Priority Tamper Lane:**
@@ -28,6 +28,7 @@ This document contains release notes, changelogs, and notable changes for all re
   - Added brand-adaptive `BackgroundSurvivalHelper` (Infinix/Transsion, Samsung, Xiaomi, OPPO/Realme/OnePlus, Vivo/iQOO, Huawei/Honor, Stock Android) and `ProtectionWatchdogService` (`JobScheduler`).
 - **Royal Purple Frosted-Glass UI & Expanded Blocklists:**
   - Applied `AccentGlassPopup` / `GlassModalBottomSheet` royal-violet frosted-glass surfaces, specular rims, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop blur across all dialogs, bottom sheets, and floating overlays.
+  - Added `OverlayBackdropBlur` (`AccessibilityService.takeScreenshot` with `canTakeScreenshot="true"`) to render real frosted-glass backdrop blur behind blocking modals and status pills on Android 11+ devices (including Infinix XOS and devices where cross-window blur is disabled), while suppressing duplicate HUD pills during full-screen blocking modals.
   - Expanded `bl_k.enc` to **226** encrypted keywords and cleaned version displays to `Version 1.0.7.2`.
 - **Deliverables:**
   - `Blocker-debug-1.0.7.2.apk` and `Blocker-release-1.0.7.2.apk`.

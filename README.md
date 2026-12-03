@@ -45,6 +45,7 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
   - Streamlined initial onboarding to the 4 core permissions with a `"Why are these permissions needed?"` offline privacy guide, and added Just-in-Time permission sheets for Focus, Study, Prayer, Notification Suppressor, and Daily Usage with `PermissionFlowTracker.beginFeatureGrant` safe grant whitelisting.
 - **Royal Purple Frosted-Glass UI & Expanded Keywords:**
   - Added `AccentGlassPopup` / `GlassModalBottomSheet` with translucent royal-violet glass gradients, specular rim highlights, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop `Modifier.blur`.
+  - Added `OverlayBackdropBlur` (`takeScreenshot`-backed real frosted-glass backdrop blur) for floating blocking modals and status pills across Android 11+ devices (including Infinix XOS).
   - Expanded `bl_k.enc` to **226** encrypted adult keywords with false-positive filtering.
 
 ---

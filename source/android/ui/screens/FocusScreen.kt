@@ -1807,11 +1807,11 @@ fun FocusScreen(
             onDismissRequest = { showAddOrEditSchedule = false },
             properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
         ) {
-            ApplyAccentGlassWindowBlur(40)
+            ApplyAccentGlassWindowBlur(56)
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x55090414))
+                    .background(Color(0x1F090414))
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(16.dp),
@@ -2104,11 +2104,11 @@ fun ScheduleAppPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        ApplyAccentGlassWindowBlur(40)
+        ApplyAccentGlassWindowBlur(56)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x55090414))
+                .background(Color(0x1F090414))
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(16.dp),

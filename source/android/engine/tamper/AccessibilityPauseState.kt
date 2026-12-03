@@ -11,10 +11,11 @@ data class AccessibilityPauseSnapshot(
     val allowTempPauseOptIn: Boolean = false,
     val hasDecidedOptIn: Boolean = false,
     val pauseUntilEpochMs: Long = 0L,
+    val filteringPauseAnchor: Long = 0L,
     val isAwaitingReEnable: Boolean = false
 ) {
     fun isPausedNow(nowMs: Long = System.currentTimeMillis()): Boolean =
-        AccessibilityPauseState.isFilteringPausedMemory || pauseUntilEpochMs > nowMs
+        filteringPauseAnchor > 0L && pauseUntilEpochMs > nowMs && AccessibilityPauseState.isFilteringPausedMemory
 
     fun isGuardRequired(nowMs: Long = System.currentTimeMillis()): Boolean =
         isPausedNow(nowMs) || isAwaitingReEnable
@@ -25,6 +26,7 @@ object AccessibilityPauseState {
     private const val KEY_OPT_IN = "allow_temp_pause_opt_in"
     private const val KEY_HAS_DECIDED = "has_decided_temp_pause_opt_in"
     private const val KEY_PAUSE_UNTIL = "pause_until_epoch_ms"
+    private const val KEY_PAUSE_ANCHOR = "filtering_pause_anchor_ms"
     private const val KEY_AWAITING_REENABLE = "is_awaiting_reenable"
 
     const val FILTERING_PAUSE_TIMER_ID = "filtering_pause_10m"
@@ -44,19 +46,35 @@ object AccessibilityPauseState {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
 
-    fun load(context: Context): AccessibilityPauseSnapshot {
-        val remMs = MonotonicClockGuard.getRemainingMs(context, FILTERING_PAUSE_TIMER_ID)
-        val p = prefs(context)
-        val storedUntil = p.getLong(KEY_PAUSE_UNTIL, 0L)
-        val effectiveUntil = if (remMs > 0L) System.currentTimeMillis() + remMs else 0L
-        if (remMs <= 0L && storedUntil > 0L) {
-            p.edit().putLong(KEY_PAUSE_UNTIL, 0L).commit()
+    private fun resolveExplicitAnchorMs(context: Context, storedAnchor: Long): Long {
+        if (!MonotonicClockGuard.hasExplicitPauseAnchor(context, FILTERING_PAUSE_TIMER_ID)) {
+            return 0L
         }
-        isFilteringPausedMemory = remMs > 0L
+        val guardAnchor = MonotonicClockGuard.getTimerAnchorMs(context, FILTERING_PAUSE_TIMER_ID)
+        return if (storedAnchor > 0L) storedAnchor else guardAnchor
+    }
+
+    fun load(context: Context): AccessibilityPauseSnapshot {
+        val p = prefs(context)
+        val storedAnchor = p.getLong(KEY_PAUSE_ANCHOR, 0L)
+        val filteringPauseAnchor = resolveExplicitAnchorMs(context, storedAnchor)
+        val remMs = if (filteringPauseAnchor > 0L) {
+            MonotonicClockGuard.remainingPauseMs(context, FILTERING_PAUSE_TIMER_ID)
+        } else {
+            0L
+        }
+        val isPaused = filteringPauseAnchor > 0L && remMs > 0L
+        val storedUntil = p.getLong(KEY_PAUSE_UNTIL, 0L)
+        val effectiveUntil = if (isPaused) System.currentTimeMillis() + remMs else 0L
+        if (!isPaused && (storedUntil > 0L || storedAnchor > 0L)) {
+            p.edit().putLong(KEY_PAUSE_UNTIL, 0L).putLong(KEY_PAUSE_ANCHOR, 0L).commit()
+        }
+        isFilteringPausedMemory = isPaused
         val snap = AccessibilityPauseSnapshot(
             allowTempPauseOptIn = p.getBoolean(KEY_OPT_IN, false),
             hasDecidedOptIn = p.getBoolean(KEY_HAS_DECIDED, false),
             pauseUntilEpochMs = effectiveUntil,
+            filteringPauseAnchor = if (isPaused) filteringPauseAnchor else 0L,
             isAwaitingReEnable = p.getBoolean(KEY_AWAITING_REENABLE, false)
         )
         _stateFlow.value = snap
@@ -64,9 +82,17 @@ object AccessibilityPauseState {
     }
 
     fun isPausedNow(context: Context): Boolean {
-        val remMs = MonotonicClockGuard.getRemainingMs(context, FILTERING_PAUSE_TIMER_ID)
-        val active = remMs > 0L
-        if (isFilteringPausedMemory != active) {
+        val filteringPauseAnchor = resolveExplicitAnchorMs(
+            context,
+            prefs(context).getLong(KEY_PAUSE_ANCHOR, 0L)
+        )
+        val remMs = if (filteringPauseAnchor > 0L) {
+            MonotonicClockGuard.remainingPauseMs(context, FILTERING_PAUSE_TIMER_ID)
+        } else {
+            0L
+        }
+        val active = filteringPauseAnchor > 0L && remMs > 0L
+        if (isFilteringPausedMemory != active || (!active && filteringPauseAnchor > 0L)) {
             isFilteringPausedMemory = active
             load(context)
         }
@@ -74,8 +100,19 @@ object AccessibilityPauseState {
     }
 
     fun getRemainingPauseMs(context: Context): Long {
-        val remMs = MonotonicClockGuard.getRemainingMs(context, FILTERING_PAUSE_TIMER_ID)
+        val filteringPauseAnchor = resolveExplicitAnchorMs(
+            context,
+            prefs(context).getLong(KEY_PAUSE_ANCHOR, 0L)
+        )
+        if (filteringPauseAnchor <= 0L) {
+            isFilteringPausedMemory = false
+            return 0L
+        }
+        val remMs = MonotonicClockGuard.remainingPauseMs(context, FILTERING_PAUSE_TIMER_ID)
         isFilteringPausedMemory = remMs > 0L
+        if (remMs <= 0L) {
+            prefs(context).edit().putLong(KEY_PAUSE_ANCHOR, 0L).putLong(KEY_PAUSE_UNTIL, 0L).apply()
+        }
         return remMs
     }
 
@@ -98,10 +135,12 @@ object AccessibilityPauseState {
             FILTERING_PAUSE_TIMER_ID,
             PAUSE_DURATION_MS
         )
+        val anchorMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
         isFilteringPausedMemory = true
         reEnableFlowGraceUntilElapsedMs = 0L
         prefs(context).edit()
             .putLong(KEY_PAUSE_UNTIL, projectedWallMs)
+            .putLong(KEY_PAUSE_ANCHOR, anchorMs)
             .putBoolean(KEY_AWAITING_REENABLE, false)
             .commit()
         load(context)
@@ -113,6 +152,7 @@ object AccessibilityPauseState {
         isFilteringPausedMemory = false
         prefs(context).edit()
             .putLong(KEY_PAUSE_UNTIL, 0L)
+            .putLong(KEY_PAUSE_ANCHOR, 0L)
             .putBoolean(KEY_AWAITING_REENABLE, false)
             .commit()
         load(context)
@@ -124,6 +164,7 @@ object AccessibilityPauseState {
         reEnableFlowGraceUntilElapsedMs = 0L
         prefs(context).edit()
             .putLong(KEY_PAUSE_UNTIL, 0L)
+            .putLong(KEY_PAUSE_ANCHOR, 0L)
             .putBoolean(KEY_AWAITING_REENABLE, false)
             .commit()
         load(context)

@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.BufferedReader
 import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
 import java.io.InputStreamReader
-import java.net.URLDecoder
 import java.util.Collections
+import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.GZIPInputStream
 import javax.crypto.Cipher
@@ -54,6 +55,25 @@ object EncryptedBlocklistLoader {
     private val MASK_D = intArrayOf(0x27, 0x68, 0xDF, 0x15, 0xA4, 0x31, 0x59, 0xCE)
 
     private val WHITESPACE_REGEX = Regex("\\s+")
+    private val SEARCH_PARAM_KEYS = setOf(
+        "q", "query", "p", "text", "k", "kw", "keyword", "keywords",
+        "search", "search_query", "oq", "as_q", "as_epq", "wd", "word", "term", "terms", "find"
+    )
+    private val TOKEN_STRIP_EDGE_CHARS = charArrayOf(
+        '(', ')', '[', ']', '{', '}', '"', '\'', ',', ';', '<', '>'
+    )
+    // Short tokens that frequently occur inside harmless English dictionary words (handled via whole-word match instead of substring):
+    private val SUBSTRING_AMBIGUOUS_TOKENS = setOf(
+        "cam", "anal", "cock", "ass", "cum", "jav", "tit", "escort", "facial", "bong"
+    )
+    private val SAFE_SHORT_SUBSTRING_TOKENS = setOf(
+        "xxx", "milf", "bbw", "nsfw", "fap", "sex"
+    )
+    private val SAFE_SEX_SUBSTRING_WHITELIST = listOf(
+        "essex", "sussex", "wessex", "middlesex", "unisex", "asexual",
+        "bisexual", "sexual", "sexism", "sexist", "sexton", "sextant",
+        "sextet", "sextuple", "intersex", "transex", "transsex", "homosex", "heterosex"
+    )
     private val RETIRED_KEYWORDS = setOf("usb debugging", "oem unlocking", "oem unlock", "bare")
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -63,6 +83,9 @@ object EncryptedBlocklistLoader {
     @Volatile
     var current: DecryptedBlocklistState = DecryptedBlocklistState()
         private set
+
+    private val _isLoaded = MutableStateFlow(false)
+    val isLoaded: StateFlow<Boolean> = _isLoaded.asStateFlow()
 
     private val _countsFlow = MutableStateFlow(0 to 0)
     val countsFlow: StateFlow<Pair<Int, Int>> = _countsFlow.asStateFlow()
@@ -92,7 +115,7 @@ object EncryptedBlocklistLoader {
 
                 val domSet = HashSet<String>((rawDomains.size / 0.75f).toInt() + 16)
                 for (line in rawDomains) {
-                    val norm = line.trim().lowercase().removePrefix("www.")
+                    val norm = line.trim().lowercase(Locale.ROOT).removePrefix("www.")
                     if (norm.isNotEmpty() && '.' in norm) {
                         domSet.add(norm)
                     }
@@ -104,7 +127,7 @@ object EncryptedBlocklistLoader {
                 val phraseList = ArrayList<String>()
 
                 for (line in rawKeywords) {
-                    val kw = line.trim().lowercase()
+                    val kw = line.trim().lowercase(Locale.ROOT)
                     if (kw.isEmpty() || kw in RETIRED_KEYWORDS) continue
                     kwSet.add(kw)
                     when {
@@ -122,14 +145,19 @@ object EncryptedBlocklistLoader {
                     cjkKeywordList = Collections.unmodifiableList(cjkList),
                     isLoaded = true
                 )
-            }.getOrElse {
-                DecryptedBlocklistState(isLoaded = true)
-            }
+            }.onFailure { err ->
+                android.util.Log.e("EncryptedBlocklistLoader", "Failed decrypting bl_d.enc/bl_k.enc", err)
+                initStarted.set(false)
+            }.getOrNull()
 
-            current = loaded
-            _countsFlow.value = loaded.domainSet.size to loaded.keywordSet.size
-            runCatching { RuleSnapshotHolder.syncFromStore(appCtx) }
-            return loaded
+            if (loaded != null) {
+                current = loaded
+                _countsFlow.value = loaded.domainSet.size to loaded.keywordSet.size
+                _isLoaded.value = true
+                runCatching { RuleSnapshotHolder.syncFromStore(appCtx) }
+                return loaded
+            }
+            return current
         }
     }
 
@@ -176,28 +204,76 @@ object EncryptedBlocklistLoader {
         return lines
     }
 
+    fun safeUrlDecode(rawInput: String, plusAsSpace: Boolean = true): String {
+        if (rawInput.isEmpty()) return rawInput
+        var current = rawInput
+        repeat(2) {
+            if ('%' !in current && (!plusAsSpace || '+' !in current)) return current
+            val decoded = decodePass(current, plusAsSpace)
+            if (decoded == current) return current
+            current = decoded
+        }
+        return current
+    }
+
+    private fun decodePass(s: String, plusAsSpace: Boolean): String {
+        val out = ByteArrayOutputStream(s.length)
+        var i = 0
+        while (i < s.length) {
+            val ch = s[i]
+            if (plusAsSpace && ch == '+') {
+                out.write(' '.code)
+                i++
+            } else if (ch == '%' && i + 2 < s.length) {
+                val hi = Character.digit(s[i + 1], 16)
+                val lo = Character.digit(s[i + 2], 16)
+                if (hi >= 0 && lo >= 0) {
+                    out.write((hi shl 4) or lo)
+                    i += 3
+                    continue
+                }
+                val bytes = ch.toString().toByteArray(Charsets.UTF_8)
+                out.write(bytes, 0, bytes.size)
+                i++
+            } else {
+                if (ch.code < 0x80) {
+                    out.write(ch.code)
+                } else {
+                    val bytes = ch.toString().toByteArray(Charsets.UTF_8)
+                    out.write(bytes, 0, bytes.size)
+                }
+                i++
+            }
+        }
+        return out.toString(Charsets.UTF_8.name())
+    }
+
     fun normalizeHost(rawToken: String): String? {
         if (rawToken.isBlank()) return null
-        val decoded = runCatching { URLDecoder.decode(rawToken.trim(), "UTF-8") }.getOrDefault(rawToken.trim())
-        var s = decoded.trim().lowercase()
+        val edgeTrimmed = rawToken.trim().trim { it in TOKEN_STRIP_EDGE_CHARS }
+        if (edgeTrimmed.isEmpty()) return null
+        val decoded = safeUrlDecode(edgeTrimmed, plusAsSpace = false)
+        var s = decoded.trim().trim { it in TOKEN_STRIP_EDGE_CHARS }.lowercase(Locale.ROOT)
         val schemeIdx = s.indexOf("://")
         if (schemeIdx >= 0) {
             s = s.substring(schemeIdx + 3)
         }
+        val atIdx = s.lastIndexOf('@')
+        val slashBeforeAt = s.indexOfAny(charArrayOf('/', '?', '#'))
+        if (atIdx >= 0 && (slashBeforeAt < 0 || atIdx < slashBeforeAt)) {
+            s = s.substring(atIdx + 1)
+        }
         val pathIdx = s.indexOfAny(charArrayOf('/', '?', '#'))
         if (pathIdx >= 0) {
             s = s.substring(0, pathIdx)
-        }
-        val atIdx = s.lastIndexOf('@')
-        if (atIdx >= 0) {
-            s = s.substring(atIdx + 1)
         }
         val colonIdx = s.indexOf(':')
         if (colonIdx >= 0) {
             s = s.substring(0, colonIdx)
         }
         s = s.trimEnd('.').removePrefix("www.")
-        if (s.isEmpty() || ' ' in s || '.' !in s) return null
+        if (s.isEmpty() || s.any { it.isWhitespace() } || '.' !in s) return null
+        if (!s.all { it in 'a'..'z' || it in '0'..'9' || it == '.' || it == '-' || it == '_' }) return null
         return s
     }
 
@@ -218,19 +294,77 @@ object EncryptedBlocklistLoader {
     }
 
     /**
-     * O(1) HashSet domain lookup checking exact host + stripped `m.` + parent domain suffixes.
+     * Extracts decoded search queries from URL query strings (?q=, ?query=, ?p=, search?, etc.)
+     * with both `%20` and `+` decoded cleanly.
+     */
+    fun extractDecodedSearchQueries(rawUrl: String): List<String> {
+        if (rawUrl.isBlank()) return emptyList()
+        val out = ArrayList<String>(4)
+        val qIdx = rawUrl.indexOf('?')
+        val fragIdx = rawUrl.indexOf('#')
+        val queryPart = when {
+            qIdx >= 0 && fragIdx > qIdx -> rawUrl.substring(qIdx + 1, fragIdx)
+            qIdx >= 0 -> rawUrl.substring(qIdx + 1)
+            fragIdx >= 0 -> rawUrl.substring(fragIdx + 1)
+            else -> ""
+        }
+        if (queryPart.isNotEmpty()) {
+            val isExplicitSearchUrl = rawUrl.contains("search?", ignoreCase = true) ||
+                rawUrl.contains("/search", ignoreCase = true)
+            for (pair in queryPart.split('&')) {
+                if (pair.isEmpty()) continue
+                val eq = pair.indexOf('=')
+                val key = (if (eq >= 0) pair.substring(0, eq) else "").let { safeUrlDecode(it, plusAsSpace = false) }
+                    .trim().lowercase(Locale.ROOT)
+                val rawVal = if (eq >= 0) pair.substring(eq + 1) else pair
+                if (rawVal.isEmpty()) continue
+                if (key in SEARCH_PARAM_KEYS || (isExplicitSearchUrl && rawVal.length >= 2)) {
+                    val decoded = safeUrlDecode(rawVal, plusAsSpace = true).trim()
+                    if (decoded.isNotEmpty() && decoded !in out) {
+                        out.add(decoded)
+                    }
+                }
+            }
+        }
+        // Also support path-based search routes like .../search/my+query or .../search/porn%20video
+        val searchPathIdx = rawUrl.indexOf("/search/", ignoreCase = true)
+        if (searchPathIdx >= 0) {
+            val tail = rawUrl.substring(searchPathIdx + 8).substringBefore('?').substringBefore('#')
+            if (tail.isNotBlank()) {
+                val decodedPath = safeUrlDecode(tail.replace('/', ' '), plusAsSpace = true).trim()
+                if (decodedPath.isNotEmpty() && decodedPath !in out) {
+                    out.add(decodedPath)
+                }
+            }
+        }
+        return out
+    }
+
+    /**
+     * O(1) HashSet domain lookup checking exact host + stripped `www.`/`m.` + parent registrable domains.
      */
     fun findMatchingDomain(host: String, customDomains: Set<String> = emptySet()): String? {
         val builtin = current.domainSet
         if (builtin.isEmpty() && customDomains.isEmpty()) return null
 
-        val clean = host.trim().lowercase().trimEnd('.').removePrefix("www.")
+        val clean = normalizeHost(host) ?: host.trim().lowercase(Locale.ROOT).trimEnd('.').removePrefix("www.")
         if (clean.isEmpty() || '.' !in clean) return null
+
+        val normalizedCustom = if (customDomains.isEmpty()) {
+            emptySet()
+        } else {
+            val out = HashSet<String>(customDomains.size + 4)
+            for (cd in customDomains) {
+                val nc = normalizeHost(cd) ?: cd.trim().lowercase(Locale.ROOT).trimEnd('.').removePrefix("www.")
+                if (nc.isNotEmpty() && '.' in nc) out.add(nc)
+            }
+            out
+        }
 
         fun walkSuffixes(startHost: String): String? {
             var d = startHost
             while (true) {
-                if (d in builtin || d in customDomains) return clean
+                if (d in builtin || d in normalizedCustom) return clean
                 val dot = d.indexOf('.')
                 if (dot < 0) break
                 val next = d.substring(dot + 1)
@@ -262,10 +396,9 @@ object EncryptedBlocklistLoader {
         customKeywords: Set<String> = emptySet(),
         whitelist: Set<String> = emptySet()
     ): String? {
-        val lowerHost = host.trim().lowercase()
+        val lowerHost = host.trim().lowercase(Locale.ROOT)
         if (lowerHost.isEmpty()) return null
-        if (whitelist.any { it.isNotEmpty() && lowerHost.contains(it) }) {
-            // Only bypass if all matching keywords are shielded by whitelist; check segment-level cleanly
+        if (whitelist.any { it.isNotEmpty() && lowerHost.contains(it.lowercase(Locale.ROOT)) }) {
             val normAll = lowerHost.replace("-", "").replace("_", "")
             val hit = findBlockedKeywordInText(lowerHost, customKeywords, whitelist)
             if (hit != null) return hit
@@ -293,7 +426,7 @@ object EncryptedBlocklistLoader {
 
         // 2. Concatenated slug check (e.g., hyphen/underscore stripped hostname)
         val norm = lowerHost.replace("-", "").replace("_", "")
-        if (!whitelist.any { it.isNotEmpty() && lowerHost.contains(it) }) {
+        if (!whitelist.any { it.isNotEmpty() && lowerHost.contains(it.lowercase(Locale.ROOT)) }) {
             for (kw in state.keywordSet) {
                 if (kw.length >= 4 && kw in norm) return kw
             }
@@ -313,13 +446,10 @@ object EncryptedBlocklistLoader {
         val state = current
         if (state.keywordSet.isEmpty() && customKeywords.isEmpty()) return null
 
-        val safeRanges = buildWhitelistRanges(textLower, whitelist)
-
-        // 1. O(1) per-token check for single-word built-in and custom keywords
         val customSingles = HashSet<String>(customKeywords.size + 4)
         val customPhrases = ArrayList<String>()
         for (ck in customKeywords) {
-            val clean = ck.trim().lowercase()
+            val clean = ck.trim().lowercase(Locale.ROOT)
             if (clean.isEmpty() || clean in RETIRED_KEYWORDS) continue
             when {
                 hasCjkOrKana(clean) -> if (clean in textLower) return clean
@@ -328,46 +458,91 @@ object EncryptedBlocklistLoader {
             }
         }
 
-        var i = 0
-        while (i < textLower.length) {
-            if (!textLower[i].isLetterOrDigit()) {
-                i++
-                continue
+        fun scanNormalized(candidateLower: String): String? {
+            if (candidateLower.isEmpty()) return null
+            val safeRanges = buildWhitelistRanges(candidateLower, whitelist)
+
+            // 1. Token scan: exact single word, stem (-s/-es), and high-signal substring blocklist tokens
+            var i = 0
+            while (i < candidateLower.length) {
+                if (!candidateLower[i].isLetterOrDigit()) {
+                    i++
+                    continue
+                }
+                var j = i
+                while (j < candidateLower.length && candidateLower[j].isLetterOrDigit()) j++
+                val token = candidateLower.substring(i, j)
+                val stemS = if (token.length >= 5 && token.endsWith('s')) token.dropLast(1) else ""
+                val stemEs = if (token.length >= 6 && token.endsWith("es")) token.dropLast(2) else ""
+                var matchedTok: String? = when {
+                    token in state.singleKeywordSet || token in customSingles -> token
+                    stemS.isNotEmpty() && (stemS in state.singleKeywordSet || stemS in customSingles) -> stemS
+                    stemEs.isNotEmpty() && (stemEs in state.singleKeywordSet || stemEs in customSingles) -> stemEs
+                    else -> null
+                }
+                if (matchedTok == null && token.length >= 5) {
+                    matchedTok = findSafeSubstringKeywordInToken(token, state.singleKeywordSet, customSingles)
+                }
+                if (matchedTok != null) {
+                    if (safeRanges.none { it.first <= i && j <= it.last + 1 }) {
+                        return matchedTok
+                    }
+                }
+                i = j
             }
-            var j = i
-            while (j < textLower.length && textLower[j].isLetterOrDigit()) j++
-            val token = textLower.substring(i, j)
-            val stemS = if (token.length >= 5 && token.endsWith('s')) token.dropLast(1) else ""
-            val stemEs = if (token.length >= 6 && token.endsWith("es")) token.dropLast(2) else ""
-            val matchedTok = when {
-                token in state.singleKeywordSet || token in customSingles -> token
-                stemS.isNotEmpty() && (stemS in state.singleKeywordSet || stemS in customSingles) -> stemS
-                stemEs.isNotEmpty() && (stemEs in state.singleKeywordSet || stemEs in customSingles) -> stemEs
-                else -> null
-            }
-            if (matchedTok != null) {
-                if (safeRanges.none { it.first <= i && j <= it.last + 1 }) {
-                    return matchedTok
+
+            // 2. CJK / Japanese non-space script keywords
+            for (kw in state.cjkKeywordList) {
+                if (kw in candidateLower && !isIndexRangeShielded(candidateLower, kw, safeRanges)) {
+                    return kw
                 }
             }
-            i = j
+
+            // 3. Multi-word / punctuated phrases with word boundary enforcement
+            for (kw in state.phraseKeywordList) {
+                if (hasWholePhraseMatch(candidateLower, kw, safeRanges)) return kw
+            }
+            for (kw in customPhrases) {
+                if (hasWholePhraseMatch(candidateLower, kw, safeRanges)) return kw
+            }
+            return null
         }
 
-        // 2. CJK / Japanese non-space script keywords
-        for (kw in state.cjkKeywordList) {
-            if (kw in textLower && !isIndexRangeShielded(textLower, kw, safeRanges)) {
-                return kw
+        scanNormalized(textLower)?.let { return it }
+
+        // If raw text contains URL escapes (%XX), +, -, or _, also check decoded & space-separated forms
+        if ('%' in textLower || '+' in textLower || '-' in textLower || '_' in textLower) {
+            val decoded = safeUrlDecode(textLower, plusAsSpace = true).lowercase(Locale.ROOT)
+            if (decoded != textLower) {
+                scanNormalized(decoded)?.let { return it }
+            }
+            val spaceNormalized = decoded.replace('-', ' ').replace('_', ' ')
+            if (spaceNormalized != decoded && spaceNormalized != textLower) {
+                scanNormalized(spaceNormalized)?.let { return it }
             }
         }
+        return null
+    }
 
-        // 3. Multi-word / punctuated phrases with word boundary enforcement
-        for (kw in state.phraseKeywordList) {
-            if (hasWholePhraseMatch(textLower, kw, safeRanges)) return kw
+    private fun findSafeSubstringKeywordInToken(
+        token: String,
+        builtinSingles: Set<String>,
+        customSingles: Set<String>
+    ): String? {
+        for (kw in builtinSingles) {
+            if (kw.length > token.length) continue
+            val eligible = (kw.length >= 4 && kw !in SUBSTRING_AMBIGUOUS_TOKENS) || kw in SAFE_SHORT_SUBSTRING_TOKENS
+            if (!eligible) continue
+            if (kw !in token) continue
+            if (kw == "sex" && SAFE_SEX_SUBSTRING_WHITELIST.any { it in token }) continue
+            return kw
         }
-        for (kw in customPhrases) {
-            if (hasWholePhraseMatch(textLower, kw, safeRanges)) return kw
+        for (kw in customSingles) {
+            if (kw.length > token.length) continue
+            val eligible = (kw.length >= 4 && kw !in SUBSTRING_AMBIGUOUS_TOKENS) || kw in SAFE_SHORT_SUBSTRING_TOKENS
+            if (!eligible) continue
+            if (kw in token) return kw
         }
-
         return null
     }
 
@@ -375,7 +550,7 @@ object EncryptedBlocklistLoader {
         if (whitelist.isEmpty()) return false
         val safe = buildWhitelistRanges(fullTextLower, whitelist)
         if (safe.isEmpty()) return false
-        return isIndexRangeShielded(fullTextLower, matchedRule.lowercase(), safe)
+        return isIndexRangeShielded(fullTextLower, matchedRule.lowercase(Locale.ROOT), safe)
     }
 
     fun checkInputOrText(
@@ -390,12 +565,19 @@ object EncryptedBlocklistLoader {
         val hosts = extractCandidateHosts(trimmed)
         for (h in hosts) {
             findMatchingDomain(h, customDomains)?.let { return Pair(it, true) }
-            if (tlds.any { tld -> tld.isNotEmpty() && h.endsWith(tld) }) {
+            if (tlds.any { tld -> tld.isNotEmpty() && h.endsWith(tld.lowercase(Locale.ROOT)) }) {
                 return Pair(h, true)
             }
             findBlockedKeywordInHost(h, customKeywords, whitelist)?.let { return Pair(it, false) }
         }
-        findBlockedKeywordInText(trimmed.lowercase(), customKeywords, whitelist)?.let {
+        for (query in extractDecodedSearchQueries(trimmed)) {
+            findBlockedKeywordInText(query.lowercase(Locale.ROOT), customKeywords, whitelist)?.let {
+                return Pair(it, false)
+            }
+            findBlockedDomainInInput(query, customDomains)?.let { return Pair(it, true) }
+        }
+        val decodedLower = safeUrlDecode(trimmed, plusAsSpace = true).lowercase(Locale.ROOT)
+        findBlockedKeywordInText(decodedLower, customKeywords, whitelist)?.let {
             return Pair(it, false)
         }
         return null

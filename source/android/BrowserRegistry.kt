@@ -218,8 +218,12 @@ object BrowserRegistry {
             Intent.ACTION_VIEW,
             Uri.parse("http://blocker-browser-probe.invalid")
         ).addCategory(Intent.CATEGORY_BROWSABLE).setPackage(pkg)
+        val categoryAppBrowser = Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_APP_BROWSER)
+            .setPackage(pkg)
         return queryResolveInfo(pm, httpsProbe).isNotEmpty() ||
-            queryResolveInfo(pm, httpProbe).isNotEmpty()
+            queryResolveInfo(pm, httpProbe).isNotEmpty() ||
+            queryResolveInfo(pm, categoryAppBrowser).isNotEmpty()
     }
 
     private fun ensureCache(context: Context, force: Boolean): List<InstalledBrowserEntry> {
@@ -242,9 +246,13 @@ object BrowserRegistry {
                 Intent.ACTION_VIEW,
                 Uri.parse("http://blocker-browser-probe.invalid")
             ).addCategory(Intent.CATEGORY_BROWSABLE)
+            val categoryAppBrowser = Intent(Intent.ACTION_MAIN)
+                .addCategory(Intent.CATEGORY_APP_BROWSER)
 
             val byPkgLower = LinkedHashMap<String, String>()
-            val combined = queryResolveInfo(pm, httpsProbe) + queryResolveInfo(pm, httpProbe)
+            val combined = queryResolveInfo(pm, httpsProbe) +
+                queryResolveInfo(pm, httpProbe) +
+                queryResolveInfo(pm, categoryAppBrowser)
             for (ri in combined) {
                 val ai = ri.activityInfo ?: continue
                 val pkg = ai.packageName ?: continue

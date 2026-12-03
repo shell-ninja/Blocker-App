@@ -137,6 +137,30 @@ object MonotonicClockGuard {
     }
 
     /**
+     * Returns true ONLY when an explicit monotonic pause/timer anchor has been started
+     * with positive duration and elapsed-realtime start timestamp.
+     */
+    fun hasExplicitPauseAnchor(c: Context, timerId: String = "filtering_pause_10m"): Boolean = synchronized(lock) {
+        val rec = loadRecord(c, timerId) ?: return false
+        rec.durationMs > 0L && rec.startedElapsedRealtimeMs > 0L
+    }
+
+    /** Returns the explicit monotonic start anchor in elapsedRealtime ms, or 0L if none. */
+    fun getTimerAnchorMs(c: Context, timerId: String = "filtering_pause_10m"): Long = synchronized(lock) {
+        val rec = loadRecord(c, timerId) ?: return 0L
+        if (rec.durationMs <= 0L || rec.startedElapsedRealtimeMs <= 0L) return 0L
+        rec.startedElapsedRealtimeMs
+    }
+
+    /**
+     * Strictly returns remaining filtering pause milliseconds (0L if no explicit pause anchor exists).
+     */
+    fun remainingPauseMs(c: Context, timerId: String = "filtering_pause_10m"): Long = synchronized(lock) {
+        if (!hasExplicitPauseAnchor(c, timerId)) return 0L
+        getRemainingMs(c, timerId).coerceAtLeast(0L)
+    }
+
+    /**
      * Returns remaining milliseconds using SystemClock.elapsedRealtime() on the current boot,
      * and validates AUTO_TIME + reboot integrity if a reboot occurred.
      */

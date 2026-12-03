@@ -18,6 +18,8 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import androidx.core.app.NotificationCompat
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
@@ -54,6 +56,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 
@@ -71,7 +74,10 @@ class BlockerAccessibilityService : AccessibilityService() {
         val timestampMs: Long
     )
 
-    private val scanChannel = Channel<ScanRequest>(Channel.CONFLATED)
+    private val scanChannel = Channel<ScanRequest>(
+        capacity = 64,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
 
     private val tamperScope = CoroutineScope(
         SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { _, _ -> }
@@ -84,39 +90,66 @@ class BlockerAccessibilityService : AccessibilityService() {
         // package -> URL bar view IDs (all 27 approved browser families)
         val BROWSER_URL_IDS: Map<String, List<String>> = mapOf(
             // Chrome
-            "com.android.chrome" to listOf("com.android.chrome:id/url_bar"),
-            "com.chrome.beta" to listOf("com.chrome.beta:id/url_bar"),
-            "com.chrome.dev" to listOf("com.chrome.dev:id/url_bar"),
-            "com.chrome.canary" to listOf("com.chrome.canary:id/url_bar"),
+            "com.android.chrome" to listOf(
+                "com.android.chrome:id/url_bar",
+                "com.android.chrome:id/search_box_text",
+                "com.android.chrome:id/omnibox_text",
+                "com.android.chrome:id/custom_tabs_toolbar_url_bar"
+            ),
+            "com.chrome.beta" to listOf(
+                "com.chrome.beta:id/url_bar",
+                "com.chrome.beta:id/search_box_text",
+                "com.chrome.beta:id/omnibox_text"
+            ),
+            "com.chrome.dev" to listOf(
+                "com.chrome.dev:id/url_bar",
+                "com.chrome.dev:id/search_box_text",
+                "com.chrome.dev:id/omnibox_text"
+            ),
+            "com.chrome.canary" to listOf(
+                "com.chrome.canary:id/url_bar",
+                "com.chrome.canary:id/search_box_text",
+                "com.chrome.canary:id/omnibox_text"
+            ),
             // Samsung Internet
-            "com.sec.android.app.sbrowser" to listOf("com.sec.android.app.sbrowser:id/location_bar_edit_text"),
-            "com.sec.android.app.sbrowser.beta" to listOf("com.sec.android.app.sbrowser.beta:id/location_bar_edit_text"),
+            "com.sec.android.app.sbrowser" to listOf(
+                "com.sec.android.app.sbrowser:id/location_bar_edit_text",
+                "com.sec.android.app.sbrowser:id/url_bar"
+            ),
+            "com.sec.android.app.sbrowser.beta" to listOf(
+                "com.sec.android.app.sbrowser.beta:id/location_bar_edit_text",
+                "com.sec.android.app.sbrowser.beta:id/url_bar"
+            ),
             // Opera & Opera Mini
-            "com.opera.browser" to listOf("com.opera.browser:id/url_field"),
-            "com.opera.browser.beta" to listOf("com.opera.browser.beta:id/url_field"),
-            "com.opera.gx" to listOf("com.opera.gx:id/url_field"),
+            "com.opera.browser" to listOf("com.opera.browser:id/url_field", "com.opera.browser:id/url_bar"),
+            "com.opera.browser.beta" to listOf("com.opera.browser.beta:id/url_field", "com.opera.browser.beta:id/url_bar"),
+            "com.opera.gx" to listOf("com.opera.gx:id/url_field", "com.opera.gx:id/url_bar"),
             "com.opera.touch" to listOf("com.opera.touch:id/url_field", "com.opera.touch:id/url_bar"),
-            "com.opera.mini.native" to listOf("com.opera.mini.native:id/url_field"),
-            "com.opera.mini.native.beta" to listOf("com.opera.mini.native.beta:id/url_field"),
+            "com.opera.mini.native" to listOf("com.opera.mini.native:id/url_field", "com.opera.mini.native:id/url_bar"),
+            "com.opera.mini.native.beta" to listOf("com.opera.mini.native.beta:id/url_field", "com.opera.mini.native.beta:id/url_bar"),
             // Firefox & Fenix
-            "org.mozilla.firefox" to listOf("org.mozilla.firefox:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox:id/url_bar_title"),
+            "org.mozilla.firefox" to listOf("org.mozilla.firefox:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox:id/url_bar_title", "org.mozilla.firefox:id/url_bar"),
             "org.mozilla.firefox_beta" to listOf("org.mozilla.firefox_beta:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox_beta:id/url_bar_title"),
             "org.mozilla.fenix" to listOf("org.mozilla.fenix:id/mozac_browser_toolbar_url_view", "org.mozilla.fenix:id/url_bar_title"),
             "org.mozilla.firefox_nightly" to listOf("org.mozilla.firefox_nightly:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox_nightly:id/url_bar_title"),
             // Microsoft Edge
-            "com.microsoft.emmx" to listOf("com.microsoft.emmx:id/url_bar"),
+            "com.microsoft.emmx" to listOf("com.microsoft.emmx:id/url_bar", "com.microsoft.emmx:id/omnibox_text"),
             "com.microsoft.emmx.beta" to listOf("com.microsoft.emmx.beta:id/url_bar"),
             "com.microsoft.emmx.canary" to listOf("com.microsoft.emmx.canary:id/url_bar"),
             // Brave
-            "com.brave.browser" to listOf("com.brave.browser:id/url_bar"),
+            "com.brave.browser" to listOf("com.brave.browser:id/url_bar", "com.brave.browser:id/search_box_text", "com.brave.browser:id/omnibox_text"),
             "com.brave.browser_beta" to listOf("com.brave.browser_beta:id/url_bar"),
             "com.brave.browser_nightly" to listOf("com.brave.browser_nightly:id/url_bar"),
             // DuckDuckGo & Ecosia & Kiwi & Vivaldi
-            "com.duckduckgo.mobile.android" to listOf("com.duckduckgo.mobile.android:id/omnibarTextInput"),
-            "com.ecosia.android" to listOf("com.ecosia.android:id/url_bar"),
-            "com.vivaldi.browser" to listOf("com.vivaldi.browser:id/url_bar"),
+            "com.duckduckgo.mobile.android" to listOf(
+                "com.duckduckgo.mobile.android:id/omnibarTextInput",
+                "com.duckduckgo.mobile.android:id/omnibar_text_input",
+                "com.duckduckgo.mobile.android:id/address_bar"
+            ),
+            "com.ecosia.android" to listOf("com.ecosia.android:id/url_bar", "com.ecosia.android:id/search_box_text"),
+            "com.vivaldi.browser" to listOf("com.vivaldi.browser:id/url_bar", "com.vivaldi.browser:id/omnibox_text"),
             "com.vivaldi.browser.snapshot" to listOf("com.vivaldi.browser.snapshot:id/url_bar"),
-            "com.kiwibrowser.browser" to listOf("com.kiwibrowser.browser:id/url_bar"),
+            "com.kiwibrowser.browser" to listOf("com.kiwibrowser.browser:id/url_bar", "com.kiwibrowser.browser:id/search_box_text"),
             // Tor & Spin
             "org.torproject.torbrowser" to listOf("org.torproject.torbrowser:id/mozac_browser_toolbar_url_view", "org.torproject.torbrowser:id/url_bar_title"),
             "org.torproject.torbrowser_alpha" to listOf("org.torproject.torbrowser_alpha:id/mozac_browser_toolbar_url_view", "org.torproject.torbrowser_alpha:id/url_bar_title"),
@@ -126,17 +159,17 @@ class BlockerAccessibilityService : AccessibilityService() {
             "com.dolphin.browser.zero" to listOf("com.dolphin.browser.zero:id/url_bar"),
             "com.dolphin.browser.express.web" to listOf("com.dolphin.browser.express.web:id/url_bar"),
             // UC Browser
-            "com.ucmobile.intl" to listOf("com.ucmobile.intl:id/url_bar"),
+            "com.ucmobile.intl" to listOf("com.ucmobile.intl:id/url_bar", "com.ucmobile.intl:id/address_bar"),
             "com.uc.browser.en" to listOf("com.uc.browser.en:id/url_bar"),
             "com.uc.browser.hd" to listOf("com.uc.browser.hd:id/url_bar"),
             "com.uc.browser.mini" to listOf("com.uc.browser.mini:id/url_bar"),
             // Phoenix / QQ / 360 / Mi / Huawei / Baidu / Yandex / Maxthon / Aloha / Via
-            "com.transsion.phoenix" to listOf("com.transsion.phoenix:id/url", "com.transsion.phoenix:id/url_bar"),
+            "com.transsion.phoenix" to listOf("com.transsion.phoenix:id/url", "com.transsion.phoenix:id/url_bar", "com.transsion.phoenix:id/address_bar", "com.transsion.phoenix:id/search_box_text"),
             "com.tencent.mtt" to listOf("com.tencent.mtt:id/url", "com.tencent.mtt:id/url_bar"),
             "com.qihoo.browser" to listOf("com.qihoo.browser:id/url", "com.qihoo.browser:id/url_bar"),
             "com.qihoo.contents" to listOf("com.qihoo.contents:id/url", "com.qihoo.contents:id/url_bar"),
-            "com.mi.globalbrowser" to listOf("com.mi.globalbrowser:id/url"),
-            "com.android.browser" to listOf("com.android.browser:id/url"),
+            "com.mi.globalbrowser" to listOf("com.mi.globalbrowser:id/url", "com.mi.globalbrowser:id/url_bar"),
+            "com.android.browser" to listOf("com.android.browser:id/url", "com.android.browser:id/url_bar"),
             "com.huawei.browser" to listOf("com.huawei.browser:id/url_bar", "com.huawei.browser:id/url"),
             "com.baidu.browser.apps" to listOf("com.baidu.browser.apps:id/url_bar"),
             "com.baidu.searchbox" to listOf("com.baidu.searchbox:id/url_bar"),
@@ -150,6 +183,23 @@ class BlockerAccessibilityService : AccessibilityService() {
             "com.alohamobile.browser.lite" to listOf("com.alohamobile.browser.lite:id/url_bar", "com.alohamobile.browser.lite:id/url_field"),
             "mark.via.gp" to listOf("mark.via.gp:id/url", "mark.via.gp:id/url_bar"),
             "mark.via" to listOf("mark.via:id/url", "mark.via:id/url_bar")
+        )
+
+        val BROWSER_URL_IDS_LOWER: Map<String, List<String>> =
+            BROWSER_URL_IDS.entries.associate { (k, v) -> k.lowercase() to v }
+
+        val GENERIC_URL_BAR_SHORT_IDS: List<String> = listOf(
+            "url_bar",
+            "mozac_browser_toolbar_url_view",
+            "location_bar_edit_text",
+            "omnibox_text",
+            "omniboxTextInput",
+            "address_bar",
+            "search_box_text",
+            "url_field",
+            "url_bar_title",
+            "custom_tabs_toolbar_url_bar",
+            "url"
         )
 
         private val EMERGENCY_CALL_PKGS = setOf(
@@ -495,6 +545,8 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         @Volatile
         var instance: BlockerAccessibilityService? = null
+
+        fun isBlockingOverlayVisible(): Boolean = instance?.isOverlayVisible == true
 
         @Volatile
         var autoDisableAdbInProgress: Boolean = false
@@ -930,7 +982,6 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (now - lastPollKick < 1000L) return
         lastPollKick = now
         BlockerStore.incr(this, "tamper")
-        OverlayHudManager.show(this, message)
         showOverlay(getTamperHeading(), formatTamperCovenantBody(message), 5000, getTamperSubheading(), getUnderstoodButton())
     }
 
@@ -1215,10 +1266,19 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    @Volatile private var isProtectionActive = false
     @Volatile private var blockFbReels = false
     @Volatile private var blockInstaReels = false
     @Volatile private var blockInstaSearch = false
     @Volatile private var blockYtShorts = false
+
+    private fun isProtectionActiveNow(): Boolean {
+        val active = BlockerStore.active(this)
+        if (isProtectionActive != active) {
+            isProtectionActive = active
+        }
+        return active
+    }
     private val lastGranularHit = HashMap<String, Long>()
     private val lastGranularEventTime = HashMap<String, Long>()
     private var lastRedditEventTime = 0L
@@ -1367,11 +1427,13 @@ class BlockerAccessibilityService : AccessibilityService() {
             super.onServiceConnected()
             instance = this
             MonotonicClockGuard.onBootCompleted(this)
+            com.blocker.data.EncryptedBlocklistLoader.initAsync(this)
             com.blocker.engine.tamper.AccessibilityPauseController.cancelExpiryAlarm(this)
             val snap = com.blocker.engine.tamper.AccessibilityPauseState.load(this)
             if (!snap.isPausedNow()) {
                 com.blocker.engine.tamper.AccessibilityPauseState.clearAllOnAccessibilityReconnected(this)
             }
+            isProtectionActive = BlockerStore.active(this)
             com.blocker.engine.tamper.AccessibilityPauseGuardService.stop(this)
             SystemExemptions.init(this)
             runCatching {
@@ -1425,14 +1487,14 @@ class BlockerAccessibilityService : AccessibilityService() {
             reload()
             runCatching {
                 val info = serviceInfo ?: AccessibilityServiceInfo()
-                info.notificationTimeout = 0L
+                info.notificationTimeout = 50L
                 info.eventTypes = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED or
                     AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED or
+                    AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED or
+                    AccessibilityEvent.TYPE_VIEW_FOCUSED or
                     AccessibilityEvent.TYPE_VIEW_CLICKED or
                     AccessibilityEvent.TYPE_VIEW_LONG_CLICKED or
-                    AccessibilityEvent.TYPE_VIEW_SCROLLED or
-                    AccessibilityEvent.TYPE_VIEW_FOCUSED or
-                    AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+                    AccessibilityEvent.TYPE_VIEW_SCROLLED
                 info.flags = AccessibilityServiceInfo.DEFAULT or
                     AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS or
                     AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
@@ -2820,7 +2882,11 @@ class BlockerAccessibilityService : AccessibilityService() {
                 updateMonitoredPackages()
             }
             "app_limits" -> appLimits = BlockerStore.appLimits(this)
-            "active", "shield", "admin_disable_requested" -> { /* state flags don't invalidate package sets */ }
+            "active", "initial_setup_activated" -> {
+                isProtectionActive = BlockerStore.active(this)
+                com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+            }
+            "shield", "admin_disable_requested" -> { /* state flags don't invalidate package sets */ }
             else -> {
                 if (key.startsWith("sec_") || key.startsWith("tamper") || key.startsWith("admin_") ||
                     key.startsWith("today_usage_") || key.startsWith("open_") || key.startsWith("pending_") ||
@@ -2850,6 +2916,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         blockIncognitoMode = BlockerStore.blockIncognitoMode(this)
         enforceSafeSearchGuard = BlockerStore.enforceSafeSearchGuard(this)
         appLimits = BlockerStore.appLimits(this)
+        isProtectionActive = BlockerStore.active(this)
         com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
         enforceAdbOff(notify = false)
         updateMonitoredPackages()
@@ -3379,13 +3446,26 @@ class BlockerAccessibilityService : AccessibilityService() {
 
             val eventType = ev.eventType
             if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
-                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
+                eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED) {
                 lastEventProcessedElapsedMs = SystemClock.elapsedRealtime()
             }
 
             val cls = ev.className?.toString() ?: ""
             val textSnap = runCatching {
-                ev.text.joinToString(" ").take(512)
+                buildString {
+                    for (t in ev.text) {
+                        if (!t.isNullOrBlank()) {
+                            if (isNotEmpty()) append(' ')
+                            append(t)
+                        }
+                    }
+                    val cd = ev.contentDescription
+                    if (!cd.isNullOrBlank()) {
+                        if (isNotEmpty()) append(' ')
+                        append(cd)
+                    }
+                }.take(1024)
             }.getOrDefault("")
 
             val req = ScanRequest(
@@ -3636,8 +3716,13 @@ class BlockerAccessibilityService : AccessibilityService() {
             // 1. Absolute zero-lag safety boundary:
             // If foreground active window belongs to Blocker:
             // The user is inside Blocker! NEVER kick, evaluate, or tamper-check our own app!
-            val rootPkg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
-            if (rootPkg == packageName) {
+            val activeRootPkg = runCatching {
+                val r = rootInActiveWindow
+                val p = r?.packageName?.toString()
+                recycleNode(r)
+                p
+            }.getOrNull()
+            if (activeRootPkg == packageName) {
                 resetSelfWindowTrackingState()
                 return
             }
@@ -3698,21 +3783,34 @@ class BlockerAccessibilityService : AccessibilityService() {
                 if (checkInstagramKeywordSearch(pkg, ev)) return
             }
 
-            // 3. Drop text/focus/selection events outside Settings so non-Settings apps have zero keystroke/focus overhead
-            if (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
-                ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
-                ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
+            // Determine foreground browser candidate from either event package or active root window package
+            val browserPkg = when {
+                isBrowserForScanning(pkg) -> pkg
+                !activeRootPkg.isNullOrBlank() &&
+                    !MessagingAppExclusions.isExcludedMessagingApp(this, pkg) &&
+                    isBrowserForScanning(activeRootPkg) -> activeRootPkg
+                else -> null
+            }
+
+            // 3. Drop low-value text/focus/selection events outside Settings & Browsers
+            if (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED ||
                 ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_TRAVERSED_AT_MOVEMENT_GRANULARITY ||
                 ev.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
                 return
             }
+            if ((ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+                    ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED) &&
+                browserPkg == null
+            ) {
+                return
+            }
 
             // Fast-path throttling on TYPE_WINDOW_CONTENT_CHANGED:
-            // Never throttle TYPE_WINDOW_STATE_CHANGED, TYPE_VIEW_CLICKED, TYPE_VIEW_LONG_CLICKED, or TYPE_VIEW_SCROLLED.
-            // On TYPE_WINDOW_CONTENT_CHANGED, if active package is not browser, not social media,
-            // not settings/installer/launcher/permission, throttle full tree scans to at most once per 150ms.
+            // Never throttle TYPE_WINDOW_STATE_CHANGED, TYPE_VIEW_TEXT_CHANGED, TYPE_VIEW_FOCUSED, TYPE_VIEW_CLICKED, etc.
+            // Never throttle active browser windows, social media, settings, installer, or launcher.
             if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
-                val isExemptFromContentThrottle = isApprovedBrowserForScanning(pkg) ||
+                val isExemptFromContentThrottle = browserPkg != null ||
+                    isBrowserForScanning(pkg) ||
                     pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES ||
                     pkg == "com.facebook.katana" || pkg == "com.facebook.lite" ||
                     pkg == "com.instagram.android" || pkg == "com.instagram.lite" ||
@@ -3789,7 +3887,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (!isFilteringPaused && evaluateScreenWithNativeEngine(ev, pkg)) return
 
             // INSTANT PRIORITY INTERCEPT: Blocked apps & Unapproved Browsers (paused during 10-min filtering pause)
-            if (!isFilteringPaused && BlockerStore.active(this) && pkg in apps) {
+            val protectionActiveNow = isProtectionActiveNow()
+            if (!isFilteringPaused && protectionActiveNow && pkg in apps) {
                 hit(
                     "apps",
                     getFearAllahHeading(),
@@ -3801,27 +3900,44 @@ class BlockerAccessibilityService : AccessibilityService() {
                 )
                 return
             }
-            if (!isFilteringPaused && BrowserRegistry.isDisallowedBrowser(this, pkg)) {
+            val disallowedTargetPkg = when {
+                BrowserRegistry.isDisallowedBrowser(this, pkg) -> pkg
+                browserPkg != null && BrowserRegistry.isDisallowedBrowser(this, browserPkg) -> browserPkg
+                else -> null
+            }
+            if (!isFilteringPaused && disallowedTargetPkg != null) {
                 hit(
                     "apps",
                     if (isBangla()) "অননুমোদিত ব্রাউজার ব্লক করা হয়েছে" else "Unapproved Browser Blocked",
-                    if (isBangla()) "${labelOf(pkg)} অনুমোদিত ব্রাউজার তালিকায় নেই। সুরক্ষা মোড চালু থাকা অবস্থায় কেবল অনুমোদিত ব্রাউজার ব্যবহার করা যাবে।"
-                    else "${labelOf(pkg)} is not in your Approved Browsers list. Only whitelisted browsers are allowed while Protection Mode is active.",
+                    if (isBangla()) "${labelOf(disallowedTargetPkg)} অনুমোদিত ব্রাউজার তালিকায় নেই। সুরক্ষা মোড চালু থাকা অবস্থায় কেবল অনুমোদিত ব্রাউজার ব্যবহার করা যাবে।"
+                    else "${labelOf(disallowedTargetPkg)} is not in your Approved Browsers list. Only whitelisted browsers are allowed while Protection Mode is active.",
                     getFearAllahSubheading(),
-                    pkg,
+                    disallowedTargetPkg,
                     getAstaghfirullahButton(),
                     BlockReason(BlockCategory.BLOCKED_APP, "Unapproved Browser Blocked")
                 )
                 return
             }
 
-            // --- 0MS ZERO-LATENCY BROWSER GATEKEEPER: Instant check before throttles, usage, or settings ---
-            if (!isFilteringPaused && BlockerStore.active(this)) {
-                if (blockIncognitoMode && pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES) {
-                    if (checkIncognitoFast(pkg)) return
+            // --- 0MS ZERO-LATENCY BROWSER GATEKEEPER: Instant URL + Keyword + Fallback check ---
+            var browserAlreadyChecked = false
+            if (!isFilteringPaused && protectionActiveNow) {
+                val incogPkg = if (pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES) pkg else browserPkg
+                if (blockIncognitoMode && incogPkg != null && incogPkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES &&
+                    ev.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
+                ) {
+                    if (checkIncognitoFast(incogPkg)) return
                 }
-                if (isApprovedBrowserForScanning(pkg)) {
-                    if (checkBrowserFast(pkg, ev)) return
+                if (browserPkg != null) {
+                    browserAlreadyChecked = true
+                    if (checkBrowserFast(browserPkg, ev)) return
+                }
+                // Keystroke & focus events on browsers have been fully inspected by checkBrowserFast; exit cleanly
+                if (browserPkg != null &&
+                    (ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+                        ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED)
+                ) {
+                    return
                 }
             }
 
@@ -4060,7 +4176,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         when {
-            pkg in apps -> {
+            !isFilteringPaused && pkg in apps -> {
                 hit(
                     "apps",
                     getFearAllahHeading(),
@@ -4072,7 +4188,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 )
                 return
             }
-            BrowserRegistry.isDisallowedBrowser(this, pkg) -> {
+            !isFilteringPaused && BrowserRegistry.isDisallowedBrowser(this, pkg) -> {
                 hit(
                     "apps",
                     if (isBangla()) "অননুমোদিত ব্রাউজার ব্লক করা হয়েছে" else "Unapproved Browser Blocked",
@@ -4085,11 +4201,11 @@ class BlockerAccessibilityService : AccessibilityService() {
                 )
                 return
             }
-            isApprovedBrowserForScanning(pkg) -> {
-                if (blockIncognitoMode && pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES && checkIncognitoFast(pkg)) return
-                if (checkBrowserFast(pkg, ev)) return
+            !isFilteringPaused && !browserAlreadyChecked && browserPkg != null -> {
+                if (blockIncognitoMode && browserPkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES && checkIncognitoFast(browserPkg)) return
+                if (checkBrowserFast(browserPkg, ev)) return
             }
-            pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES -> {
+            !isFilteringPaused && pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES -> {
                 if (blockIncognitoMode && checkIncognitoFast(pkg)) return
             }
             isSettingsPkg(pkg) -> {
@@ -4097,18 +4213,19 @@ class BlockerAccessibilityService : AccessibilityService() {
                 checkSettings(ev)
                 return
             }
-            pkg in GRANULAR_TARGET_PKGS -> {
+            !isFilteringPaused && pkg in GRANULAR_TARGET_PKGS -> {
                 if (checkGranularInterception(pkg, ev)) return
             }
-            pkg == "com.reddit.frontpage" -> {
+            !isFilteringPaused && pkg == "com.reddit.frontpage" -> {
                 if (checkRedditInterception(ev)) return
             }
         }
         if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || now - (lastUsageCheck[pkg] ?: 0L) > 5000L) {
             lastUsageCheck[pkg] = now
-            if (checkAppUsageLimit(pkg)) return
+            if (!isFilteringPaused && checkAppUsageLimit(pkg)) return
         }
-        if (pkg != packageName && !isSettingsPkg(pkg) && !isActualSettingsPkg(pkg) && pkg !in exempt &&
+        if (!isFilteringPaused && !browserAlreadyChecked &&
+            pkg != packageName && !isSettingsPkg(pkg) && !isActualSettingsPkg(pkg) && pkg !in exempt &&
             !isInstagramPkg &&
             !MessagingAppExclusions.isExcludedMessagingApp(this, pkg)
         ) {
@@ -4395,7 +4512,11 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     // ---------- Incognito & URL bar ----------
 
-    private var lastCheckedUrlHash = 0L
+    private var lastCleanUrlHash = 0
+    private var lastCleanUrlElapsedMs = 0L
+    private var lastFallbackScanElapsedMs = 0L
+    private var lastBrowserBlockElapsedMs = 0L
+    private var lastBrowserBlockPkg: String = ""
     private val reusableCharBuffer = CharArray(4096)
 
     private fun checkIncognitoFast(pkg: String): Boolean {
@@ -4423,12 +4544,6 @@ class BlockerAccessibilityService : AccessibilityService() {
         TamperShieldManager.showInstantShield(this)
         performGlobalAction(GLOBAL_ACTION_BACK)
         BlockerStore.incr(this, "nsfw")
-        OverlayHudManager.show(
-            this,
-            if (isBangla()) "ইনকগনিটো / প্রাইভেট ব্রাউজিং ব্লক করা হয়েছে" else "Incognito / Private Browsing blocked",
-            1,
-            reason
-        )
         showOverlay(
             getFearAllahHeading(),
             if (isBangla()) "সুরক্ষা মোড সক্রিয় থাকাকালীন ইনকগনিটো ও প্রাইভেট ট্যাব নিষিদ্ধ।" else "Incognito and Private browsing tabs are blocked while Protection Mode is active.",
@@ -4458,117 +4573,118 @@ class BlockerAccessibilityService : AccessibilityService() {
         )
     }
 
-    private fun isApprovedBrowserForScanning(pkg: String): Boolean {
-        if (pkg in BROWSER_URL_IDS || BrowserRegistry.isDefaultApprovedPackage(pkg)) return true
-        return BlockerStore.isBrowserApproved(this, pkg) && BrowserRegistry.isDetectedBrowser(this, pkg)
+    private fun isApprovedBrowserForScanning(pkg: String): Boolean = isBrowserForScanning(pkg)
+
+    private fun isBrowserForScanning(pkg: String): Boolean {
+        if (pkg.isBlank() || pkg == packageName) return false
+        if (pkg in BANKING_PACKAGES) return false
+        if (MessagingAppExclusions.isExcludedMessagingApp(this, pkg)) return false
+        val lower = pkg.lowercase()
+        if (lower.startsWith("com.mxtech.videoplayer")) return false
+        if (isSettingsPkg(pkg) || isInstallerPkg(pkg) || isLauncherPkg(pkg)) return false
+        if (lower in BROWSER_URL_IDS_LOWER || BrowserRegistry.isDefaultApprovedPackage(lower)) return true
+        return BrowserRegistry.isDetectedBrowser(this, pkg)
     }
 
-    private fun extractFallbackAddressBarText(root: AccessibilityNodeInfo): CharSequence? {
-        val screenH = resources.displayMetrics.heightPixels.coerceAtLeast(1)
-        val topLimitPx = (screenH * 0.25f).toInt()
-        val rect = Rect()
-        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(64)
-        queue.add(root)
-        var budget = 80
-        try {
-            while (queue.isNotEmpty() && budget-- > 0) {
-                val n = queue.removeFirst()
-                val owned = n !== root
-                try {
-                    if (!runCatching { n.isVisibleToUser }.getOrDefault(false) && owned) continue
-                    val id = n.viewIdResourceName?.lowercase().orEmpty()
-                    val isEditable = runCatching { n.isEditable }.getOrDefault(false)
-                    val looksLikeUrlId = "url" in id || "omnibox" in id || "address" in id || "location_bar" in id
-                    if (looksLikeUrlId || isEditable) {
-                        runCatching { n.getBoundsInScreen(rect) }
-                        if (rect.top in 0..topLimitPx && rect.height() > 0) {
-                            val txt = n.text
-                            if (!txt.isNullOrBlank()) return txt
-                        }
-                    }
-                    val count = n.safeChildCount()
-                    for (i in 0 until count) {
-                        if (budget - queue.size <= 0) break
-                        val c = n.safeGetChild(i) ?: continue
-                        queue.add(c)
-                    }
-                } finally {
-                    if (owned) recycleNode(n)
-                }
+    private fun findBrowserWindowRoot(pkg: String): AccessibilityNodeInfo? {
+        val active = runCatching { rootInActiveWindow }.getOrNull()
+        if (active != null) {
+            if (active.packageName?.toString().equals(pkg, ignoreCase = true)) {
+                return active
             }
-            return null
-        } finally {
-            while (queue.isNotEmpty()) {
-                val rem = queue.removeFirst()
-                if (rem !== root) recycleNode(rem)
-            }
+            recycleNode(active)
         }
+        val wins = runCatching { windows }.getOrNull() ?: return null
+        for (w in wins) {
+            if (w.type != AccessibilityWindowInfo.TYPE_APPLICATION) continue
+            val wr = runCatching { w.root }.getOrNull() ?: continue
+            if (wr.packageName?.toString().equals(pkg, ignoreCase = true)) {
+                return wr
+            }
+            recycleNode(wr)
+        }
+        return null
     }
 
     private fun checkBrowserFast(pkg: String, ev: AccessibilityEvent): Boolean {
         if (MessagingAppExclusions.isExcludedMessagingApp(this, pkg)) return false
-        if (System.currentTimeMillis() < (quietUntil[pkg] ?: 0L)) return true
-        val targetIds = BROWSER_URL_IDS[pkg].orEmpty()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (pkg == lastBrowserBlockPkg && (nowElapsed - lastBrowserBlockElapsedMs) < 180L) {
+            return true
+        }
 
-        // 1. Ultra-fast path: Check ev.source directly to bypass rootInActiveWindow Binder IPC
-        val src = ev.source
-        if (src != null) {
-            try {
-                val srcId = src.viewIdResourceName
-                if (srcId != null && srcId in targetIds) {
-                    val text = src.text
-                    if (text != null && text.isNotEmpty()) {
-                        if (checkUrlText(text, pkg)) return true
-                    }
-                } else {
-                    for (id in targetIds) {
-                        val subNodes = src.findAccessibilityNodeInfosByViewId(id)
-                        if (!subNodes.isNullOrEmpty()) {
-                            var matched = false
-                            val t = subNodes[0].text
-                            if (t != null && t.isNotEmpty()) {
-                                matched = checkUrlText(t, pkg)
-                            }
-                            for (n in subNodes) recycleNode(n)
-                            if (matched) return true
-                        }
+        com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
+
+        // 0. Instant event-text check (captures TYPE_VIEW_TEXT_CHANGED / announcement directly at 0ms)
+        val evPkg = ev.packageName?.toString().orEmpty()
+        if (evPkg.equals(pkg, ignoreCase = true)) {
+            val evCombined = buildString {
+                for (t in ev.text) {
+                    if (!t.isNullOrBlank()) {
+                        if (isNotEmpty()) append(' ')
+                        append(t)
                     }
                 }
-            } finally {
-                recycleNode(src)
+                val cd = ev.contentDescription
+                if (!cd.isNullOrBlank()) {
+                    if (isNotEmpty()) append(' ')
+                    append(cd)
+                }
+            }.trim()
+            if (evCombined.isNotEmpty() && checkUrlText(evCombined, pkg, bypassDedup = true)) {
+                return true
             }
         }
 
-        // 2. Fallback: inspect root window for known IDs or generic top-toolbar address bar
-        val root = rootInActiveWindow ?: return false
-        if (root.packageName?.toString() != pkg) {
-            recycleNode(root)
-            return false
-        }
+        // 1. Inspect browser window via known URL bar IDs + mandatory generic fallback tree scan
+        val root = findBrowserWindowRoot(pkg) ?: return false
         try {
-            var checkedKnownId = false
-            for (id in targetIds) {
-                val nodes = root.findAccessibilityNodeInfosByViewId(id)
+            val lowerPkg = pkg.lowercase()
+            val candidateIds = LinkedHashSet<String>(16).apply {
+                BROWSER_URL_IDS_LOWER[lowerPkg]?.let { addAll(it) }
+                for (shortId in GENERIC_URL_BAR_SHORT_IDS) {
+                    add("$pkg:id/$shortId")
+                }
+            }
+
+            val isUrgentEvent = ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+                ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                ev.eventType == AccessibilityEvent.TYPE_VIEW_FOCUSED ||
+                ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+
+            for (id in candidateIds) {
+                val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull()
                 if (!nodes.isNullOrEmpty()) {
-                    checkedKnownId = true
                     var matched = false
-                    val target = nodes[0]
-                    val text = target.text
-                    if (text != null && text.isNotEmpty()) {
-                        matched = checkUrlText(text, pkg)
+                    for (node in nodes) {
+                        if (!matched) {
+                            val t = node.safeText()
+                            if (!t.isNullOrBlank() && checkUrlText(t, pkg, bypassDedup = isUrgentEvent)) {
+                                matched = true
+                            }
+                            if (!matched) {
+                                val cd = node.safeDesc()
+                                if (!cd.isNullOrBlank() && checkUrlText(cd, pkg, bypassDedup = isUrgentEvent)) {
+                                    matched = true
+                                }
+                            }
+                        }
+                        recycleNode(node)
                     }
-                    for (n in nodes) recycleNode(n)
                     if (matched) return true
                 }
             }
-            if (!checkedKnownId) {
-                val fallbackText = extractFallbackAddressBarText(root)
-                if (fallbackText != null && fallbackText.isNotEmpty()) {
-                    if (checkUrlText(fallbackText, pkg)) return true
-                }
+
+            // 2. Mandatory generic fallback scan across address bars, EditText inputs, WebView titles, and visible results.
+            // Runs unconditionally if known URL bars didn't match; only lightly coalesced (50ms) on rapid content bursts.
+            val fallbackElapsed = SystemClock.elapsedRealtime()
+            val runFallback = isUrgentEvent || (fallbackElapsed - lastFallbackScanElapsedMs) >= 50L
+            if (runFallback) {
+                lastFallbackScanElapsedMs = fallbackElapsed
+                if (scanBrowserFallbackTree(root, pkg)) return true
             }
 
-            // SafeSearch Settings Guard: block attempts to select "Off" or "Blur" on search settings pages
+            // 3. SafeSearch Settings Guard: block attempts to select "Off" or "Blur" on search settings pages
             val isSettingsInteract = ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
                 ev.eventType == AccessibilityEvent.TYPE_VIEW_SELECTED ||
                 ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
@@ -4576,9 +4692,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             val currentUrl = lastBrowserUrlMap[pkg].orEmpty()
             if (enforceSafeSearchGuard && isSettingsInteract && currentUrl.isNotEmpty()) {
                 if (SafeSearchGuard.isSafeSearchDisableAttempt(ev, root, currentUrl)) {
-                    val nowElapsed = SystemClock.elapsedRealtime()
-                    if (nowElapsed - lastSafeSearchSettingsKickElapsed >= 500L) {
-                        lastSafeSearchSettingsKickElapsed = nowElapsed
+                    val nowSafeElapsed = SystemClock.elapsedRealtime()
+                    if (nowSafeElapsed - lastSafeSearchSettingsKickElapsed >= 500L) {
+                        lastSafeSearchSettingsKickElapsed = nowSafeElapsed
                         quietUntil[pkg] = System.currentTimeMillis() + 600L
                         val reason = BlockReason(
                             BlockCategory.SAFESEARCH,
@@ -4588,12 +4704,6 @@ class BlockerAccessibilityService : AccessibilityService() {
                         TamperShieldManager.showInstantShield(this)
                         performGlobalAction(GLOBAL_ACTION_BACK)
                         BlockerStore.incr(this, "sites")
-                        OverlayHudManager.show(
-                            this,
-                            if (isBangla()) reason.banglaValue else reason.triggerValue,
-                            1,
-                            reason
-                        )
                         showOverlay(
                             getFearAllahHeading(),
                             if (isBangla()) reason.banglaValue else reason.triggerValue,
@@ -4613,24 +4723,156 @@ class BlockerAccessibilityService : AccessibilityService() {
         return false
     }
 
-    private fun checkUrlText(text: CharSequence, pkg: String): Boolean {
+    /**
+     * Bounded BFS (<15ms, max 160 nodes) across any browser window scanning:
+     * - all EditText inputs (even in-page Google/Bing search boxes & bottom toolbars),
+     * - all toolbar/address/title view IDs and WebView titles/URLs,
+     * - visible TextView & contentDescription text across search/page results.
+     */
+    private fun scanBrowserFallbackTree(root: AccessibilityNodeInfo, pkg: String): Boolean {
+        val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(160)
+        val visited = HashSet<Int>(160)
+        val visibleText = StringBuilder(2048)
+        queue.add(root)
+        visited.add(System.identityHashCode(root))
+        var visitedCount = 0
+        val maxNodes = 160
+
+        try {
+            while (queue.isNotEmpty() && visitedCount < maxNodes) {
+                val n = queue.removeFirst()
+                val owned = n !== root
+                visitedCount++
+                try {
+                    val isVisible = runCatching { n.isVisibleToUser }.getOrDefault(true)
+                    if (owned && !isVisible) {
+                        continue
+                    }
+                    val isPassword = runCatching { n.isPassword }.getOrDefault(false)
+                    if (!isPassword) {
+                        val id = n.safeViewId()?.lowercase().orEmpty()
+                        val cls = n.safeClassName()?.toString().orEmpty()
+                        val isEditable = runCatching { n.isEditable }.getOrDefault(false) ||
+                            cls.endsWith("EditText", ignoreCase = true)
+                        val isWebView = cls.contains("WebView", ignoreCase = true)
+                        val isAddressOrTitleId = "url" in id || "omnibox" in id || "address" in id ||
+                            "location_bar" in id || "search_box" in id || "toolbar_title" in id || "title" in id
+
+                        val txt = n.safeText()?.toString()?.trim().orEmpty()
+                        val desc = n.safeDesc()?.toString()?.trim().orEmpty()
+
+                        if (isEditable || isAddressOrTitleId || isWebView) {
+                            if (txt.isNotEmpty() && checkUrlText(txt, pkg, bypassDedup = isEditable)) {
+                                return true
+                            }
+                            if (desc.isNotEmpty() && checkUrlText(desc, pkg, bypassDedup = isEditable)) {
+                                return true
+                            }
+                        } else {
+                            if (txt.isNotEmpty() && ('.' in txt || "://" in txt || '?' in txt)) {
+                                if (checkUrlText(txt, pkg, bypassDedup = false)) {
+                                    return true
+                                }
+                            }
+                            if (desc.isNotEmpty() && ('.' in desc || "://" in desc || '?' in desc)) {
+                                if (checkUrlText(desc, pkg, bypassDedup = false)) {
+                                    return true
+                                }
+                            }
+                        }
+
+                        if (txt.isNotEmpty() && visibleText.length < 6000) {
+                            visibleText.append(txt).append(' ')
+                        }
+                        if (desc.isNotEmpty() && desc != txt && visibleText.length < 6000) {
+                            visibleText.append(desc).append(' ')
+                        }
+                    }
+
+                    val count = n.safeChildCount()
+                    for (i in 0 until count) {
+                        if (visitedCount + queue.size >= maxNodes) break
+                        val c = n.safeGetChild(i) ?: continue
+                        if (visited.add(System.identityHashCode(c))) {
+                            queue.add(c)
+                        } else {
+                            recycleNode(c)
+                        }
+                    }
+                } finally {
+                    if (owned) recycleNode(n)
+                }
+            }
+
+            if (visibleText.isNotEmpty()) {
+                val combined = visibleText.toString()
+                val lower = combined.lowercase()
+                if (NativeBlockerBridge.isEngineReady()) {
+                    val len = minOf(combined.length, reusableCharBuffer.size)
+                    for (i in 0 until len) {
+                        reusableCharBuffer[i] = combined[i]
+                    }
+                    val matchedRule = NativeBlockerBridge.matchTextRule(reusableCharBuffer, len)
+                    if (matchedRule != null && !isMatchShieldedByWhitelist(lower, matchedRule)) {
+                        val reason = BlockReason(BlockCategory.KEYWORD, matchedRule)
+                        redirectBrowser(
+                            pkg,
+                            "keywords",
+                            getFearAllahHeading(),
+                            formatBlockedKeywordBody(matchedRule),
+                            getFearAllahSubheading(),
+                            reason
+                        )
+                        return true
+                    }
+                }
+
+                val kw = com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+                    textLower = lower,
+                    customKeywords = keywords,
+                    whitelist = whitelist
+                )
+                if (kw != null) {
+                    val reason = BlockReason(BlockCategory.KEYWORD, kw)
+                    redirectBrowser(
+                        pkg,
+                        "keywords",
+                        getFearAllahHeading(),
+                        formatBlockedKeywordBody(kw),
+                        getFearAllahSubheading(),
+                        reason
+                    )
+                    return true
+                }
+            }
+            return false
+        } finally {
+            while (queue.isNotEmpty()) {
+                val rem = queue.removeFirst()
+                if (rem !== root) recycleNode(rem)
+            }
+        }
+    }
+
+    private fun checkUrlText(text: CharSequence, pkg: String, bypassDedup: Boolean = false): Boolean {
         if (MessagingAppExclusions.isExcludedMessagingApp(this, pkg)) return false
-        val str = text.toString()
-        if (str.isNotBlank()) {
+        val str = text.toString().trim()
+        if (str.isEmpty()) return false
+        if ('.' in str || "://" in str) {
             lastBrowserUrlMap[pkg] = str
         }
-        val len = minOf(text.length, reusableCharBuffer.size)
-        for (i in 0 until len) {
-            reusableCharBuffer[i] = text[i]
-        }
-        // STAGE 3: Deduplicate identical events via FNV-1a 64-bit hash
-        val currentHash = NativeBlockerBridge.computeFnv1a(reusableCharBuffer, len)
-        if (currentHash == lastCheckedUrlHash) {
+        val textHash = str.hashCode()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (!bypassDedup && textHash == lastCleanUrlHash && (nowElapsed - lastCleanUrlElapsedMs) < 120L) {
             return false
         }
-        lastCheckedUrlHash = currentHash
 
-        if (enforceSafeSearchGuard && str.isNotBlank()) {
+        val len = minOf(str.length, reusableCharBuffer.size)
+        for (i in 0 until len) {
+            reusableCharBuffer[i] = str[i]
+        }
+
+        if (enforceSafeSearchGuard) {
             val safeSearchViolation = SafeSearchGuard.inspectSearchUrl(
                 rawUrl = str,
                 nativeMatcher = ::nativeMatchTextForSearch,
@@ -4658,7 +4900,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         var exactTrigger: String? = null
         var isDomain = false
-        val h = hostOf(str.trim().lowercase())
+        val h = hostOf(str.lowercase())
 
         // C++ Zero-Heap mmap engine check (custom user rules)
         if (NativeBlockerBridge.isEngineReady()) {
@@ -4667,11 +4909,13 @@ class BlockerAccessibilityService : AccessibilityService() {
                 val lowerRule = matchedRule.lowercase()
                 val isKw = keywords.contains(lowerRule) ||
                     com.blocker.data.EncryptedBlocklistLoader.current.keywordSet.contains(lowerRule)
-                isDomain = !isKw
-                exactTrigger = if (isDomain) (h ?: matchedRule) else matchedRule
+                if (!isKw || !isMatchShieldedByWhitelist(str.lowercase(), matchedRule)) {
+                    isDomain = !isKw
+                    exactTrigger = if (isDomain) (h ?: matchedRule) else matchedRule
+                }
             }
         }
-        if (exactTrigger == null && str.isNotBlank()) {
+        if (exactTrigger == null) {
             val matched = matchAddress(str)
             if (matched != null) {
                 exactTrigger = matched.first
@@ -4683,6 +4927,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         if (exactTrigger != null) {
+            lastCleanUrlHash = 0
+            lastCleanUrlElapsedMs = 0L
             val reason = if (isDomain) {
                 BlockReason(BlockCategory.DOMAIN_URL, exactTrigger)
             } else {
@@ -4698,24 +4944,44 @@ class BlockerAccessibilityService : AccessibilityService() {
             )
             return true
         }
+        lastCleanUrlHash = textHash
+        lastCleanUrlElapsedMs = nowElapsed
         return false
     }
 
-    /** Hostnames use O(1) parent-suffix domain HashSet lookup + encrypted/custom keyword scans; free text uses whole words. */
+    /**
+     * Checks normalized hosts (including subdomains -> parent registrable domain),
+     * decoded search queries (?q=, ?query=, ?p=, search?, %20 / +), and text keywords.
+     */
     private fun matchAddress(raw: String): Pair<String, Boolean>? {
-        val t = raw.trim().lowercase()
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty()) return null
+        val t = trimmed.lowercase()
         com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
         val hosts = com.blocker.data.EncryptedBlocklistLoader.extractCandidateHosts(t)
         for (host in hosts) {
             com.blocker.data.EncryptedBlocklistLoader.findMatchingDomain(host, domains)?.let {
+                return Pair(it, true)
+            }
+            if (tlds.any { tld -> tld.isNotEmpty() && host.endsWith(tld.lowercase()) }) {
                 return Pair(host, true)
             }
-            if (tlds.any { host.endsWith(it) }) return Pair(host, true)
             com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInHost(host, keywords, whitelist)?.let {
                 return Pair(it, false)
             }
         }
-        wholeWordHit(t)?.let { return Pair(it, false) }
+        val decodedQueries = com.blocker.data.EncryptedBlocklistLoader.extractDecodedSearchQueries(trimmed)
+        for (q in decodedQueries) {
+            val qLower = q.lowercase()
+            wholeWordHit(qLower)?.let { return Pair(it, false) }
+            com.blocker.data.EncryptedBlocklistLoader.findBlockedDomainInInput(qLower, domains)?.let {
+                return Pair(it, true)
+            }
+        }
+        val decodedFullLower = com.blocker.data.EncryptedBlocklistLoader
+            .safeUrlDecode(trimmed, plusAsSpace = true)
+            .lowercase()
+        wholeWordHit(decodedFullLower)?.let { return Pair(it, false) }
         return null
     }
 
@@ -4783,28 +5049,19 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun screenHit(pkg: String, kw: String) {
-        quietUntil[pkg] = System.currentTimeMillis() + 600L
         val reason = BlockReason(BlockCategory.KEYWORD, kw)
-        OverlayHudManager.show(
-            this,
-            if (isBangla()) "নিষিদ্ধ কীওয়ার্ড সনাক্ত করা হয়েছে" else "Restricted keyword detected",
-            1,
-            reason
-        )
         if (isApprovedBrowserForScanning(pkg)) {
-            BlockerStore.incr(this, "screen")
-            showOverlay(
-                getFearAllahHeading(),
-                formatBlockedKeywordBody(kw),
-                5000,
-                getFearAllahSubheading(),
-                getAstaghfirullahButton(),
-                reason
+            redirectBrowser(
+                pkg = pkg,
+                kind = "screen",
+                heading = getFearAllahHeading(),
+                body = formatBlockedKeywordBody(kw),
+                subheading = getFearAllahSubheading(),
+                blockReason = reason
             )
-            performGlobalAction(GLOBAL_ACTION_BACK)
-            main.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 80)
             return
         }
+        quietUntil[pkg] = System.currentTimeMillis() + 600L
         BlockerStore.incr(this, "screen")
         showOverlay(
             getFearAllahHeading(),
@@ -4817,7 +5074,10 @@ class BlockerAccessibilityService : AccessibilityService() {
         performGlobalAction(GLOBAL_ACTION_HOME)
     }
 
-    /** Immediately ejects the blocked browser tab and displays the opaque protection shield in 0ms. */
+    /**
+     * Immediately ejects the blocked browser page and displays Blocker's Royal Purple frosted-glass Warning overlay.
+     * Escalates from GLOBAL_ACTION_BACK to GLOBAL_ACTION_HOME if repeated within 1.5s so the user cannot stay on the page.
+     */
     private fun redirectBrowser(
         pkg: String,
         kind: String,
@@ -4826,22 +5086,28 @@ class BlockerAccessibilityService : AccessibilityService() {
         subheading: String? = null,
         blockReason: BlockReason? = null
     ) {
-        lastCheckedUrlHash = 0L
-        quietUntil[pkg] = System.currentTimeMillis() + 600L
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val repeatedWithinWindow = pkg == lastBrowserBlockPkg && (nowElapsed - lastBrowserBlockElapsedMs) in 180L..1500L
+        lastBrowserBlockElapsedMs = nowElapsed
+        lastBrowserBlockPkg = pkg
+        lastCleanUrlHash = 0
+        lastCleanUrlElapsedMs = 0L
+        quietUntil[pkg] = System.currentTimeMillis() + 180L
         BlockerStore.incr(this, kind)
-        if (blockReason != null) {
-            OverlayHudManager.show(
-                this,
-                if (isBangla()) "ক্ষতিকর কনটেন্ট প্রতিরোধ করা হয়েছে" else "Harmful content blocked",
-                1,
-                blockReason
-            )
-        }
+        TamperShieldManager.showInstantShield(this)
         showOverlay(heading, body, 5000, subheading, getAstaghfirullahButton(), blockReason)
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        main.postDelayed({
-            performGlobalAction(GLOBAL_ACTION_BACK)
-        }, 80)
+        main.post {
+            runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
+            if (repeatedWithinWindow) {
+                runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+            }
+            main.postDelayed({
+                runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
+                if (repeatedWithinWindow) {
+                    runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+                }
+            }, 90L)
+        }
     }
 
     private fun labelOf(pkg: String): String = runCatching {
@@ -8135,7 +8401,6 @@ class BlockerAccessibilityService : AccessibilityService() {
                 performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
             }
             BlockerStore.incr(this, "tamper")
-            OverlayHudManager.show(this, message)
             showOverlay(getTamperHeading(), formatTamperCovenantBody(message), 5000, getTamperSubheading(), getUnderstoodButton())
         } finally {
             // cleanup complete
@@ -10043,14 +10308,6 @@ class BlockerAccessibilityService : AccessibilityService() {
         // 1. Immediately display instant shield & overlay BEFORE triggering heavy launcher transitions!
         TamperShieldManager.showInstantShield(this)
         val btn = btnText ?: getAstaghfirullahButton()
-        if (blockReason != null) {
-            OverlayHudManager.show(
-                this,
-                if (isBangla()) "অ্যাপ ব্লক করা হয়েছে" else "App blocked",
-                1,
-                blockReason
-            )
-        }
         showOverlay(heading, msg, 5000, subheading, btn, blockReason)
 
         // 2. Unconditionally kick out of the blocked app
@@ -10088,6 +10345,8 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private var preInflatedOverlay: FrameLayout? = null
     private var preInflatedOverlayLp: WindowManager.LayoutParams? = null
+    private var preInflatedBackdropIv: ImageView? = null
+    private var preInflatedScrimView: View? = null
     private var preInflatedBadgeIcon: ImageView? = null
     private var preInflatedBadgeLayout: LinearLayout? = null
     private var preInflatedHeading: TextView? = null
@@ -10101,15 +10360,40 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var preInflatedReasonBn: TextView? = null
     private var isOverlayAttached = false
     private var isOverlayVisible = false
+    private val overlayShowSeq = AtomicLong(0L)
 
     private fun initPreInflatedOverlay() {
         if (preInflatedOverlay != null) return
         val svc = this
 
         val container = FrameLayout(svc).apply {
-            setBackgroundColor(0xEE070512.toInt()) // Deep Obsidian-Purple blackout shield translucent
+            setBackgroundColor(Color.TRANSPARENT)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             setOnClickListener { removeOverlay() }
         }
+
+        val backdropIv = ImageView(svc).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP
+            visibility = View.GONE
+        }
+        container.addView(
+            backdropIv,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
+
+        val scrimView = View(svc).apply {
+            setBackgroundColor(0x660B0518)
+        }
+        container.addView(
+            scrimView,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT
+            )
+        )
 
         val badge = LinearLayout(svc).apply {
             gravity = Gravity.CENTER
@@ -10172,9 +10456,9 @@ class BlockerAccessibilityService : AccessibilityService() {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(14), dp(10), dp(14), dp(10))
             background = GradientDrawable().apply {
-                setColor(0xFF1B1536.toInt()) // CardSurfaceSecondary
+                setColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x4D24124D else 0x881C0D40.toInt())
                 cornerRadius = dp(12).toFloat()
-                setStroke(dp(1), 0xFF4C3B87.toInt()) // TopEdgeHighlight
+                setStroke(dp(1), 0x80C4A7FF.toInt())
             }
             visibility = View.GONE
         }
@@ -10211,11 +10495,12 @@ class BlockerAccessibilityService : AccessibilityService() {
         val card = LinearLayout(svc).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(22), dp(22), dp(22), dp(20))
-            background = GradientDrawable().apply {
-                setColor(0xFF110D22.toInt()) // CardSurface Dark Violet-Obsidian
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0xFF4C3B87.toInt()) // TopEdgeHighlight violet rim
-            }
+            background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
+                cornerRadiusPx = dp(24).toFloat(),
+                strokeWidthPx = resources.displayMetrics.density * 1.2f,
+                hasBlurredBackdrop = true,
+                isWarningAccent = false
+            )
             elevation = dp(18).toFloat()
             isClickable = true
         }
@@ -10244,15 +10529,26 @@ class BlockerAccessibilityService : AccessibilityService() {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
-        )
+        ).apply {
+            dimAmount = 0.28f
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
+            OverlayBackdropBlur.applyCrossWindowBlur(svc, this, 56)
+        }
 
         container.visibility = View.GONE
         isOverlayAttached = false
 
         preInflatedOverlay = container
         preInflatedOverlayLp = rootLp
+        preInflatedBackdropIv = backdropIv
+        preInflatedScrimView = scrimView
         preInflatedBadgeIcon = badgeIv
         preInflatedBadgeLayout = badge
         preInflatedHeading = headingTv
@@ -10284,95 +10580,47 @@ class BlockerAccessibilityService : AccessibilityService() {
         blockReason: BlockReason? = null
     ) {
         val displayMs = ms.coerceIn(2500L, 5000L)
+        val seq = overlayShowSeq.incrementAndGet()
         val action = Runnable {
+            OverlayHudManager.suppressForFullModal(displayMs + 300L)
+            val alreadyVisible = isOverlayVisible
+            if (alreadyVisible) {
+                presentOverlayNow(
+                    heading = heading,
+                    body = body,
+                    displayMs = displayMs,
+                    subheading = subheading,
+                    buttonText = buttonText,
+                    blockReason = blockReason,
+                    blurredBackdrop = OverlayBackdropBlur.getFreshCachedBackdrop()
+                )
+                return@Runnable
+            }
             val container = preInflatedOverlay ?: run {
                 initPreInflatedOverlay()
                 preInflatedOverlay ?: return@Runnable
             }
-            val lp = preInflatedOverlayLp ?: return@Runnable
-            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            val isFearAllah = heading == "Fear Allah" || heading == "আল্লাহকে ভয় করুন"
-
-            preInflatedBadgeIcon?.apply {
-                setImageResource(if (isFearAllah) R.drawable.ic_shield_cyber else R.drawable.ic_lock_cyber)
-                setColorFilter(if (isFearAllah) 0xFFF43F5E.toInt() else 0xFF8B5CF6.toInt())
-            }
-            preInflatedBadgeLayout?.background = GradientDrawable().apply {
-                setColor(if (isFearAllah) 0x33F43F5E.toInt() else 0x224C3B87.toInt())
-                cornerRadius = dp(22).toFloat()
-                if (isFearAllah) setStroke(dp(1), 0x88F43F5E.toInt())
-            }
-
-            preInflatedHeading?.apply {
-                text = heading
-                setTextColor(0xFFF5F3FF.toInt())
-                textSize = if (isFearAllah) 21f else 18.5f
-            }
-
-            if (!subheading.isNullOrBlank()) {
-                preInflatedSubheading?.apply {
-                    text = subheading
-                    visibility = View.VISIBLE
-                }
-            } else {
-                preInflatedSubheading?.visibility = View.GONE
-            }
-
-            preInflatedBody?.text = body
-
-            if (blockReason != null) {
-                preInflatedReasonBox?.visibility = View.VISIBLE
-                preInflatedReasonEn?.text = blockReason.toEnglish()
-                preInflatedReasonBn?.text = blockReason.toBangla()
-            } else {
-                preInflatedReasonBox?.visibility = View.GONE
-            }
-
-            val resolvedButtonText = when {
-                isBangla() && (buttonText == "Astaghfirullah" || buttonText == "আস্তাগফিরুল্লাহ") -> "আস্তাগফিরুল্লাহ"
-                isBangla() && (buttonText == "Understood" || buttonText == "বুঝেছি") -> "বুঝেছি"
-                isBangla() && (buttonText == "Back to Study" || buttonText == "পড়াশোনায় ফিরুন") -> "পড়াশোনায় ফিরুন"
-                else -> buttonText
-            }
-            preInflatedButton?.text = resolvedButtonText
-
-            preInflatedCard?.background = GradientDrawable().apply {
-                setColor(0xFF110D22.toInt())
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), if (isFearAllah) 0xFF88F43F5E.toInt() else 0xFF4C3B87.toInt())
-            }
-
-            if (!isOverlayAttached || container.parent == null || !container.isAttachedToWindow) {
-                runCatching {
-                    if (container.parent == null && !container.isAttachedToWindow) {
-                        wm.addView(container, lp)
-                        isOverlayAttached = true
+            container.visibility = View.GONE
+            OverlayBackdropBlur.captureBlurredBackdrop(this, timeoutMs = 120L) { blurredBackdrop ->
+                val applyVisuals = Runnable {
+                    if (overlayShowSeq.get() == seq) {
+                        presentOverlayNow(
+                            heading = heading,
+                            body = body,
+                            displayMs = displayMs,
+                            subheading = subheading,
+                            buttonText = buttonText,
+                            blockReason = blockReason,
+                            blurredBackdrop = blurredBackdrop
+                        )
                     }
                 }
+                if (Looper.myLooper() == Looper.getMainLooper()) {
+                    applyVisuals.run()
+                } else {
+                    main.post(applyVisuals)
+                }
             }
-
-            container.visibility = View.VISIBLE
-            isOverlayVisible = true
-
-            preInflatedCard?.apply {
-                animate().cancel()
-                alpha = 1f
-                scaleX = 1f
-                scaleY = 1f
-            }
-
-            preInflatedProgressFill?.apply {
-                animate().cancel()
-                scaleX = 1f
-                animate()
-                    .scaleX(0f)
-                    .setDuration(displayMs)
-                    .setInterpolator(LinearInterpolator())
-                    .start()
-            }
-
-            main.removeCallbacks(hideRunnable)
-            main.postDelayed(hideRunnable, displayMs)
         }
 
         if (Looper.myLooper() == Looper.getMainLooper()) {
@@ -10382,8 +10630,138 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun removeOverlay() {
+    private fun presentOverlayNow(
+        heading: String,
+        body: String,
+        displayMs: Long,
+        subheading: String?,
+        buttonText: String,
+        blockReason: BlockReason?,
+        blurredBackdrop: Bitmap?
+    ) {
+        val container = preInflatedOverlay ?: run {
+            initPreInflatedOverlay()
+            preInflatedOverlay ?: return
+        }
+        val lp = preInflatedOverlayLp ?: return
+        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        val isFearAllah = heading == "Fear Allah" || heading == "আল্লাহকে ভয় করুন"
+
+        preInflatedBadgeIcon?.apply {
+            setImageResource(if (isFearAllah) R.drawable.ic_shield_cyber else R.drawable.ic_lock_cyber)
+            setColorFilter(if (isFearAllah) 0xFFF43F5E.toInt() else 0xFF8B5CF6.toInt())
+        }
+        preInflatedBadgeLayout?.background = GradientDrawable().apply {
+            setColor(if (isFearAllah) 0x33F43F5E.toInt() else 0x224C3B87.toInt())
+            cornerRadius = dp(22).toFloat()
+            if (isFearAllah) setStroke(dp(1), 0x88F43F5E.toInt())
+        }
+
+        preInflatedHeading?.apply {
+            text = heading
+            setTextColor(0xFFF5F3FF.toInt())
+            textSize = if (isFearAllah) 21f else 18.5f
+        }
+
+        if (!subheading.isNullOrBlank()) {
+            preInflatedSubheading?.apply {
+                text = subheading
+                visibility = View.VISIBLE
+            }
+        } else {
+            preInflatedSubheading?.visibility = View.GONE
+        }
+
+        preInflatedBody?.text = body
+
+        if (blockReason != null) {
+            preInflatedReasonBox?.visibility = View.VISIBLE
+            preInflatedReasonEn?.text = blockReason.toEnglish()
+            preInflatedReasonBn?.text = blockReason.toBangla()
+        } else {
+            preInflatedReasonBox?.visibility = View.GONE
+        }
+
+        val resolvedButtonText = when {
+            isBangla() && (buttonText == "Astaghfirullah" || buttonText == "আস্তাগফিরুল্লাহ") -> "আস্তাগফিরুল্লাহ"
+            isBangla() && (buttonText == "Understood" || buttonText == "বুঝেছি") -> "বুঝেছি"
+            isBangla() && (buttonText == "Back to Study" || buttonText == "পড়াশোনায় ফিরুন") -> "পড়াশোনায় ফিরুন"
+            else -> buttonText
+        }
+        preInflatedButton?.text = resolvedButtonText
+
+        val hasBackdrop = blurredBackdrop != null && !blurredBackdrop.isRecycled
+        val hasOsBlur = OverlayBackdropBlur.isCrossWindowBlurSupported(this)
+        if (hasBackdrop) {
+            preInflatedBackdropIv?.setImageBitmap(blurredBackdrop)
+            preInflatedBackdropIv?.visibility = View.VISIBLE
+            preInflatedScrimView?.setBackgroundColor(0x660B0518)
+        } else {
+            preInflatedBackdropIv?.setImageDrawable(null)
+            preInflatedBackdropIv?.visibility = View.GONE
+            preInflatedScrimView?.setBackgroundColor(
+                if (hasOsBlur) 0x330B0518 else 0xC80B0518.toInt()
+            )
+        }
+
+        preInflatedCard?.background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
+            cornerRadiusPx = dp(24).toFloat(),
+            strokeWidthPx = resources.displayMetrics.density * 1.2f,
+            hasBlurredBackdrop = hasBackdrop || hasOsBlur,
+            isWarningAccent = isFearAllah
+        )
+
+        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+        lp.dimAmount = if (hasBackdrop) 0.0f else 0.28f
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        OverlayBackdropBlur.applyCrossWindowBlur(this, lp, 56)
+
+        if (!isOverlayAttached || container.parent == null || !container.isAttachedToWindow) {
+            runCatching {
+                if (container.parent == null && !container.isAttachedToWindow) {
+                    wm.addView(container, lp)
+                    isOverlayAttached = true
+                }
+            }
+        }
+
+        container.visibility = View.VISIBLE
+        isOverlayVisible = true
+        runCatching {
+            if (isOverlayAttached && container.isAttachedToWindow) {
+                wm.updateViewLayout(container, lp)
+            }
+        }
+
+        preInflatedCard?.apply {
+            animate().cancel()
+            alpha = 1f
+            scaleX = 1f
+            scaleY = 1f
+        }
+
+        preInflatedProgressFill?.apply {
+            animate().cancel()
+            scaleX = 1f
+            animate()
+                .scaleX(0f)
+                .setDuration(displayMs)
+                .setInterpolator(LinearInterpolator())
+                .start()
+        }
+
         main.removeCallbacks(hideRunnable)
+        main.postDelayed(hideRunnable, displayMs)
+    }
+
+    private fun removeOverlay() {
+        overlayShowSeq.incrementAndGet()
+        main.removeCallbacks(hideRunnable)
+        OverlayHudManager.clearFullModalSuppression()
         val container = preInflatedOverlay ?: return
         if (!isOverlayVisible) return
         isOverlayVisible = false
@@ -10395,9 +10773,13 @@ class BlockerAccessibilityService : AccessibilityService() {
             ?.setDuration(120L)
             ?.withEndAction {
                 container.visibility = View.GONE
+                preInflatedBackdropIv?.setImageDrawable(null)
+                preInflatedBackdropIv?.visibility = View.GONE
             }
             ?.start() ?: run {
                 container.visibility = View.GONE
+                preInflatedBackdropIv?.setImageDrawable(null)
+                preInflatedBackdropIv?.visibility = View.GONE
             }
     }
 }

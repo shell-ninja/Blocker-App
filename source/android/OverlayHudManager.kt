@@ -2,13 +2,13 @@ package com.blocker
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
-import android.graphics.Color
+import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.view.Gravity
 import android.view.View
 import android.view.ViewGroup
@@ -28,6 +28,36 @@ object OverlayHudManager {
     private var hudReasonText: TextView? = null
     private var hudParams: WindowManager.LayoutParams? = null
     private var isAttached = false
+
+    @Volatile
+    private var suppressUntilElapsedMs: Long = 0L
+
+    fun suppressForFullModal(durationMs: Long = 5200L) {
+        suppressUntilElapsedMs = SystemClock.elapsedRealtime() + durationMs
+        hideImmediately()
+    }
+
+    fun clearFullModalSuppression() {
+        suppressUntilElapsedMs = 0L
+    }
+
+    private fun isSuppressedForModal(): Boolean {
+        if (SystemClock.elapsedRealtime() < suppressUntilElapsedMs) return true
+        return BlockerAccessibilityService.isBlockingOverlayVisible()
+    }
+
+    private fun hideImmediately() {
+        mainHandler.removeCallbacks(hideRunnable)
+        val applyHide = Runnable {
+            hudPill?.animate()?.cancel()
+            hudContainer?.visibility = View.GONE
+        }
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            applyHide.run()
+        } else {
+            mainHandler.post(applyHide)
+        }
+    }
 
     private val hideRunnable = Runnable {
         val pill = hudPill
@@ -63,20 +93,22 @@ object OverlayHudManager {
 
         val container = FrameLayout(context).apply {
             visibility = View.GONE
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
 
         val pillLayout = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(10))
-
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xAD4B23A0.toInt(), 0xB824124D.toInt(), 0xC2160B33.toInt())
-            ).apply {
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0x66C4A7FF.toInt())
-            }
+            background = OverlayBackdropBlur.createTopPillGlassDrawable(
+                blurredBitmap = null,
+                screenWidthPx = context.resources.displayMetrics.widthPixels,
+                screenHeightPx = context.resources.displayMetrics.heightPixels,
+                pillTopPx = dp(54),
+                cornerRadiusPx = dp(24).toFloat(),
+                strokeWidthPx = 1.2f * density,
+                hasOsCrossWindowBlur = OverlayBackdropBlur.isCrossWindowBlurSupported(context)
+            )
             elevation = dp(10).toFloat()
         }
 
@@ -129,15 +161,13 @@ object OverlayHudManager {
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = dp(54) // Safe status-bar / cutout clearance
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                blurBehindRadius = 40
-            }
+            OverlayBackdropBlur.applyCrossWindowBlur(context, this, OverlayBackdropBlur.CROSS_WINDOW_BLUR_RADIUS)
         }
 
         hudContainer = container
@@ -162,11 +192,33 @@ object OverlayHudManager {
         blockReason: BlockReason? = null,
         autoDismissMs: Long = 1300L
     ) {
+        if (isSuppressedForModal()) {
+            return
+        }
         if (reasonId > 0 && !NativeBlockerBridge.checkHudRateLimit(reasonId)) {
             return
         }
 
+        val alreadyVisible = hudContainer?.visibility == View.VISIBLE
+        if (alreadyVisible) {
+            renderHud(service, message, blockReason, autoDismissMs, OverlayBackdropBlur.getFreshCachedBackdrop())
+        } else {
+            OverlayBackdropBlur.captureBlurredBackdrop(service, timeoutMs = 120L) { blurredBitmap ->
+                if (isSuppressedForModal()) return@captureBlurredBackdrop
+                renderHud(service, message, blockReason, autoDismissMs, blurredBitmap)
+            }
+        }
+    }
+
+    private fun renderHud(
+        service: AccessibilityService,
+        message: CharSequence,
+        blockReason: BlockReason?,
+        autoDismissMs: Long,
+        blurredBitmap: Bitmap?
+    ) {
         val action = Runnable {
+            if (isSuppressedForModal()) return@Runnable
             if (hudContainer == null) {
                 setupViews(service)
             }
@@ -178,6 +230,20 @@ object OverlayHudManager {
             val params = hudParams ?: return@Runnable
             val wm = windowManager ?: (service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: return@Runnable
 
+            val dm = service.resources.displayMetrics
+            val density = dm.density
+            val pillTopPx = (54f * density).toInt()
+            val hasOsBlur = OverlayBackdropBlur.isCrossWindowBlurSupported(service)
+            pill.background = OverlayBackdropBlur.createTopPillGlassDrawable(
+                blurredBitmap = blurredBitmap,
+                screenWidthPx = dm.widthPixels,
+                screenHeightPx = dm.heightPixels,
+                pillTopPx = pillTopPx,
+                cornerRadiusPx = 24f * density,
+                strokeWidthPx = 1.2f * density,
+                hasOsCrossWindowBlur = hasOsBlur
+            )
+
             tv.text = message
             if (blockReason != null) {
                 val isBn = BlockerStore.popupLanguage(service) == "bn"
@@ -187,6 +253,14 @@ object OverlayHudManager {
                 }
             } else {
                 reasonTv?.visibility = View.GONE
+            }
+
+            params.flags = params.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
+            if (hasOsBlur) {
+                OverlayBackdropBlur.applyCrossWindowBlur(service, params, OverlayBackdropBlur.CROSS_WINDOW_BLUR_RADIUS)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
+                params.blurBehindRadius = 0
             }
 
             if (!isAttached || container.parent == null || !container.isAttachedToWindow) {
@@ -203,6 +277,11 @@ object OverlayHudManager {
 
             mainHandler.removeCallbacks(hideRunnable)
             container.visibility = View.VISIBLE
+            runCatching {
+                if (isAttached && container.isAttachedToWindow) {
+                    wm.updateViewLayout(container, params)
+                }
+            }
 
             pill.animate().cancel()
             pill.alpha = 0f

@@ -1,8 +1,12 @@
 package com.blocker.ui.components
 
+import com.blocker.OverlayBackdropBlur
+import android.content.Context
 import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.WindowManager
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -29,8 +33,24 @@ import androidx.compose.ui.window.DialogWindowProvider
 object GlassBackdropState {
     private val activeCount = mutableIntStateOf(0)
 
-    val isBlurActive: Boolean
+    val isPopupBlurActive: Boolean
         get() = activeCount.intValue > 0
+
+    val isBlurActive: Boolean
+        get() = isPopupBlurActive
+
+    val targetBlurRadius: Dp
+        get() = if (isPopupBlurActive && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 16.dp else 0.dp
+
+    @Composable
+    fun rememberAnimatedBlurRadius(): Dp {
+        val blurRadius by animateDpAsState(
+            targetValue = targetBlurRadius,
+            animationSpec = tween(durationMillis = 220),
+            label = "popup_backdrop_blur"
+        )
+        return blurRadius
+    }
 
     fun push() {
         activeCount.intValue = activeCount.intValue + 1
@@ -57,20 +77,27 @@ object AccentGlassColors {
 }
 
 @Composable
-fun ApplyAccentGlassWindowBlur(blurRadiusPx: Int = 40) {
+fun ApplyAccentGlassWindowBlur(blurRadiusPx: Int = 56) {
     val view = LocalView.current
     SideEffect {
         val window = (view.parent as? DialogWindowProvider)?.window
         if (window != null) {
             runCatching {
                 window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
+                window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                 window.setDimAmount(0.28f)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    window.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                    val attrs = window.attributes
-                    attrs.blurBehindRadius = blurRadiusPx
-                    window.attributes = attrs
-                    window.setBackgroundBlurRadius(blurRadiusPx)
+                OverlayBackdropBlur.applyCrossWindowBlur(view.context, window, blurRadiusPx)
+            }
+        } else {
+            runCatching {
+                val rootView = view.rootView
+                val rootLp = rootView.layoutParams as? WindowManager.LayoutParams
+                if (rootLp != null && rootView.isAttachedToWindow) {
+                    rootLp.flags = rootLp.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND
+                    rootLp.dimAmount = 0.28f
+                    OverlayBackdropBlur.applyCrossWindowBlur(view.context, rootLp, blurRadiusPx)
+                    val wm = view.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+                    wm?.updateViewLayout(rootView, rootLp)
                 }
             }
         }
@@ -93,7 +120,7 @@ fun AccentGlassSurface(
 
     val accentFill = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
         Brush.linearGradient(
-            colors = listOf(Color(0x9E4B23A0), Color(0xA824124D), Color(0xB3160B33))
+            colors = listOf(Color(0x8C5B2DC6), Color(0x942D1666), Color(0x9E190B3A))
         )
     } else {
         Brush.linearGradient(
@@ -157,11 +184,11 @@ fun AccentGlassDialog(
             dismissOnClickOutside = dismissOnClickOutside
         )
     ) {
-        ApplyAccentGlassWindowBlur(40)
+        ApplyAccentGlassWindowBlur(48)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x55090414))
+                .background(Color(0x1F090414))
                 .then(
                     if (dismissOnClickOutside) {
                         Modifier.clickable(

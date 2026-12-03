@@ -20,6 +20,10 @@ object SafeSearchGuard {
 
     private val GOOGLE_HOST_REGEX = Regex("^(?:[a-z0-9-]+\\.)*google\\.[a-z.]{2,}$")
     private val YANDEX_HOST_REGEX = Regex("^(?:[a-z0-9-]+\\.)*yandex\\.[a-z.]{2,}$")
+    private val SEARCH_QUERY_PARAM_KEYS = setOf(
+        "q", "query", "p", "text", "k", "kw", "keyword", "keywords",
+        "search", "search_query", "oq", "as_q", "as_epq", "wd", "term"
+    )
 
     /**
      * Parses a raw address bar string into normalized (host, pathLower, queryPairs).
@@ -121,10 +125,13 @@ object SafeSearchGuard {
             }
         }
 
-        // 3(c) Search Query Parameter (q=, p=, text=) Deep Inspection
+        // 3(c) Search Query Parameter (q=, query=, p=, text=, etc.) Deep Inspection
         for ((k, rawVal) in parsed.params) {
-            if (k != "q" && k != "p" && k != "text") continue
-            val queryNormalized = rawVal.replace('+', ' ').trim().lowercase()
+            if (k !in SEARCH_QUERY_PARAM_KEYS) continue
+            val queryNormalized = com.blocker.data.EncryptedBlocklistLoader
+                .safeUrlDecode(rawVal, plusAsSpace = true)
+                .trim()
+                .lowercase()
             if (queryNormalized.isEmpty()) continue
 
             val nativeRule = nativeMatcher(queryNormalized)
@@ -238,10 +245,6 @@ object SafeSearchGuard {
     }
 
     private fun decodeComponent(raw: String): String {
-        return runCatching {
-            URLDecoder.decode(raw, "UTF-8")
-        }.getOrElse {
-            raw.replace("+", " ").replace("%20", " ")
-        }
+        return com.blocker.data.EncryptedBlocklistLoader.safeUrlDecode(raw, plusAsSpace = true)
     }
 }

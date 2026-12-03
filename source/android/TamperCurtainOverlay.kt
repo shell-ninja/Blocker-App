@@ -227,14 +227,14 @@ object TamperCurtainOverlay {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                    blurBehindRadius = 40
-                }
+                dimAmount = 0.28f
+                OverlayBackdropBlur.applyCrossWindowBlur(appCtx, this, 56)
             }
 
             val added = runCatching {
@@ -301,14 +301,14 @@ object TamperCurtainOverlay {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                    WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                    WindowManager.LayoutParams.FLAG_FULLSCREEN or
+                    WindowManager.LayoutParams.FLAG_DIM_BEHIND or
+                    WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    flags = flags or WindowManager.LayoutParams.FLAG_BLUR_BEHIND
-                    blurBehindRadius = 40
-                }
+                dimAmount = 0.28f
+                OverlayBackdropBlur.applyCrossWindowBlur(appCtx, this, 56)
             }
 
             val added = runCatching {
@@ -378,7 +378,7 @@ object TamperCurtainOverlay {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(0x55090414)
+            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x14090414 else 0x55090414)
             setPadding(dp(24), dp(32), dp(24), dp(32))
             isClickable = true
             // CRITICAL: Hide entire overlay from AccessibilityService so it can NEVER scan its own text!
@@ -391,10 +391,14 @@ object TamperCurtainOverlay {
             setPadding(dp(22), dp(24), dp(22), dp(22))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xAD4B23A0.toInt(), 0xB824124D.toInt(), 0xC2160B33.toInt())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    intArrayOf(0x8C5B2DC6.toInt(), 0x942D1666.toInt(), 0x9E190B3A.toInt())
+                } else {
+                    intArrayOf(0xCC4B23A0.toInt(), 0xD424124D.toInt(), 0xDC160B33.toInt())
+                }
             ).apply {
                 cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0x66C4A7FF.toInt())
+                setStroke(dp(1), 0x88D8C7FF.toInt())
             }
         }
 
@@ -471,7 +475,7 @@ object TamperCurtainOverlay {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(0x55090414)
+            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x14090414 else 0x55090414)
             setPadding(dp(24), dp(32), dp(24), dp(32))
             isClickable = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -483,10 +487,14 @@ object TamperCurtainOverlay {
             setPadding(dp(22), dp(24), dp(22), dp(22))
             background = GradientDrawable(
                 GradientDrawable.Orientation.TL_BR,
-                intArrayOf(0xAD4B23A0.toInt(), 0xB824124D.toInt(), 0xC2160B33.toInt())
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    intArrayOf(0x8C5B2DC6.toInt(), 0x942D1666.toInt(), 0x9E190B3A.toInt())
+                } else {
+                    intArrayOf(0xCC4B23A0.toInt(), 0xD424124D.toInt(), 0xDC160B33.toInt())
+                }
             ).apply {
                 cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0x66C4A7FF.toInt())
+                setStroke(dp(1), 0x88D8C7FF.toInt())
             }
         }
 
