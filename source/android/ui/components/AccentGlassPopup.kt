@@ -7,7 +7,6 @@ import android.os.Build
 import android.view.WindowManager
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -62,18 +62,39 @@ object GlassBackdropState {
 }
 
 object AccentGlassColors {
-    val Title = Color(0xFFFFFFFF)
+    val Title = Color(0xFFF8F6FF)
     val Body = Color(0xFFE7DEFF)
-    val Caption = Color(0xFFC7B8EE)
+    val Caption = Color(0xFFB4ABD4)
+
+    val BackdropScrim = Color(0x78070312)
+    val RecessedSurface = Color(0x66090417)
+    val RecessedBorder = Color(0x2EB89BFF)
+
+    val CardFillGradient = Brush.linearGradient(
+        colors = listOf(Color(0xBA221047), Color(0xC9160A30), Color(0xD60D061E))
+    )
+    val CardFillFallbackGradient = Brush.linearGradient(
+        colors = listOf(Color(0xDE221047), Color(0xE8160A30), Color(0xF00D061E))
+    )
+    val SpecularTopSheen = Brush.verticalGradient(
+        colors = listOf(Color(0x269D73FF), Color(0x0D6B3FD1), Color.Transparent)
+    )
+    val RefinedRimBorder = Brush.linearGradient(
+        colors = listOf(Color(0x4DB89BFF), Color(0x337A4CE0), Color(0x1AFFFFFF))
+    )
 
     val PrimaryButtonGradient = Brush.horizontalGradient(
-        colors = listOf(Color(0xFF7C4DFF), Color(0xFF651FFF))
+        colors = listOf(Color(0xFF5B32C7), Color(0xFF43209E))
+    )
+    val PrimaryButtonDisabledGradient = Brush.horizontalGradient(
+        colors = listOf(Color(0x665B32C7), Color(0x6643209E))
     )
     val DestructiveButtonGradient = Brush.horizontalGradient(
-        colors = listOf(Color(0xFFE11D48), Color(0xFFBE123C))
+        colors = listOf(Color(0xFFC81E4A), Color(0xFF9F1239))
     )
-    val SecondaryPillBg = Color.White.copy(alpha = 0.10f)
-    val SecondaryPillBorder = Color(0x66C4A7FF)
+    val PrimaryButtonText = Color(0xFFF8F6FF)
+    val SecondaryPillBg = Color(0x26A882FF)
+    val SecondaryPillBorder = Color(0x3DB89BFF)
 }
 
 @Composable
@@ -85,7 +106,7 @@ fun ApplyAccentGlassWindowBlur(blurRadiusPx: Int = 56) {
             runCatching {
                 window.setBackgroundDrawable(ColorDrawable(android.graphics.Color.TRANSPARENT))
                 window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-                window.setDimAmount(0.28f)
+                window.setDimAmount(0.22f)
                 OverlayBackdropBlur.applyCrossWindowBlur(view.context, window, blurRadiusPx)
             }
         } else {
@@ -94,7 +115,7 @@ fun ApplyAccentGlassWindowBlur(blurRadiusPx: Int = 56) {
                 val rootLp = rootView.layoutParams as? WindowManager.LayoutParams
                 if (rootLp != null && rootView.isAttachedToWindow) {
                     rootLp.flags = rootLp.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND
-                    rootLp.dimAmount = 0.28f
+                    rootLp.dimAmount = 0.22f
                     OverlayBackdropBlur.applyCrossWindowBlur(view.context, rootLp, blurRadiusPx)
                     val wm = view.context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
                     wm?.updateViewLayout(rootView, rootLp)
@@ -119,37 +140,17 @@ fun AccentGlassSurface(
     }
 
     val accentFill = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-        Brush.linearGradient(
-            colors = listOf(Color(0x8C5B2DC6), Color(0x942D1666), Color(0x9E190B3A))
-        )
+        AccentGlassColors.CardFillGradient
     } else {
-        Brush.linearGradient(
-            colors = listOf(Color(0xCC3C1C82), Color(0xD2281359), Color(0xD91A0D3D))
-        )
+        AccentGlassColors.CardFillFallbackGradient
     }
-
-    val specularReflection = Brush.verticalGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.22f),
-            Color(0xFFB58CFF).copy(alpha = 0.08f),
-            Color.Transparent
-        )
-    )
-
-    val frostedRim = Brush.linearGradient(
-        colors = listOf(
-            Color.White.copy(alpha = 0.42f),
-            Color(0xFF9F6BFF).copy(alpha = 0.35f),
-            Color.White.copy(alpha = 0.10f)
-        )
-    )
 
     Box(
         modifier = modifier
             .clip(shape)
             .background(accentFill)
-            .background(specularReflection)
-            .border(1.2.dp, frostedRim, shape)
+            .background(AccentGlassColors.SpecularTopSheen)
+            .border(1.dp, AccentGlassColors.RefinedRimBorder, shape)
     ) {
         Column(
             modifier = Modifier
@@ -184,11 +185,11 @@ fun AccentGlassDialog(
             dismissOnClickOutside = dismissOnClickOutside
         )
     ) {
-        ApplyAccentGlassWindowBlur(48)
+        ApplyAccentGlassWindowBlur(56)
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x1F090414))
+                .background(AccentGlassColors.BackdropScrim)
                 .then(
                     if (dismissOnClickOutside) {
                         Modifier.clickable(
@@ -223,26 +224,28 @@ fun AccentGlassPrimaryButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    destructive: Boolean = false
+    destructive: Boolean = false,
+    enabled: Boolean = true
 ) {
-    val bgBrush = if (destructive) {
-        AccentGlassColors.DestructiveButtonGradient
-    } else {
-        AccentGlassColors.PrimaryButtonGradient
+    val bgBrush = when {
+        !enabled -> AccentGlassColors.PrimaryButtonDisabledGradient
+        destructive -> AccentGlassColors.DestructiveButtonGradient
+        else -> AccentGlassColors.PrimaryButtonGradient
     }
     Box(
         modifier = modifier
             .height(44.dp)
+            .alpha(if (enabled) 1f else 0.55f)
             .clip(RoundedCornerShape(12.dp))
             .background(bgBrush)
-            .border(1.dp, Color.White.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
-            .clickable { onClick() }
+            .border(1.dp, AccentGlassColors.SecondaryPillBorder, RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = 14.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            color = Color.White,
+            color = AccentGlassColors.PrimaryButtonText,
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,

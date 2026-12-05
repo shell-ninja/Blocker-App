@@ -19,9 +19,11 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.blocker.data.BlockerRepository
+import com.blocker.ui.components.AccentGlassColors
 import com.blocker.ui.components.BrandTopBar
 import com.blocker.ui.components.CyberIcons
 import com.blocker.ui.components.NordicTexturedScaffold
@@ -48,15 +50,64 @@ fun BlockerAppRoot(
     val securityLock by repo.securityLockState.collectAsState()
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
+    var openDeviceOwnerSetup by remember { mutableStateOf(false) }
+    var routeBackStack by remember { mutableStateOf(listOf(com.blocker.ProtectionRoutes.DASHBOARD)) }
+    val currentRoute = routeBackStack.lastOrNull() ?: com.blocker.ProtectionRoutes.DASHBOARD
 
     LaunchedEffect(com.blocker.MainActivity.requestedTab) {
-        if (com.blocker.MainActivity.requestedTab == "focus") {
-            currentTab = NavTab.FOCUS
-            com.blocker.MainActivity.requestedTab = null
+        when (com.blocker.MainActivity.requestedTab) {
+            "focus" -> {
+                currentTab = NavTab.FOCUS
+                com.blocker.MainActivity.requestedTab = null
+            }
+            "device_owner" -> {
+                currentTab = NavTab.SETTINGS
+                openDeviceOwnerSetup = true
+                com.blocker.MainActivity.requestedTab = null
+            }
         }
     }
-    val isActivated = remember { repo.isInitialSetupActivated() }
-    var showOnboarding by remember { mutableStateOf(!isActivated) }
+    val permissionsDone = remember { repo.hasCompletedPermissions() }
+    var showOnboarding by remember { mutableStateOf(!permissionsDone) }
+
+    val autoReturnRoute by com.blocker.PermissionAutoReturnMonitor.pendingReturnRoute.collectAsState()
+    val grantedFeedback by com.blocker.PermissionAutoReturnMonitor.grantedFeedback.collectAsState()
+
+    LaunchedEffect(autoReturnRoute) {
+        val route = autoReturnRoute ?: return@LaunchedEffect
+        when (route) {
+            "onboarding" -> if (!repo.hasCompletedPermissions()) showOnboarding = true
+            "home" -> {
+                showOnboarding = false
+                routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                currentTab = NavTab.HOME
+            }
+            "focus" -> {
+                showOnboarding = false
+                routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                currentTab = NavTab.FOCUS
+            }
+            "apps" -> {
+                showOnboarding = false
+                routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                currentTab = NavTab.APPS
+            }
+            "settings" -> {
+                showOnboarding = false
+                routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                currentTab = NavTab.SETTINGS
+            }
+        }
+        repo.refreshPermissions()
+        com.blocker.PermissionAutoReturnMonitor.consumePendingReturnRoute()
+    }
+
+    LaunchedEffect(grantedFeedback) {
+        if (grantedFeedback != null) {
+            kotlinx.coroutines.delay(2400L)
+            com.blocker.PermissionAutoReturnMonitor.clearGrantedFeedback()
+        }
+    }
 
     DisposableEffect(showOnboarding) {
         com.blocker.PermissionFlowTracker.isOnPermissionSetupScreen = showOnboarding
@@ -72,6 +123,25 @@ fun BlockerAppRoot(
     }
 
     NordicTexturedScaffold(modifier = modifier) {
+        if (!isAppLocked && !showOnboarding && !study.active &&
+            currentRoute == com.blocker.ProtectionRoutes.PROTECTION_FINAL_CONFIRM
+        ) {
+            ProtectionFinalConfirmScreen(
+                onConfirm = {
+                    repo.activateProtectionMode()
+                    currentTab = NavTab.HOME
+                    routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                },
+                onQuit = {
+                    routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                },
+                onBack = {
+                    routeBackStack = routeBackStack
+                        .dropLast(1)
+                        .ifEmpty { listOf(com.blocker.ProtectionRoutes.DASHBOARD) }
+                }
+            )
+        } else {
         Scaffold(
             modifier = Modifier
                 .fillMaxSize()
@@ -102,9 +172,7 @@ fun BlockerAppRoot(
                         OnboardingScreen(
                             repo = repo,
                             onComplete = {
-                                repo.setOnboardingCompleted(true)
-                                repo.setInitialSetupActivated(true)
-                                repo.toggleProtection(true)
+                                repo.setCompletedPermissions(true)
                                 showOnboarding = false
                             }
                         )
@@ -125,15 +193,87 @@ fun BlockerAppRoot(
                                     label = "tab_crossfade"
                                 ) { tab ->
                                     when (tab) {
-                                        NavTab.HOME -> HomeScreen(repo = repo, onNavigateToFocus = { currentTab = NavTab.FOCUS })
+                                        NavTab.HOME -> HomeScreen(
+                                            repo = repo,
+                                            onNavigateToFocus = { currentTab = NavTab.FOCUS },
+                                            onNavigateToDeviceOwnerSetup = {
+                                                openDeviceOwnerSetup = true
+                                                currentTab = NavTab.SETTINGS
+                                            },
+                                            onNavigateToProtectionFinalConfirm = {
+                                                if (routeBackStack.lastOrNull() != com.blocker.ProtectionRoutes.PROTECTION_FINAL_CONFIRM) {
+                                                    routeBackStack = routeBackStack + com.blocker.ProtectionRoutes.PROTECTION_FINAL_CONFIRM
+                                                }
+                                            }
+                                        )
                                         NavTab.FOCUS -> FocusScreen(repo = repo)
                                         NavTab.APPS -> AppBlockerScreen(repo = repo)
                                         NavTab.WEB -> BlocklistScreen(repo = repo)
-                                        NavTab.SETTINGS -> SettingsScreen(repo = repo)
+                                        NavTab.SETTINGS -> SettingsScreen(
+                                            repo = repo,
+                                            openDeviceOwnerSetup = openDeviceOwnerSetup,
+                                            onDeviceOwnerSetupConsumed = { openDeviceOwnerSetup = false }
+                                        )
                                     }
                                 }
                             }
                         }
+                    }
+                }
+            }
+        }
+        }
+
+        AnimatedVisibility(
+            visible = grantedFeedback != null,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            grantedFeedback?.let { feedback ->
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(AccentGlassColors.CardFillGradient)
+                        .background(AccentGlassColors.SpecularTopSheen)
+                        .border(1.dp, AccentGlassColors.RefinedRimBorder, RoundedCornerShape(16.dp))
+                        .clickable { com.blocker.PermissionAutoReturnMonitor.clearGrantedFeedback() }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color(0x2E10B981))
+                            .border(1.dp, Color(0x666EE7B7), RoundedCornerShape(9.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = CyberIcons.Check,
+                            contentDescription = null,
+                            tint = Color(0xFF6EE7B7),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "${feedback.permissionType.displayName} Granted",
+                            color = AccentGlassColors.Title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Returned to Blocker",
+                            color = AccentGlassColors.Caption,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }

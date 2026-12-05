@@ -3,6 +3,7 @@ package com.blocker.engine.tamper
 import android.content.Context
 import android.os.SystemClock
 import com.blocker.MonotonicClockGuard
+import com.blocker.ProtectionStateCache
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +69,9 @@ object AccessibilityPauseState {
         val effectiveUntil = if (isPaused) System.currentTimeMillis() + remMs else 0L
         if (!isPaused && (storedUntil > 0L || storedAnchor > 0L)) {
             p.edit().putLong(KEY_PAUSE_UNTIL, 0L).putLong(KEY_PAUSE_ANCHOR, 0L).commit()
+            ProtectionStateCache.setFilteringPauseDeadline(context, 0L)
+        } else if (isPaused) {
+            ProtectionStateCache.setFilteringPauseDeadline(context, effectiveUntil)
         }
         isFilteringPausedMemory = isPaused
         val snap = AccessibilityPauseSnapshot(
@@ -112,6 +116,7 @@ object AccessibilityPauseState {
         isFilteringPausedMemory = remMs > 0L
         if (remMs <= 0L) {
             prefs(context).edit().putLong(KEY_PAUSE_ANCHOR, 0L).putLong(KEY_PAUSE_UNTIL, 0L).apply()
+            ProtectionStateCache.setFilteringPauseDeadline(context, 0L)
         }
         return remMs
     }
@@ -138,6 +143,7 @@ object AccessibilityPauseState {
         val anchorMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
         isFilteringPausedMemory = true
         reEnableFlowGraceUntilElapsedMs = 0L
+        ProtectionStateCache.setFilteringPauseDeadline(context, projectedWallMs)
         prefs(context).edit()
             .putLong(KEY_PAUSE_UNTIL, projectedWallMs)
             .putLong(KEY_PAUSE_ANCHOR, anchorMs)
@@ -150,6 +156,7 @@ object AccessibilityPauseState {
     fun markPauseExpiredAwaitingReEnable(context: Context) {
         MonotonicClockGuard.cancelTimer(context, FILTERING_PAUSE_TIMER_ID)
         isFilteringPausedMemory = false
+        ProtectionStateCache.setFilteringPauseDeadline(context, 0L)
         prefs(context).edit()
             .putLong(KEY_PAUSE_UNTIL, 0L)
             .putLong(KEY_PAUSE_ANCHOR, 0L)
@@ -162,6 +169,7 @@ object AccessibilityPauseState {
         MonotonicClockGuard.cancelTimer(context, FILTERING_PAUSE_TIMER_ID)
         isFilteringPausedMemory = false
         reEnableFlowGraceUntilElapsedMs = 0L
+        ProtectionStateCache.setFilteringPauseDeadline(context, 0L)
         prefs(context).edit()
             .putLong(KEY_PAUSE_UNTIL, 0L)
             .putLong(KEY_PAUSE_ANCHOR, 0L)

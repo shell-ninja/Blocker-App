@@ -160,6 +160,17 @@ object MonotonicClockGuard {
         getRemainingMs(c, timerId).coerceAtLeast(0L)
     }
 
+    fun computeSameBootRemainingMs(
+        durationMs: Long,
+        accumulatedBeforeRebootMs: Long,
+        startedElapsedRealtimeMs: Long,
+        nowElapsedRealtimeMs: Long
+    ): Long {
+        val sinceStart = (nowElapsedRealtimeMs - startedElapsedRealtimeMs).coerceAtLeast(0L)
+        val totalElapsed = accumulatedBeforeRebootMs + sinceStart
+        return (durationMs - totalElapsed).coerceAtLeast(0L)
+    }
+
     /**
      * Returns remaining milliseconds using SystemClock.elapsedRealtime() on the current boot,
      * and validates AUTO_TIME + reboot integrity if a reboot occurred.
@@ -180,8 +191,12 @@ object MonotonicClockGuard {
                 saveRecord(c, timerId, rec.copy(tamperedThisBoot = true))
                 prefs(c).edit().putBoolean(FLAG_AUTO_TIME_TAMPERED, true).apply()
             }
-            val elapsed = rec.accumulatedElapsedBeforeRebootMs + sinceStart
-            return (rec.durationMs - elapsed).coerceAtLeast(0L)
+            return computeSameBootRemainingMs(
+                durationMs = rec.durationMs,
+                accumulatedBeforeRebootMs = rec.accumulatedElapsedBeforeRebootMs,
+                startedElapsedRealtimeMs = rec.startedElapsedRealtimeMs,
+                nowElapsedRealtimeMs = nowElapsed
+            )
         }
 
         // Case B: Reboot occurred (BOOT_COUNT changed or elapsedRealtime reset)
@@ -331,7 +346,13 @@ object MonotonicClockGuard {
         for ((k, raw) in p.all) {
             if (!k.startsWith(KEY_PREFIX)) continue
             val timerId = k.removePrefix(KEY_PREFIX)
-            if (timerId == "focus_until" || timerId == "study_until" || timerId.startsWith("open_")) continue
+            if (timerId == "focus_until" ||
+                timerId == "study_until" ||
+                timerId == "filtering_pause_10m" ||
+                timerId == "adb_setup_window_15m" ||
+                timerId.startsWith("adb_setup_window") ||
+                timerId.startsWith("open_")
+            ) continue
             val rec = TimerRecord.fromJson(raw as? String) ?: continue
             val rem = getRemainingMs(c, timerId)
             if (rem > maxAllowedMs) {

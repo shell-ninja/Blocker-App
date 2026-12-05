@@ -40,6 +40,14 @@ for sub in ["data", "ui", "engine"]:
     if subdir.exists():
         shutil.copytree(subdir, app_kt.parent / sub, dirs_exist_ok=True)
 
+proguard_src = src / "android" / "proguard-rules.pro"
+if proguard_src.exists():
+    shutil.copy2(proguard_src, proj / "android" / "app" / "proguard-rules.pro")
+
+unit_test_src = src / "android" / "test"
+if unit_test_src.exists():
+    shutil.copytree(unit_test_src, proj / "android" / "app" / "src" / "test", dirs_exist_ok=True)
+
 # 2b. Native C++ engine (CMake + C++ sources)
 cpp_src = src / "android" / "cpp"
 if cpp_src.exists():
@@ -75,7 +83,7 @@ xml_dir = main / "res" / "xml"
 xml_dir.mkdir(parents=True, exist_ok=True)
 write(xml_dir / "accessibility_service_config.xml", """<?xml version="1.0" encoding="utf-8"?>
 <accessibility-service xmlns:android="http://schemas.android.com/apk/res/android"
-    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeViewTextChanged|typeViewFocused|typeViewClicked|typeViewLongClicked|typeViewScrolled"
+    android:accessibilityEventTypes="typeWindowStateChanged|typeWindowContentChanged|typeWindowsChanged|typeViewTextChanged|typeViewFocused|typeViewClicked|typeViewLongClicked|typeViewScrolled"
     android:accessibilityFeedbackType="feedbackGeneric"
     android:accessibilityFlags="flagDefault|flagRetrieveInteractiveWindows|flagReportViewIds|flagIncludeNotImportantViews"
     android:canRetrieveWindowContent="true"
@@ -251,6 +259,9 @@ if "BlockerAccessibilityService" not in t:
         android:name=".ProtectionWatchdogService"
         android:permission="android.permission.BIND_JOB_SERVICE"
         android:exported="true" />
+    <receiver
+        android:name=".AdbRelockReceiver"
+        android:exported="false" />
     """
     if "<application" not in t or "</application>" not in t:
         sys.exit("ERROR: unexpected AndroidManifest.xml layout")
@@ -378,6 +389,10 @@ if "ProtectionWatchdogService" not in t:
         android:name=".ProtectionWatchdogService"
         android:permission="android.permission.BIND_JOB_SERVICE"
         android:exported="true" />""")
+if "AdbRelockReceiver" not in t:
+    extra_components.append("""    <receiver
+        android:name=".AdbRelockReceiver"
+        android:exported="false" />""")
 if "USER_PRESENT" not in t and 'android:name=".BootReceiver"' in t:
     t = t.replace(
         '<action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>',
@@ -464,10 +479,17 @@ if 'android:name=".BlockerDeviceAdminReceiver"' not in t:
         <meta-data android:name="android.app.device_admin" android:resource="@xml/device_admin_policies"/>
         <intent-filter>
             <action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/>
+            <action android:name="android.app.action.DEVICE_OWNER_CHANGED"/>
         </intent-filter>
     </receiver>
 """
     t = t.replace("</application>", blocker_rec + "</application>", 1)
+elif 'DEVICE_OWNER_CHANGED' not in t:
+    t = t.replace(
+        '<action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/>',
+        '<action android:name="android.app.action.DEVICE_ADMIN_ENABLED"/>\n            <action android:name="android.app.action.DEVICE_OWNER_CHANGED"/>',
+        1
+    )
 write(mf, t)
 
 # 5. app/build.gradle
@@ -566,6 +588,14 @@ tasks.matching { it.name == "preBuild" }.configureEach {
 }
 """
     g = re.sub(r"(dependencies\s*\{)", copy_bg_task + r"\1", g, count=1)
+
+if "junit:junit" not in g:
+    g = re.sub(
+        r"(dependencies\s*\{)",
+        r"\1\n    testImplementation 'junit:junit:4.13.2'",
+        g,
+        count=1,
+    )
 
 write(gr, g)
 

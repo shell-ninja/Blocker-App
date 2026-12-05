@@ -147,16 +147,28 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
         DeviceOwnerHelper.enforceDisallowSafeBoot(context)
+        if (DeviceOwnerController.isDeviceOwner(context)) {
+            TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(context)
+            DeviceOwnerController.applyMaxLockdown(context)
+        }
     }
 
     override fun onEnabled(context: Context, intent: Intent) {
         BlockerStore.prefs(context).edit().putBoolean("admin_lost", false).apply()
         DeviceOwnerHelper.enforceDisallowSafeBoot(context)
+        if (DeviceOwnerController.isDeviceOwner(context)) {
+            TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(context)
+            DeviceOwnerController.applyMaxLockdown(context)
+        }
     }
 
     override fun onProfileProvisioningComplete(context: Context, intent: Intent) {
         super.onProfileProvisioningComplete(context, intent)
         DeviceOwnerHelper.enforceDisallowSafeBoot(context)
+        if (DeviceOwnerController.isDeviceOwner(context)) {
+            TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(context)
+            DeviceOwnerController.applyMaxLockdown(context)
+        }
     }
 
     // Both Protection and the Uninstall & settings shield must be on for any kick/cancel action here —
@@ -182,17 +194,17 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
         // Also write to SharedPreferences as a fallback so the poll loop picks it up
         BlockerStore.prefs(context).edit()
             .putBoolean("admin_disable_requested", true)
-            .putLong("admin_disable_requested_ts", System.currentTimeMillis())
+            .putLong("admin_disable_requested_elapsed", android.os.SystemClock.elapsedRealtime())
             .apply()
 
-        // Immediate protective lock action: show instant touch-blocking shield and force Home
+        // Immediate protective lock action: fire Home FIRST, then touch-blocking shield safely
         BlockerAccessibilityService.instance?.let { service ->
-            TamperShieldManager.showInstantShield(service)
             runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
             if (Build.VERSION.SDK_INT >= 31) {
                 runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
             }
-            OverlayHudManager.show(service, "Device admin deactivation is locked while Protection is active")
+            runCatching { TamperShieldManager.showInstantShield(service, 700L) }
+            runCatching { OverlayHudManager.show(service, "Device admin deactivation is locked while Protection is active") }
         }
         runCatching { BlockerAccessibilityService.instance?.kickToHomeAndCancel() }
 
@@ -209,13 +221,13 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
         val p = BlockerStore.prefs(context)
         p.edit().putBoolean("admin_lost", true).apply()
         if (!guardEngaged(context)) return   // let the OS's own uninstall flow continue unimpeded
-        // Kick to home immediately with instant protective shield
+        // Kick to home immediately BEFORE protective touch-blocking shield
         BlockerAccessibilityService.instance?.let { service ->
-            TamperShieldManager.showInstantShield(service)
             runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
             if (Build.VERSION.SDK_INT >= 31) {
                 runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
             }
+            runCatching { TamperShieldManager.showInstantShield(service, 700L) }
         }
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
@@ -227,7 +239,7 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
         BlockerAccessibilityService.pendingAdminKick = true
         p.edit()
             .putBoolean("admin_disable_requested", true)
-            .putLong("admin_disable_requested_ts", System.currentTimeMillis())
+            .putLong("admin_disable_requested_elapsed", android.os.SystemClock.elapsedRealtime())
             .apply()
         BlockerStore.incr(context, "tamper")
 

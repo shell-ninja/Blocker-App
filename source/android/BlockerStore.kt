@@ -464,11 +464,12 @@ object BlockerStore {
         val computed = computeIntegrityHmac(c)
         if (savedHmac != computed) {
             incr(c, "tamper")
+            ProtectionStateCache.setProtectionActive(c, true)
             val editor = p.edit()
             editor.putBoolean("active", true)
             editor.putBoolean("shield", true)
             p.all.keys.filter { it.startsWith("open_") }.forEach { editor.remove(it) }
-            editor.apply()
+            editor.commit()
             updateIntegrityHmac(c)
             cachedIntegrityValid = false
             return false
@@ -567,9 +568,10 @@ object BlockerStore {
     }
 
     fun active(c: Context): Boolean {
+        ProtectionStateCache.ensureLoaded(c)
         verifyIntegrity(c)
         checkAndApplyExpiredDelayTimers(c)
-        return prefs(c).getBoolean("active", false)
+        return ProtectionStateCache.isProtectionActiveNow(c)
     }
 
     fun shield(c: Context): Boolean {
@@ -727,18 +729,28 @@ object BlockerStore {
     // Live 3-second in debug builds, strict 24-hour waiting period in production
     fun delayMs(c: Context): Long = resolveUnlockDelayDurationMs(c)
 
-    fun isOnboardingCompleted(c: Context): Boolean =
-        prefs(c).getBoolean("onboarding_completed", false)
+    fun ensureDeferredProtectionMigration(c: Context) {
+        ProtectionStateCache.ensureLoaded(c)
+    }
+
+    fun hasCompletedPermissions(c: Context): Boolean =
+        ProtectionStateCache.hasCompletedPermissionsNow(c)
+
+    fun setCompletedPermissions(c: Context, completed: Boolean) {
+        ProtectionStateCache.setHasCompletedPermissions(c, completed)
+    }
+
+    fun isOnboardingCompleted(c: Context): Boolean = hasCompletedPermissions(c)
 
     fun setOnboardingCompleted(c: Context, completed: Boolean) {
-        prefs(c).edit().putBoolean("onboarding_completed", completed).apply()
+        setCompletedPermissions(c, completed)
     }
 
     fun isInitialSetupActivated(c: Context): Boolean =
-        prefs(c).getBoolean("initial_setup_activated", false) || (isOnboardingCompleted(c) && prefs(c).getBoolean("active", false))
+        ProtectionStateCache.isProtectionActiveNow(c)
 
     fun setInitialSetupActivated(c: Context, activated: Boolean) {
-        prefs(c).edit().putBoolean("initial_setup_activated", activated).apply()
+        ProtectionStateCache.setProtectionActive(c, activated)
     }
 
     // --- Parental Security & App Lock ---

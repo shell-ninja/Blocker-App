@@ -21,12 +21,16 @@ import kotlinx.coroutines.isActive
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -39,21 +43,35 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalTextToolbar
+import androidx.compose.ui.platform.TextToolbar
+import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.blocker.BlockerStore
+import com.blocker.DebuggingUnlockGate
+import com.blocker.MonotonicClockGuard
 import com.blocker.R
+import com.blocker.TypingChallengeEngine
 import com.blocker.data.BlockerRepository
 import com.blocker.data.BrowserWhitelistState
 import com.blocker.ui.components.*
@@ -100,6 +118,8 @@ private object ContactMeHelper {
 @Composable
 fun SettingsScreen(
     repo: BlockerRepository,
+    openDeviceOwnerSetup: Boolean = false,
+    onDeviceOwnerSetupConsumed: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val protection by repo.protectionState.collectAsState()
@@ -119,8 +139,19 @@ fun SettingsScreen(
     val study by repo.studyState.collectAsState()
     val browserWhitelist by repo.browserWhitelistState.collectAsState()
     LaunchedEffect(Unit) { repo.refreshBrowserWhitelist() }
+    LaunchedEffect(openDeviceOwnerSetup) {
+        if (openDeviceOwnerSetup) {
+            kotlinx.coroutines.delay(120L)
+            scrollState.animateScrollTo(scrollState.maxValue)
+            onDeviceOwnerSetupConsumed()
+        }
+    }
     var backupStatusMessage by remember { mutableStateOf("") }
-    var restoreUnlockTarget by remember { mutableStateOf(0L) }
+    var restoreUnlockTarget by remember {
+        mutableStateOf(
+            if (MonotonicClockGuard.hasTimer(context, "restore_backup")) 1L else 0L
+        )
+    }
     var currentEpochMs by remember { mutableStateOf(System.currentTimeMillis()) }
 
     LaunchedEffect(Unit) {
@@ -390,7 +421,7 @@ fun SettingsScreen(
                 Btn(
                     label = "Grant Unrestricted Battery",
                     icon = CyberIcons.Check,
-                    onClick = { repo.openPermissionSettings(context, "battery") },
+                    onClick = { repo.openPermissionSettings(context, "battery", returnRoute = "settings") },
                     kind = BtnKind.PRIMARY,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -445,11 +476,38 @@ fun SettingsScreen(
             }
 
             if (!permissions.deviceAdmin) {
+                val deviceAdminLauncher = rememberLauncherForActivityResult(
+                    contract = ActivityResultContracts.StartActivityForResult()
+                ) {
+                    PermissionFlowTracker.clearGrantWindow()
+                    com.blocker.PermissionAutoReturnMonitor.cancel()
+                    repo.refreshPermissions()
+                    if (com.blocker.PermissionAutoReturnMonitor.isPermissionGranted(context, com.blocker.PermissionType.DEVICE_ADMIN)) {
+                        com.blocker.PermissionAutoReturnMonitor.reportGrantedFeedback(com.blocker.PermissionType.DEVICE_ADMIN)
+                    }
+                }
                 Spacer(modifier = Modifier.height(12.dp))
                 Btn(
                     label = "Set Device Admin",
                     icon = CyberIcons.ShieldCheck,
-                    onClick = { repo.openPermissionSettings(context, "deviceAdmin") },
+                    onClick = {
+                        PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.DEVICE_ADMIN)
+                        val adminComponent = ComponentName(context, BlockerDeviceAdminReceiver::class.java)
+                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                            putExtra(
+                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                                "Blocker requires Device Administrator permission to prevent unauthorized uninstallation while protection is active."
+                            )
+                        }
+                        val ok = runCatching {
+                            deviceAdminLauncher.launch(intent)
+                            true
+                        }.getOrDefault(false)
+                        if (!ok) {
+                            repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "settings")
+                        }
+                    },
                     kind = BtnKind.PRIMARY,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -526,7 +584,7 @@ fun SettingsScreen(
                         }
                         else -> {
                             Text(
-                                text = "Temporarily pauses content filtering for 10 minutes. Uninstall & anti-tamper protection remain active.",
+                                text = "Temporarily pauses website, keyword, and app filtering for 10 minutes. Accessibility Service and uninstall protection remain active.",
                                 fontSize = 12.5.sp,
                                 lineHeight = 17.sp,
                                 color = Color(0xFF9E94C4)
@@ -577,7 +635,7 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
-                        text = "Content and distraction filtering (websites, keywords, Reels/Shorts, and Focus app blocks) will pause for 10 minutes. Uninstall, App Info, Device Admin, and anti-tamper protection remain 100% locked.",
+                        text = "Temporarily pauses website, keyword, and app filtering for 10 minutes. Accessibility Service and uninstall protection remain active.",
                         color = Color(0xFFCFC7E8),
                         fontSize = 13.sp,
                         lineHeight = 18.5.sp
@@ -626,7 +684,10 @@ fun SettingsScreen(
 
         // Nuclear Protection (Device Owner)
         DeviceOwnerSetupCard(
-            isProtectionLocked = protection.isActive || focus.active || study.active
+            repo = repo,
+            isProtectionLocked = protection.isActive || focus.active || study.active,
+            isProtectionActive = protection.isActive,
+            expandByDefault = openDeviceOwnerSetup
         )
 
         Spacer(modifier = Modifier.height(16.dp))
@@ -704,12 +765,15 @@ fun SettingsScreen(
                     lineHeight = 16.sp
                 )
 
-                // Restore Unlock Countdown (Anti-Bypass Security Gate)
+                // Restore Unlock Countdown (Monotonic Anti-Bypass Security Gate)
                 if (restoreUnlockTarget > 0L) {
                     RestoreGateView(
-                        targetEpochMs = restoreUnlockTarget,
-                        onAbort = { restoreUnlockTarget = 0L },
+                        onAbort = {
+                            MonotonicClockGuard.cancelTimer(context, "restore_backup")
+                            restoreUnlockTarget = 0L
+                        },
                         onReady = {
+                            MonotonicClockGuard.cancelTimer(context, "restore_backup")
                             restoreUnlockTarget = 0L
                             PermissionFlowTracker.isLaunchingPermissionIntent = true
                             MainActivity.isLaunchingExternal = true
@@ -770,7 +834,8 @@ fun SettingsScreen(
                                 importLauncher.launch(arrayOf("application/json", "*/*"))
                             } else {
                                 val delayMs = BlockerStore.resolveUnlockDelayDurationMs(context)
-                                restoreUnlockTarget = System.currentTimeMillis() + delayMs
+                                MonotonicClockGuard.startTimer(context, "restore_backup", delayMs)
+                                restoreUnlockTarget = SystemClock.elapsedRealtime().coerceAtLeast(1L)
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
@@ -1416,18 +1481,15 @@ private fun SetPasswordDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Btn(
-                        label = "Cancel",
+                    AccentGlassSecondaryButton(
+                        text = "Cancel",
                         onClick = onDismiss,
-                        kind = BtnKind.GHOST,
                         modifier = Modifier.weight(1f)
                     )
-                    Btn(
-                        label = "Save Password",
-                        icon = CyberIcons.Check,
+                    AccentGlassPrimaryButton(
+                        text = "Save Password",
                         enabled = strength.isValid && passwordsMatch,
                         onClick = { onConfirm(password) },
-                        kind = BtnKind.PRIMARY,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1545,21 +1607,19 @@ private fun ConfirmPasswordDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Btn(
-                        label = "Cancel",
+                    AccentGlassSecondaryButton(
+                        text = "Cancel",
                         onClick = onDismiss,
-                        kind = BtnKind.GHOST,
                         modifier = Modifier.weight(1f)
                     )
-                    Btn(
-                        label = confirmLabel,
-                        icon = CyberIcons.Check,
+                    AccentGlassPrimaryButton(
+                        text = confirmLabel,
+                        destructive = true,
                         enabled = password.isNotEmpty(),
                         onClick = {
                             val ok = onConfirm(password)
                             if (!ok) error = true
                         },
-                        kind = BtnKind.DANGER,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1701,15 +1761,13 @@ private fun ChangePasswordDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Btn(
-                        label = "Cancel",
+                    AccentGlassSecondaryButton(
+                        text = "Cancel",
                         onClick = onDismiss,
-                        kind = BtnKind.GHOST,
                         modifier = Modifier.weight(1f)
                     )
-                    Btn(
-                        label = "Update Password",
-                        icon = CyberIcons.Check,
+                    AccentGlassPrimaryButton(
+                        text = "Update Password",
                         enabled = currentPassword.isNotEmpty() && strength.isValid && passwordsMatch,
                         onClick = {
                             val ok = onConfirm(currentPassword, newPassword)
@@ -1717,7 +1775,6 @@ private fun ChangePasswordDialog(
                                 errorMsg = "Incorrect current password"
                             }
                         },
-                        kind = BtnKind.PRIMARY,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -1727,19 +1784,22 @@ private fun ChangePasswordDialog(
 
 @Composable
 private fun RestoreGateView(
-    targetEpochMs: Long,
     onAbort: () -> Unit,
     onReady: () -> Unit
 ) {
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
-    LaunchedEffect(targetEpochMs) {
-        while (isActive && targetEpochMs > System.currentTimeMillis()) {
-            nowMs = System.currentTimeMillis()
-            delay(1000L)
-        }
-        nowMs = System.currentTimeMillis()
+    val context = LocalContext.current
+    var remainingMs by remember {
+        mutableLongStateOf(MonotonicClockGuard.getRemainingMs(context, "restore_backup"))
     }
-    val remSec = ((targetEpochMs - nowMs) / 1000L).coerceAtLeast(0L)
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            val rem = MonotonicClockGuard.getRemainingMs(context, "restore_backup")
+            remainingMs = rem
+            if (rem <= 0L) break
+            delay(500L)
+        }
+    }
+    val remSec = (remainingMs / 1000L).coerceAtLeast(0L)
 
     if (remSec > 0L) {
         Surface(
@@ -2059,15 +2119,61 @@ private fun BackgroundSurvivalCard() {
 }
 
 @Composable
-private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
+private fun DeviceOwnerSetupCard(
+    repo: BlockerRepository,
+    isProtectionLocked: Boolean,
+    isProtectionActive: Boolean = isProtectionLocked,
+    expandByDefault: Boolean = false
+) {
     val context = LocalContext.current
     val clipboardManager = androidx.compose.ui.platform.LocalClipboardManager.current
-    var isDeviceOwner by remember { mutableStateOf(com.blocker.DeviceOwnerController.isDeviceOwner(context)) }
-    var guideExpanded by remember { mutableStateOf(false) }
+    val debuggingState by repo.debuggingUnlockState.collectAsState()
+    var guideExpanded by remember(expandByDefault) { mutableStateOf(expandByDefault) }
     var showRemoveDialog by remember { mutableStateOf(false) }
+    var showConfirmSetupDebugDialog by remember { mutableStateOf(false) }
+    var showTypingChallengeDialog by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf(false) }
 
-    Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+    LaunchedEffect(isProtectionActive, debuggingState.isDeviceOwner, debuggingState.isWindowActive) {
+        while (isActive) {
+            repo.refreshDebuggingUnlockState()
+            delay(if (debuggingState.isWindowActive) 1000L else 2500L)
+        }
+    }
+
+    val isDeviceOwner = debuggingState.isDeviceOwner
+    val adbSetupRemainingMs = debuggingState.remainingMs
+    val isAdbWindowOpen = debuggingState.isWindowActive && adbSetupRemainingMs > 0L
+    val adbCountdownFmt = DebuggingUnlockGate.formatCountdownMmSs(adbSetupRemainingMs)
+
+    if (isDeviceOwner && showConfirmSetupDebugDialog) {
+        showConfirmSetupDebugDialog = false
+    }
+
+    val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
+    val cardShape = RoundedCornerShape(20.dp)
+    val layeredBgBrush = remember {
+        Brush.linearGradient(
+            colors = listOf(Color(0xFF0C0718), Color(0xFF140B29), Color(0xFF0D081B))
+        )
+    }
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .drawWithCache {
+                val dstSize = IntSize(size.width.toInt(), size.height.toInt())
+                onDrawBehind {
+                    if (bgBitmap != null && dstSize.width > 0 && dstSize.height > 0) {
+                        drawImage(image = bgBitmap, dstSize = dstSize, alpha = 0.14f)
+                    }
+                    drawRect(brush = layeredBgBrush, alpha = 0.90f)
+                }
+            }
+            .border(1.dp, Color(0x3D9B72FF), cardShape)
+            .padding(16.dp)
+    ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
@@ -2080,7 +2186,7 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                 Icon(
                     imageVector = CyberIcons.Shield,
                     contentDescription = null,
-                    tint = if (isDeviceOwner) Color(0xFF34D399) else Color(0xFFA78BFA),
+                    tint = if (isDeviceOwner) Color(0xFF6EE7B7) else Color(0xFFA78BFA),
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
@@ -2097,19 +2203,19 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             if (isDeviceOwner) Color(0xFF10B981).copy(alpha = 0.18f)
-                            else Color(0xFFA59BC8).copy(alpha = 0.14f)
+                            else Color(0x337C4DFF)
                         )
                         .border(
                             0.8.dp,
                             if (isDeviceOwner) Color(0xFF10B981).copy(alpha = 0.5f)
-                            else Color(0xFFA59BC8).copy(alpha = 0.35f),
+                            else Color(0x4DB89BFF),
                             RoundedCornerShape(8.dp)
                         )
                         .padding(horizontal = 9.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = if (isDeviceOwner) "ACTIVE" else "OPTIONAL",
-                        color = if (isDeviceOwner) Color(0xFF34D399) else Color(0xFFA59BC8),
+                        color = if (isDeviceOwner) Color(0xFF6EE7B7) else Color(0xFFC4B5FD),
                         fontSize = 10.5.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
@@ -2132,9 +2238,9 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
             if (!isDeviceOwner) {
                 Surface(
                     onClick = { guideExpanded = !guideExpanded },
-                    shape = RoundedCornerShape(10.dp),
-                    color = Color(0xFF1B1536),
-                    border = BorderStroke(1.dp, Color(0xFF4C3B87).copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(12.dp),
+                    color = Color(0xCC110924),
+                    border = BorderStroke(1.dp, Color(0x33B794F4)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Row(
@@ -2146,7 +2252,7 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                     ) {
                         Text(
                             text = if (guideExpanded) "Hide Setup" else "Show Optional PC Setup (Advanced)",
-                            color = Color(0xFFC4B5FD),
+                            color = Color(0xFFE7DEFF),
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -2168,9 +2274,15 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "1. Make sure Protection Mode is unlocked/OFF first so USB Debugging can be enabled temporarily.\n" +
-                                "2. Connect your phone to a PC with ADB installed (remove work/Google accounts temporarily if Android prompts).\n" +
-                                "3. Run this command once on your PC:",
+                            text = if (isProtectionActive) {
+                                "1. Tap \"Enable Debugging for Setup (5 min)\" below to open a temporary 5-minute ADB window.\n" +
+                                    "2. Connect your phone to a PC with ADB installed (remove work/Google accounts temporarily if Android prompts).\n" +
+                                    "3. Run this command once on your PC:"
+                            } else {
+                                "1. USB Debugging is unlocked because Protection Mode is still off.\n" +
+                                    "2. Connect your phone to a PC with ADB installed (remove work/Google accounts temporarily if Android prompts).\n" +
+                                    "3. Run this command once on your PC:"
+                            },
                             color = NordicColors.TextSecondary,
                             fontSize = 12.sp,
                             lineHeight = 18.sp
@@ -2180,19 +2292,19 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF090614))
-                                .border(1.dp, Color(0xFF4C3B87), RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xCC110924))
+                                .border(1.dp, Color(0x33B794F4), RoundedCornerShape(12.dp))
                                 .horizontalScroll(rememberScrollState())
                                 .padding(12.dp)
                         ) {
                             Text(
                                 text = adbCmd,
-                                color = Color(0xFFC4B5FD),
+                                color = Color(0xFFE7DEFF),
                                 fontSize = 12.sp,
                                 maxLines = 1,
                                 softWrap = false,
-                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                fontFamily = FontFamily.Monospace
                             )
                         }
 
@@ -2207,19 +2319,19 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                                 },
                                 modifier = Modifier.weight(1f).height(42.dp),
                                 shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5B32C7)),
                                 contentPadding = PaddingValues(horizontal = 8.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(id = com.blocker.R.drawable.ic_copy),
                                     contentDescription = null,
-                                    tint = Color.White,
+                                    tint = Color(0xFFF8F6FF),
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (copiedNotice) "Copied!" else "Copy Command",
-                                    color = Color.White,
+                                    color = Color(0xFFF8F6FF),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -2228,26 +2340,24 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                             }
                             OutlinedButton(
                                 onClick = {
-                                    isDeviceOwner = com.blocker.DeviceOwnerController.isDeviceOwner(context)
-                                    if (isDeviceOwner) {
-                                        com.blocker.DeviceOwnerController.applyMaxLockdown(context)
-                                    }
+                                    repo.refreshDebuggingUnlockState()
+                                    repo.refreshAll()
                                 },
                                 modifier = Modifier.weight(1f).height(42.dp),
                                 shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, Color(0xFF4C3B87)),
+                                border = BorderStroke(1.dp, Color(0x3DB89BFF)),
                                 contentPadding = PaddingValues(horizontal = 8.dp)
                             ) {
                                 Icon(
                                     imageVector = CyberIcons.Refresh,
                                     contentDescription = null,
-                                    tint = Color(0xFFA78BFA),
+                                    tint = Color(0xFFC4B5FD),
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Verify Status",
-                                    color = NordicColors.TextPrimary,
+                                    color = Color(0xFFE7DEFF),
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -2255,6 +2365,134 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                                 )
                             }
                         }
+                    }
+                }
+            }
+
+            if (isProtectionActive) {
+                if (isAdbWindowOpen) {
+                    val activePillLabel = if (isDeviceOwner) {
+                        "Debugging Unlocked • $adbCountdownFmt"
+                    } else {
+                        "Setup Debugging Active • $adbCountdownFmt"
+                    }
+                    val activeDescription = if (isDeviceOwner) {
+                        "USB & Wireless Debugging are temporarily unlocked for 15 minutes. Uninstall, App Info, Device Admin, Accessibility, and Date & Time remain 100% locked."
+                    } else {
+                        "USB & Wireless Debugging are unlocked for 5 minutes so you can activate Device Owner via ADB. App Info, Uninstall, Accessibility disable, Device Admin deactivation, and Date & Time locks remain 100% active."
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(Color(0xCC110924))
+                            .border(1.dp, Color(0x3D9B72FF), RoundedCornerShape(14.dp))
+                            .padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0x2E9F7AEA))
+                                .border(0.8.dp, Color(0x669F7AEA), RoundedCornerShape(8.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Icon(
+                                imageVector = CyberIcons.Clock,
+                                contentDescription = null,
+                                tint = Color(0xFFE7DEFF),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = activePillLabel,
+                                color = Color(0xFFF8F6FF),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                        Text(
+                            text = activeDescription,
+                            color = Color(0xFFB4ABD4),
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
+                        OutlinedButton(
+                            onClick = { repo.lockDebuggingNow() },
+                            modifier = Modifier.fillMaxWidth().height(40.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            border = BorderStroke(1.dp, Color(0xFFF6AD55).copy(alpha = 0.55f))
+                        ) {
+                            Icon(
+                                imageVector = CyberIcons.Lock,
+                                contentDescription = null,
+                                tint = Color(0xFFF6AD55),
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = "Lock Debugging Now",
+                                color = Color(0xFFF6AD55),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        val buttonText = if (isDeviceOwner) {
+                            "Unlock USB / Wireless Debugging (15 min)"
+                        } else {
+                            "Enable Debugging for Setup (5 min)"
+                        }
+                        val helperCopy = if (isDeviceOwner) {
+                            "Requires completing a timed shuffled-word typing challenge before debugging can be enabled for 15 minutes."
+                        } else {
+                            "Temporarily allows USB & Wireless Debugging for 5 minutes so you can activate Device Owner via ADB."
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                if (debuggingState.requiresTypingChallenge) {
+                                    showTypingChallengeDialog = true
+                                } else {
+                                    showConfirmSetupDebugDialog = true
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth().height(42.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            colors = ButtonDefaults.outlinedButtonColors(
+                                containerColor = Color(0x26A882FF)
+                            ),
+                            border = BorderStroke(1.dp, Color(0x3DB89BFF))
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_keyboard_shield),
+                                contentDescription = null,
+                                tint = Color(0xFFE7DEFF),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = buttonText,
+                                color = Color(0xFFF8F6FF),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = helperCopy,
+                            color = NordicColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            lineHeight = 16.sp
+                        )
                     }
                 }
             }
@@ -2276,6 +2514,89 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                 }
             }
         }
+    }
+
+    if (showConfirmSetupDebugDialog) {
+        AccentGlassDialog(onDismissRequest = { showConfirmSetupDebugDialog = false }) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(Color(0x2E9F7AEA))
+                        .border(1.dp, AccentGlassColors.SecondaryPillBorder, RoundedCornerShape(12.dp)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_keyboard_shield),
+                        contentDescription = null,
+                        tint = AccentGlassColors.Title,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Enable Setup Debugging?",
+                        color = AccentGlassColors.Title,
+                        fontSize = 16.5.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "5-Minute Direct ADB Setup Window",
+                        color = AccentGlassColors.Caption,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(AccentGlassColors.RecessedSurface)
+                    .border(1.dp, AccentGlassColors.RecessedBorder, RoundedCornerShape(12.dp))
+                    .padding(12.dp)
+            ) {
+                Text(
+                    text = "Temporarily allows USB & Wireless Debugging for 5 minutes so you can activate Device Owner via ADB.\n\nApp Info, Uninstall, Accessibility disable, Device Admin deactivation, and Date & Time locks remain 100% active. This window closes immediately as soon as Device Owner is activated.",
+                    color = AccentGlassColors.Body,
+                    fontSize = 12.5.sp,
+                    lineHeight = 18.sp
+                )
+            }
+            Spacer(modifier = Modifier.height(16.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                AccentGlassSecondaryButton(
+                    text = "Cancel",
+                    onClick = { showConfirmSetupDebugDialog = false },
+                    modifier = Modifier.weight(1f)
+                )
+                AccentGlassPrimaryButton(
+                    text = "Unlock 5 min",
+                    onClick = {
+                        repo.enableDebuggingForSetup5m()
+                        showConfirmSetupDebugDialog = false
+                    },
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+    if (showTypingChallengeDialog) {
+        DebuggingTypingChallengeDialog(
+            onDismiss = { showTypingChallengeDialog = false },
+            onChallengePassed = {
+                repo.unlockDebuggingAfterChallenge15m()
+                showTypingChallengeDialog = false
+            }
+        )
     }
 
     if (showRemoveDialog) {
@@ -2308,11 +2629,437 @@ private fun DeviceOwnerSetupCard(isProtectionLocked: Boolean) {
                     destructive = true,
                     onClick = {
                         com.blocker.DeviceOwnerController.clearDeviceOwner(context)
-                        isDeviceOwner = com.blocker.DeviceOwnerController.isDeviceOwner(context)
+                        repo.refreshDebuggingUnlockState()
                         showRemoveDialog = false
                     },
                     modifier = Modifier.weight(1f)
                 )
+            }
+        }
+    }
+}
+
+private object EmptyTextToolbar : TextToolbar {
+    override val status: TextToolbarStatus = TextToolbarStatus.Hidden
+    override fun showMenu(
+        rect: androidx.compose.ui.geometry.Rect,
+        onCopyRequested: (() -> Unit)?,
+        onPasteRequested: (() -> Unit)?,
+        onCutRequested: (() -> Unit)?,
+        onSelectAllRequested: (() -> Unit)?
+    ) = Unit
+    override fun hide() = Unit
+}
+
+@Composable
+private fun DebuggingTypingChallengeDialog(
+    onDismiss: () -> Unit,
+    onChallengePassed: () -> Unit
+) {
+    val context = LocalContext.current
+    var challenge by remember { mutableStateOf(TypingChallengeEngine.generateChallenge()) }
+    var typedText by remember { mutableStateOf("") }
+    var startedElapsedMs by remember { mutableLongStateOf(0L) }
+    var nowElapsedMs by remember { mutableLongStateOf(SystemClock.elapsedRealtime()) }
+    var pasteWarning by remember { mutableStateOf(false) }
+
+    val progress = remember(challenge, typedText) {
+        TypingChallengeEngine.evaluateProgress(challenge, typedText)
+    }
+    val remainingMs = TypingChallengeEngine.remainingMonotonicMs(startedElapsedMs, nowElapsedMs)
+    val isFailed = startedElapsedMs > 0L && remainingMs <= 0L && !progress.isExactMatch
+    val remSec = (remainingMs + 999L) / 1000L
+    val countdownText = String.format(Locale.US, "%02d:%02d", remSec / 60L, remSec % 60L)
+
+    val countdownTone = when {
+        isFailed || (startedElapsedMs > 0L && remSec <= 15L) -> Color(0xFFFC8181)
+        startedElapsedMs > 0L && remSec <= 30L -> Color(0xFFF6AD55)
+        else -> Color(0xFF9F7AEA)
+    }
+
+    val progressFraction by animateFloatAsState(
+        targetValue = (progress.matchedWordCount.toFloat() / progress.totalWordCount.coerceAtLeast(1)).coerceIn(0f, 1f),
+        animationSpec = tween(durationMillis = 180),
+        label = "typing_progress"
+    )
+
+    val inputInteraction = remember { MutableInteractionSource() }
+    val isInputFocused by inputInteraction.collectIsFocusedAsState()
+
+    val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
+    val modalGradient = remember {
+        Brush.linearGradient(
+            colors = listOf(Color(0xFF0C0718), Color(0xFF140B29), Color(0xFF0D081B))
+        )
+    }
+    val modalSheen = remember {
+        Brush.verticalGradient(
+            colors = listOf(Color(0x269D73FF), Color(0x0D6B3FD1), Color.Transparent)
+        )
+    }
+
+    LaunchedEffect(startedElapsedMs, isFailed, progress.isExactMatch) {
+        if (startedElapsedMs > 0L && !isFailed && !progress.isExactMatch) {
+            while (isActive) {
+                nowElapsedMs = SystemClock.elapsedRealtime()
+                if (TypingChallengeEngine.remainingMonotonicMs(startedElapsedMs, nowElapsedMs) <= 0L) {
+                    break
+                }
+                delay(150L)
+            }
+        }
+    }
+
+    LaunchedEffect(pasteWarning) {
+        if (pasteWarning) {
+            delay(2500L)
+            pasteWarning = false
+        }
+    }
+
+    DisposableEffect(Unit) {
+        GlassBackdropState.push()
+        onDispose { GlassBackdropState.pop() }
+    }
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false,
+            dismissOnBackPress = true,
+            dismissOnClickOutside = true
+        )
+    ) {
+        ApplyAccentGlassWindowBlur(56)
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(AccentGlassColors.BackdropScrim)
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) { onDismiss() }
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            val modalShape = RoundedCornerShape(20.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(modalShape)
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null
+                    ) {}
+                    .drawWithCache {
+                        val dstSize = IntSize(size.width.toInt(), size.height.toInt())
+                        onDrawBehind {
+                            if (bgBitmap != null && dstSize.width > 0 && dstSize.height > 0) {
+                                drawImage(image = bgBitmap, dstSize = dstSize, alpha = 0.14f)
+                            }
+                            drawRect(brush = modalGradient, alpha = 0.93f)
+                            drawRect(brush = modalSheen)
+                        }
+                    }
+                    .border(1.dp, Color(0x3D9B72FF), modalShape)
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                        .padding(18.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Header Row: custom SVG emblem, title/subtitle, monotonic countdown pill
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x2E7C4DFF))
+                                .border(1.dp, Color(0x4DB89BFF), RoundedCornerShape(12.dp)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_keyboard_shield),
+                                contentDescription = null,
+                                tint = Color(0xFFF8F6FF),
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Debugging Unlock Challenge",
+                                color = Color(0xFFF8F6FF),
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Type the exact paragraph before time runs out",
+                                color = Color(0xFFB4ABD4),
+                                fontSize = 11.5.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(countdownTone.copy(alpha = 0.16f))
+                                .border(1.dp, countdownTone.copy(alpha = 0.55f), RoundedCornerShape(10.dp))
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = countdownText,
+                                color = countdownTone,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                    }
+
+                    // Progress Strip: thin animated royal-purple bar + word counter
+                    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Progress",
+                                color = Color(0xFFB4ABD4),
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.Medium
+                            )
+                            Text(
+                                text = "${progress.matchedWordCount} / ${progress.totalWordCount} words",
+                                color = Color(0xFFE7DEFF),
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(0x33B794F4))
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(progressFraction)
+                                    .clip(RoundedCornerShape(3.dp))
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            colors = listOf(Color(0xFF7C4DFF), Color(0xFF5B32C7))
+                                        )
+                                    )
+                            )
+                        }
+                    }
+
+                    // Shuffled Paragraph Reading Card (recessed dark-indigo glass, non-selectable)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 108.dp, max = 188.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(Color(0xCC110924))
+                            .border(1.dp, Color(0x33B794F4), RoundedCornerShape(16.dp))
+                            .verticalScroll(rememberScrollState())
+                            .padding(16.dp)
+                    ) {
+                        val annotatedParagraph = remember(challenge, progress) {
+                            buildAnnotatedString {
+                                challenge.words.forEachIndexed { idx, w ->
+                                    if (idx > 0) append(" ")
+                                    val status = progress.wordStatuses.getOrElse(idx) { TypingChallengeEngine.WordStatus.PENDING }
+                                    when (status) {
+                                        TypingChallengeEngine.WordStatus.MATCHED -> withStyle(
+                                            SpanStyle(
+                                                color = Color(0xFF6EE7B7),
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        ) { append(w) }
+                                        TypingChallengeEngine.WordStatus.CURRENT -> withStyle(
+                                            SpanStyle(
+                                                color = Color(0xFFFFFFFF),
+                                                background = Color(0x3D7C4DFF),
+                                                textDecoration = TextDecoration.Underline,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        ) { append(w) }
+                                        TypingChallengeEngine.WordStatus.MISMATCH -> withStyle(
+                                            SpanStyle(
+                                                color = Color(0xFFFF6B8B),
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        ) { append(w) }
+                                        TypingChallengeEngine.WordStatus.PENDING -> withStyle(
+                                            SpanStyle(
+                                                color = Color(0xFF9E93C2)
+                                            )
+                                        ) { append(w) }
+                                    }
+                                }
+                            }
+                        }
+                        Text(
+                            text = annotatedParagraph,
+                            fontSize = 15.sp,
+                            lineHeight = 24.sp
+                        )
+                    }
+
+                    if (isFailed) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0x2EFC8181))
+                                .border(1.dp, Color(0x66FC8181), RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = CyberIcons.Warning,
+                                contentDescription = null,
+                                tint = Color(0xFFFC8181),
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Text(
+                                text = "Challenge Failed — Time Expired",
+                                color = Color(0xFFF8F6FF),
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+
+                    // Typing Input Field (dark translucent recessed surface, 14dp corners, glowing purple border)
+                    val fieldBorderColor = when {
+                        pasteWarning || isFailed -> Color(0xFFFF6B8B)
+                        isInputFocused -> Color(0xFF7C4DFF)
+                        else -> Color(0x33B794F4)
+                    }
+                    CompositionLocalProvider(LocalTextToolbar provides EmptyTextToolbar) {
+                        OutlinedTextField(
+                            value = typedText,
+                            onValueChange = { next ->
+                                if (isFailed) return@OutlinedTextField
+                                if (TypingChallengeEngine.shouldRejectInputChange(typedText, next)) {
+                                    pasteWarning = true
+                                    return@OutlinedTextField
+                                }
+                                if (startedElapsedMs == 0L && next.isNotEmpty()) {
+                                    val nowEl = SystemClock.elapsedRealtime()
+                                    startedElapsedMs = nowEl
+                                    nowElapsedMs = nowEl
+                                }
+                                typedText = next
+                                if (TypingChallengeEngine.evaluateProgress(challenge, next).isExactMatch) {
+                                    onChallengePassed()
+                                }
+                            },
+                            enabled = !isFailed,
+                            interactionSource = inputInteraction,
+                            placeholder = {
+                                Text(
+                                    text = "Type the exact words above...",
+                                    color = Color(0xFF9E93C2),
+                                    fontSize = 13.5.sp
+                                )
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                autoCorrect = false,
+                                keyboardType = KeyboardType.Ascii,
+                                imeAction = ImeAction.Done
+                            ),
+                            maxLines = 4,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .then(
+                                    if (isInputFocused) {
+                                        Modifier.border(
+                                            width = 1.5.dp,
+                                            color = Color(0x667C4DFF),
+                                            shape = RoundedCornerShape(14.dp)
+                                        )
+                                    } else Modifier
+                                ),
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedContainerColor = Color(0xB80A0516),
+                                unfocusedContainerColor = Color(0xB80A0516),
+                                disabledContainerColor = Color(0x880A0516),
+                                focusedBorderColor = fieldBorderColor,
+                                unfocusedBorderColor = fieldBorderColor,
+                                disabledBorderColor = Color(0x4DFC8181),
+                                focusedTextColor = Color(0xFFFFFFFF),
+                                unfocusedTextColor = Color(0xFFFFFFFF),
+                                disabledTextColor = Color(0xFFB4ABD4),
+                                cursorColor = Color(0xFF7C4DFF)
+                            )
+                        )
+                    }
+
+                    if (pasteWarning) {
+                        Text(
+                            text = "Paste and dictation are disabled — type manually.",
+                            color = Color(0xFFFF6B8B),
+                            fontSize = 11.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+
+                    // Balanced Full-Width Bottom Actions ("Cancel" + "Start" / "Retry")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        AccentGlassSecondaryButton(
+                            text = "Cancel",
+                            onClick = onDismiss,
+                            modifier = Modifier.weight(1f)
+                        )
+                        if (isFailed || startedElapsedMs > 0L) {
+                            AccentGlassPrimaryButton(
+                                text = "Retry",
+                                onClick = {
+                                    challenge = TypingChallengeEngine.generateChallenge()
+                                    typedText = ""
+                                    startedElapsedMs = 0L
+                                    nowElapsedMs = SystemClock.elapsedRealtime()
+                                    pasteWarning = false
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            AccentGlassPrimaryButton(
+                                text = "Start",
+                                onClick = {
+                                    val nowEl = SystemClock.elapsedRealtime()
+                                    startedElapsedMs = nowEl
+                                    nowElapsedMs = nowEl
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
             }
         }
     }

@@ -60,7 +60,7 @@ fun UpdateModal(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x1F090414))
+                .background(AccentGlassColors.BackdropScrim)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(16.dp),
@@ -114,7 +114,8 @@ fun UpdateModal(
                         modifier = Modifier
                             .size(32.dp)
                             .clip(CircleShape)
-                            .background(CyberCardSurface)
+                            .background(AccentGlassColors.RecessedSurface)
+                            .border(1.dp, AccentGlassColors.RecessedBorder, CircleShape)
                             .clickable { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
@@ -173,8 +174,8 @@ fun UpdateModal(
                         .weight(1f)
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF090D18))
-                        .border(1.dp, CyberCardBorder, RoundedCornerShape(14.dp))
+                        .background(AccentGlassColors.RecessedSurface)
+                        .border(1.dp, AccentGlassColors.RecessedBorder, RoundedCornerShape(14.dp))
                         .padding(14.dp)
                 ) {
                     Column(modifier = Modifier.verticalScroll(scrollState)) {
@@ -262,36 +263,29 @@ fun UpdateModal(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Btn(
-                        label = "Close",
+                    AccentGlassSecondaryButton(
+                        text = "Close",
                         onClick = onDismiss,
-                        kind = BtnKind.GHOST,
                         modifier = Modifier.weight(1f)
                     )
 
                     if (!canInstall) {
-                        Btn(
-                            label = "Allow Install",
-                            icon = CyberIcons.OpenInNew,
+                        AccentGlassPrimaryButton(
+                            text = "Allow Install",
                             onClick = onOpenSettings,
-                            kind = BtnKind.PRIMARY,
                             modifier = Modifier.weight(1.4f)
                         )
                     } else if (updateState.isDownloaded) {
-                        Btn(
-                            label = "Install Now",
-                            icon = CyberIcons.Check,
+                        AccentGlassPrimaryButton(
+                            text = "Install Now",
                             onClick = onDownloadAndInstall,
-                            kind = BtnKind.PRIMARY,
                             modifier = Modifier.weight(1.4f)
                         )
                     } else {
-                        Btn(
-                            label = if (updateState.downloading) "Downloading ($progressPercent%)" else "Download & Install",
-                            icon = CyberIcons.Download,
+                        AccentGlassPrimaryButton(
+                            text = if (updateState.downloading) "Downloading ($progressPercent%)" else "Download & Install",
                             enabled = !updateState.downloading,
                             onClick = onDownloadAndInstall,
-                            kind = BtnKind.PRIMARY,
                             modifier = Modifier.weight(1.4f)
                         )
                     }

@@ -20,7 +20,7 @@ fun applyGlassDialogBlur(window: Window?, blurRadiusPx: Int = 56) {
     runCatching {
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
         window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setDimAmount(0.28f)
+        window.setDimAmount(0.22f)
         com.blocker.OverlayBackdropBlur.applyCrossWindowBlur(window.context, window, blurRadiusPx)
     }
 }
@@ -57,7 +57,7 @@ fun GlassModalBottomSheet(
         onDismissRequest = onDismissRequest,
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
-        scrimColor = Color(0x1F090414),
+        scrimColor = AccentGlassColors.BackdropScrim,
         dragHandle = null
     ) {
         ApplyAccentGlassWindowBlur(56)
@@ -76,7 +76,7 @@ fun GlassModalBottomSheet(
                         .width(40.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0x99D8C7FF))
+                        .background(Color(0x66B89BFF))
                 )
             }
             content()

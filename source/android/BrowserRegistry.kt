@@ -170,7 +170,7 @@ object BrowserRegistry {
 
     fun isDisallowedBrowser(context: Context, pkg: String): Boolean {
         if (pkg.isBlank() || pkg == context.packageName) return false
-        if (!BlockerStore.isInitialSetupActivated(context)) return false
+        if (!ProtectionStateCache.isProtectionActiveNow(context)) return false
         if (!BlockerStore.active(context)) return false
         if (!BlockerStore.enforceBrowserWhitelist(context)) return false
         if (SystemExemptions.isNeverBlockPackage(context, pkg)) return false

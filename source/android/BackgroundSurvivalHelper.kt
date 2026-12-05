@@ -53,22 +53,30 @@ object BackgroundSurvivalHelper {
         PermissionFlowTracker.beginFeatureGrant(AllowedGrantType.BATTERY_UNRESTRICTED)
     }
 
-    fun requestIgnoreBatteryOptimizations(context: Context) {
+    fun requestIgnoreBatteryOptimizations(context: Context, returnRoute: String = "settings") {
         markLaunchingSystemSettings()
-        runCatching {
+        PermissionAutoReturnMonitor.startWatching(
+            context.applicationContext,
+            PermissionType.BATTERY_UNRESTRICTED,
+            returnRoute
+        )
+        val ok = runCatching {
             val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS).apply {
                 data = Uri.parse("package:${context.packageName}")
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-        }.onFailure {
+            true
+        }.getOrDefault(false)
+        if (!ok) {
+            PermissionAutoReturnMonitor.cancel()
             openAppInfo(context)
         }
     }
 
-    fun openBackgroundProtection(context: Context) {
+    fun openBackgroundProtection(context: Context, returnRoute: String = "settings") {
         if (!isIgnoringBatteryOptimizations(context)) {
-            requestIgnoreBatteryOptimizations(context)
+            requestIgnoreBatteryOptimizations(context, returnRoute)
             return
         }
         openOemAutoStartOrProtectedApps(context)

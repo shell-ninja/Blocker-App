@@ -454,9 +454,9 @@ object OverlayBackdropBlur {
             )
 
             val fillColors = if (hasBlurredBackdrop) {
-                intArrayOf(0x9E4F24B8.toInt(), 0xAD271259.toInt(), 0xBA160A36.toInt())
+                intArrayOf(0xBA221047.toInt(), 0xC9160A30.toInt(), 0xD60D061E.toInt())
             } else {
-                intArrayOf(0xE04F24B8.toInt(), 0xE0271259.toInt(), 0xE0160A36.toInt())
+                intArrayOf(0xDE221047.toInt(), 0xE8160A30.toInt(), 0xF00D061E.toInt())
             }
             fillPaint.shader = LinearGradient(
                 0f, 0f, w, h,
@@ -467,15 +467,15 @@ object OverlayBackdropBlur {
 
             specularPaint.shader = LinearGradient(
                 0f, 0f, 0f, h,
-                intArrayOf(0x38FFFFFF, 0x14A97BFF, 0x00000000),
-                floatArrayOf(0f, 0.35f, 1f),
+                intArrayOf(0x269D73FF, 0x0D6B3FD1, 0x00000000),
+                floatArrayOf(0f, 0.38f, 1f),
                 Shader.TileMode.CLAMP
             )
 
             val borderColors = if (isWarningAccent) {
-                intArrayOf(0x73FFFFFF, 0x66F43F5E, 0x26C4A7FF)
+                intArrayOf(0x4DB89BFF.toInt(), 0x3D9E4CE0.toInt(), 0x1AFFFFFF.toInt())
             } else {
-                intArrayOf(0x73FFFFFF, 0x599F6BFF, 0x1FFFFFFF)
+                intArrayOf(0x4DB89BFF.toInt(), 0x337A4CE0.toInt(), 0x1AFFFFFF.toInt())
             }
             borderPaint.shader = LinearGradient(
                 0f, 0f, w, h,

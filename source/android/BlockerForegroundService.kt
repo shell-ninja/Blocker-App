@@ -95,8 +95,9 @@ class BlockerForegroundService : Service {
                 Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
                     MonotonicClockGuard.checkpointAll(this@BlockerForegroundService)
+                    TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this@BlockerForegroundService)
                     DeviceOwnerController.applyMaxLockdown(this@BlockerForegroundService)
-                    if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this@BlockerForegroundService)) {
+                    if (TamperGuardPolicy.isDebuggingLockActive(this@BlockerForegroundService)) {
                         TamperGuardPolicy.enforceAdbOffViaSecureSettings(this@BlockerForegroundService, forceWrite = true)
                     }
                 }
@@ -104,6 +105,7 @@ class BlockerForegroundService : Service {
                     isScreenInteractive = false
                     MonotonicClockGuard.checkpointAll(this@BlockerForegroundService, fromShutdown = true)
                     TamperCurtainOverlay.dismissImmediately(this@BlockerForegroundService)
+                    AccessibilityToggleMuteOverlay.hide()
                 }
             }
         }
@@ -123,8 +125,9 @@ class BlockerForegroundService : Service {
         super.onCreate()
         SystemExemptions.init(this)
         MonotonicClockGuard.onBootCompleted(this)
+        TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this)
         DeviceOwnerController.applyMaxLockdown(this)
-        if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this)) {
+        if (TamperGuardPolicy.isDebuggingLockActive(this)) {
             TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
         }
         createNotificationChannel()
@@ -146,7 +149,7 @@ class BlockerForegroundService : Service {
         runCatching { watchdogExecutor.shutdownNow() }
         runCatching { FocusNotificationManager.cancelTimer(this) }
         super.onDestroy()
-        if (BlockerStore.active(this)) {
+        if (ProtectionStateCache.isProtectionActiveNow(this)) {
             start(this)
         }
     }
@@ -207,6 +210,8 @@ class BlockerForegroundService : Service {
             if (elapsed - lastPrayerDndSyncElapsed >= 1000L) {
                 lastPrayerDndSyncElapsed = elapsed
                 runCatching { MonotonicClockGuard.checkpointAll(this) }
+                runCatching { TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this) }
+                runCatching { TamperGuardPolicy.isAdbSetupWindowActive(this) }
                 runCatching { BlockerStore.syncPrayerAutoDnd(this) }
                 runCatching { FocusNotificationManager.onTick(this) }
                 runCatching {
@@ -248,10 +253,13 @@ class BlockerForegroundService : Service {
 
         // High-priority anti-tamper watchdog (Layer 1 & 2 fallback):
         // Guarded strictly against active curtain, 1800ms cooldown, and stale UsageStatsManager history.
-        val lockActive = !BuildConfig.DEBUG && TamperGuardPolicy.isDebuggingOrTimeLockActive(this) &&
-            !DeviceOwnerController.isActiveMaxLockdown(this)
-        if (lockActive && (TamperGuardPolicy.isSettingsPackage(pkg) || pkg == "com.android.systemui")) {
-            TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+        val isOwner = DeviceOwnerController.isDeviceOwner(this)
+        val timeLockActive = !BuildConfig.DEBUG && !isOwner && TamperGuardPolicy.isTimeLockActive(this)
+        val dbgLockActive = !BuildConfig.DEBUG && !isOwner && TamperGuardPolicy.isDebuggingLockActive(this)
+        if ((timeLockActive || dbgLockActive) && (TamperGuardPolicy.isSettingsPackage(pkg) || pkg == "com.android.systemui")) {
+            if (dbgLockActive) {
+                TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+            }
 
             val svc = BlockerAccessibilityService.instance
             val liveRootPkg = svc?.getLiveRootWindowPackage()
@@ -264,13 +272,8 @@ class BlockerForegroundService : Service {
             }
 
             if (!blockedByCurtainOrCooldown && !staleUsageStats) {
-                val isVerifiedSettings = pkg.trim().lowercase(java.util.Locale.ROOT) in setOf(
-                    "com.android.settings", "com.transsion.settings", "com.transsion.appmanager",
-                    "com.samsung.android.settings", "com.miui.settings", "com.coloros.settings",
-                    "com.oplus.settings", "com.vivo.settings", "com.huawei.settings",
-                    "com.oneplus.settings", "com.google.android.settings.intelligence"
-                )
-                if (isVerifiedSettings && TamperGuardPolicy.isDateTimeClassName(topCls)) {
+                val isVerifiedSettings = ScopedTamperGuard.isVerifiedSettingsPackage(pkg)
+                if (timeLockActive && isVerifiedSettings && TamperGuardPolicy.isDateTimeClassName(topCls)) {
                     if (svc != null) {
                         svc.triggerWatchdogDateTimeBlock(topCls)
                     } else {
@@ -287,7 +290,7 @@ class BlockerForegroundService : Service {
                     }
                     return
                 }
-                if (TamperGuardPolicy.isDevOrDebuggingClassName(topCls) &&
+                if (dbgLockActive && TamperGuardPolicy.isDevOrDebuggingClassName(topCls) &&
                     !BlockerAccessibilityService.isAutoDisableAdbModeActive()
                 ) {
                     if (svc != null) {
@@ -488,7 +491,7 @@ class BlockerForegroundService : Service {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (BlockerStore.active(this)) {
+        if (ProtectionStateCache.isProtectionActiveNow(this)) {
             start(this)
         }
     }

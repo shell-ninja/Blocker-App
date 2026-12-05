@@ -1062,7 +1062,7 @@ fun FocusScreen(
                             Btn(
                                 label = "Grant Notification Access",
                                 icon = CyberIcons.ShieldCheck,
-                                onClick = { repo.requestNotificationAccess(context) },
+                                onClick = { repo.requestNotificationAccess(context, returnRoute = "focus") },
                                 kind = BtnKind.PRIMARY
                             )
                         }
@@ -1527,7 +1527,7 @@ fun FocusScreen(
                                     Btn(
                                         label = "Enable DND",
                                         icon = CyberIcons.Dnd,
-                                        onClick = { repo.requestDndAccess(context) },
+                                        onClick = { repo.requestDndAccess(context, returnRoute = "focus") },
                                         kind = BtnKind.PRIMARY,
                                         compact = true,
                                         modifier = Modifier.fillMaxWidth()
@@ -1750,7 +1750,7 @@ fun FocusScreen(
                 icon = CyberIcons.Apps,
                 onGrant = {
                     pendingJitPrompt = null
-                    repo.openPermissionSettings(context, "usageAccess")
+                    repo.openPermissionSettings(context, "usageAccess", returnRoute = "focus")
                 },
                 onDismiss = { pendingJitPrompt = null },
                 allowSkipLabel = "Start Focus Without Usage Access",
@@ -1769,7 +1769,7 @@ fun FocusScreen(
                 icon = CyberIcons.Dnd,
                 onGrant = {
                     pendingJitPrompt = null
-                    repo.openPermissionSettings(context, "dnd")
+                    repo.openPermissionSettings(context, "dnd", returnRoute = "focus")
                 },
                 onDismiss = { pendingJitPrompt = null },
                 allowSkipLabel = "Launch Study Without Auto-DND",
@@ -1788,7 +1788,7 @@ fun FocusScreen(
                 icon = CyberIcons.NotificationsOff,
                 onGrant = {
                     pendingJitPrompt = null
-                    repo.requestNotificationAccess(context)
+                    repo.requestNotificationAccess(context, returnRoute = "focus")
                 },
                 onDismiss = { pendingJitPrompt = null }
             )
@@ -1811,7 +1811,7 @@ fun FocusScreen(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color(0x1F090414))
+                    .background(AccentGlassColors.BackdropScrim)
                     .navigationBarsPadding()
                     .imePadding()
                     .padding(16.dp),
@@ -1998,15 +1998,13 @@ fun FocusScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Btn(
-                            label = "Cancel",
+                        AccentGlassSecondaryButton(
+                            text = "Cancel",
                             onClick = { showAddOrEditSchedule = false },
-                            kind = BtnKind.GHOST,
                             modifier = Modifier.weight(1f)
                         )
-                        Btn(
-                            label = "Save Schedule",
-                            icon = CyberIcons.Check,
+                        AccentGlassPrimaryButton(
+                            text = "Save Schedule",
                             onClick = {
                                 val label = scheduleFormLabel.ifBlank { "Focus Window" }
                                 if (editingSchedule != null) {
@@ -2030,7 +2028,6 @@ fun FocusScreen(
                                 }
                                 showAddOrEditSchedule = false
                             },
-                            kind = BtnKind.PRIMARY,
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -2108,7 +2105,7 @@ fun ScheduleAppPickerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x1F090414))
+                .background(AccentGlassColors.BackdropScrim)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(16.dp),
@@ -2334,9 +2331,8 @@ fun ScheduleAppPickerDialog(
                 }
 
                 Spacer(modifier = Modifier.height(10.dp))
-                Btn(
-                    label = "Done",
-                    icon = CyberIcons.Check,
+                AccentGlassPrimaryButton(
+                    text = "Done",
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth()
                 )
@@ -2356,16 +2352,33 @@ private fun FocusStatusHeroCard(
     onCancelUnlock: () -> Unit,
     onManagePrayer: () -> Unit
 ) {
-    var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+    val context = LocalContext.current
+    var manualRemMs by remember(focus.focusUntil, isManualActive) {
+        mutableLongStateOf(
+            if (isManualActive) com.blocker.BlockerStore.getTimerRemainingMs(context, "focus_until", focus.focusUntil, 30L * com.blocker.BlockerStore.DAY_MS)
+            else 0L
+        )
+    }
+    var pendingUnlockRemMs by remember(focus.pendingUnlockUntil) {
+        mutableLongStateOf(
+            if (focus.pendingUnlockUntil > 0L) com.blocker.MonotonicClockGuard.getRemainingMs(context, "pending_focus_unlock")
+            else 0L
+        )
+    }
     LaunchedEffect(focus.focusUntil, activeSchedule, activePrayer, focus.pendingUnlockUntil) {
         while (isActive) {
-            nowMs = System.currentTimeMillis()
+            if (isManualActive) {
+                manualRemMs = com.blocker.BlockerStore.getTimerRemainingMs(context, "focus_until", focus.focusUntil, 30L * com.blocker.BlockerStore.DAY_MS)
+            }
+            if (focus.pendingUnlockUntil > 0L) {
+                pendingUnlockRemMs = com.blocker.MonotonicClockGuard.getRemainingMs(context, "pending_focus_unlock")
+            }
             delay(1000L)
         }
     }
     val nowDt = LocalDateTime.now()
     val remainingSec = when {
-        isManualActive -> ((focus.focusUntil - nowMs) / 1000L).coerceAtLeast(0L)
+        isManualActive -> (manualRemMs / 1000L).coerceAtLeast(0L)
         activeSchedule != null -> (activeSchedule.getRemainingMillisNow() / 1000L).coerceAtLeast(0L)
         else -> (activePrayer?.getRemainingMillisNow(nowDt, jumuahEnabled) ?: 0L) / 1000L
     }.coerceAtLeast(0L)
@@ -2445,7 +2458,7 @@ private fun FocusStatusHeroCard(
             )
 
             val hasPendingUnlock = focus.pendingUnlockUntil > 0L
-            val unlockRemMs = (focus.pendingUnlockUntil - nowMs).coerceAtLeast(0L)
+            val unlockRemMs = pendingUnlockRemMs.coerceAtLeast(0L)
             if (hasPendingUnlock) {
                 val totalSec = unlockRemMs / 1000L
                 val unlockTimeStr = formatHms(totalSec)

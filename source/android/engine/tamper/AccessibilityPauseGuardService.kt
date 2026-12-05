@@ -341,7 +341,7 @@ class AccessibilityPauseGuardService : Service() {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                dimAmount = 0.28f
+                dimAmount = 0.22f
                 OverlayBackdropBlur.applyCrossWindowBlur(this@AccessibilityPauseGuardService, this, 56)
             }
             runCatching {
@@ -374,7 +374,7 @@ class AccessibilityPauseGuardService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x14090414 else 0x55090414)
+            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x78070312 else 0xB8070312.toInt())
             setPadding(dp(24), dp(32), dp(24), dp(32))
         }
 
@@ -382,17 +382,12 @@ class AccessibilityPauseGuardService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(26), dp(22), dp(24))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    intArrayOf(0x8C5B2DC6.toInt(), 0x942D1666.toInt(), 0x9E190B3A.toInt())
-                } else {
-                    intArrayOf(0xCC4B23A0.toInt(), 0xD424124D.toInt(), 0xDC160B33.toInt())
-                }
-            ).apply {
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1), 0x88D8C7FF.toInt())
-            }
+            background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
+                cornerRadiusPx = dp(22).toFloat(),
+                strokeWidthPx = resources.displayMetrics.density * 1.0f,
+                hasBlurredBackdrop = OverlayBackdropBlur.isCrossWindowBlurSupported(this@AccessibilityPauseGuardService),
+                isWarningAccent = false
+            )
         }
 
         val titleText = TextView(this).apply {
@@ -401,7 +396,7 @@ class AccessibilityPauseGuardService : Service() {
             } else {
                 "Settings & Uninstall Protection Active"
             }
-            setTextColor(Color.parseColor("#F5F3FF"))
+            setTextColor(Color.parseColor("#F8F6FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 19f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -413,10 +408,15 @@ class AccessibilityPauseGuardService : Service() {
             } else {
                 "System Settings, Play Store, and App Uninstallation are strictly locked while Accessibility is paused for Banking apps."
             }
-            setTextColor(Color.parseColor("#B4ABD4"))
+            setTextColor(Color.parseColor("#E7DEFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             gravity = Gravity.CENTER
-            setPadding(0, dp(12), 0, dp(22))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(0x66090417)
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1).coerceAtLeast(1), 0x2EB89BFF)
+            }
         }
 
         val primaryBtn = TextView(this).apply {
@@ -425,16 +425,19 @@ class AccessibilityPauseGuardService : Service() {
             } else {
                 "End Pause & Re-enable"
             }
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#F8F6FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
             maxLines = 1
             setPadding(dp(18), dp(14), dp(18), dp(14))
             background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#9F75FF"), Color.parseColor("#6D28D9"))
-            ).apply { cornerRadius = dp(14).toFloat() }
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#5B32C7"), Color.parseColor("#43209E"))
+            ).apply {
+                cornerRadius = dp(14).toFloat()
+                setStroke(dp(1).coerceAtLeast(1), 0x3DB89BFF)
+            }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -448,22 +451,31 @@ class AccessibilityPauseGuardService : Service() {
         }
 
         card.addView(titleText)
-        card.addView(bodyText)
+        card.addView(
+            bodyText,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(12)
+                bottomMargin = dp(20)
+            }
+        )
         card.addView(primaryBtn)
 
         if (mode == OverlayMode.SETTINGS_BLOCKED) {
             val homeBtn = TextView(this).apply {
                 text = "Return to Home"
-                setTextColor(Color.parseColor("#D8B4FE"))
+                setTextColor(Color.parseColor("#E7DEFF"))
                 setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 maxLines = 1
                 setPadding(dp(18), dp(12), dp(18), dp(12))
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#16102E"))
+                    setColor(0x26A882FF)
                     cornerRadius = dp(14).toFloat()
-                    setStroke(dp(1), Color.parseColor("#4C3B87"))
+                    setStroke(dp(1).coerceAtLeast(1), 0x3DB89BFF)
                 }
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.MATCH_PARENT,

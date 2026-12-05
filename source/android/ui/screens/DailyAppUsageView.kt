@@ -1,8 +1,6 @@
 package com.blocker.ui.screens
 
 import android.content.Context
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -26,7 +24,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.PermissionFlowTracker
 import com.blocker.data.BlockerRepository
 import com.blocker.data.DailyAppUsageItem
 import com.blocker.data.DailyUsageSummary
@@ -113,11 +110,7 @@ fun DailyAppUsageView(
 
                     Button(
                         onClick = {
-                            PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.USAGE_ACCESS)
-                            val intent = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS).apply {
-                                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            }
-                            runCatching { context.startActivity(intent) }
+                            repo.openPermissionSettings(context, "usageAccess", returnRoute = "apps")
                         },
                         shape = RoundedCornerShape(12.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),

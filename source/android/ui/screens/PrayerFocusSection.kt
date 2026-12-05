@@ -261,7 +261,7 @@ fun PrayerFocusTab(
                                     label = "Enable DND",
                                     icon = CyberIcons.Dnd,
                                     compact = true,
-                                    onClick = { repo.requestDndAccess(context) },
+                                    onClick = { repo.requestDndAccess(context, returnRoute = "focus") },
                                     kind = BtnKind.PRIMARY
                                 )
                             } else {
@@ -507,7 +507,7 @@ fun PrayerFocusTab(
             icon = CyberIcons.Dnd,
             onGrant = {
                 pendingPrayerSlotForDnd = null
-                repo.openPermissionSettings(context, "dnd")
+                repo.openPermissionSettings(context, "dnd", returnRoute = "focus")
             },
             onDismiss = { pendingPrayerSlotForDnd = null },
             allowSkipLabel = "Enable Prayer Slot Without Auto-DND",
@@ -544,7 +544,7 @@ private fun PrayerSlotConfigDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color(0x1F090414))
+                .background(AccentGlassColors.BackdropScrim)
                 .navigationBarsPadding()
                 .imePadding()
                 .padding(16.dp),
@@ -732,18 +732,14 @@ private fun PrayerSlotConfigDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Btn(
-                        label = "Cancel",
-                        icon = CyberIcons.Close,
+                    AccentGlassSecondaryButton(
+                        text = "Cancel",
                         onClick = onDismiss,
-                        kind = BtnKind.GHOST,
                         modifier = Modifier.weight(1f)
                     )
-                    Btn(
-                        label = "Save Prayer",
-                        icon = CyberIcons.Check,
+                    AccentGlassPrimaryButton(
+                        text = "Save Prayer",
                         onClick = { onSave(hour24, minute, durationMin, autoDnd) },
-                        kind = BtnKind.PRIMARY,
                         modifier = Modifier.weight(1f)
                     )
                 }

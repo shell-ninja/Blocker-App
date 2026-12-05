@@ -38,6 +38,9 @@ data class CompiledRuleSnapshot(
     fun isManualFocusRunningNow(nowMs: Long = System.currentTimeMillis()): Boolean =
         focusUntilMs > nowMs
 
+    fun isManualFocusRunningMonotonic(context: Context): Boolean =
+        focusUntilMs > 0L && com.blocker.MonotonicClockGuard.isActive(context, "focus_until")
+
     fun isStudyModeRunningNow(context: Context): Boolean =
         BlockerStore.studyActive(context)
 
@@ -87,7 +90,7 @@ object RuleSnapshotHolder {
             schedules = BlockerStore.schedules(context),
             prayerSlots = BlockerStore.prayerSlots(context),
             prayerAllowedPackages = allowed,
-            syncedAtMs = SecureTime.now(context)
+            syncedAtMs = android.os.SystemClock.elapsedRealtime()
         )
         snapshot = updated
         return updated
@@ -95,8 +98,8 @@ object RuleSnapshotHolder {
 
     fun getFreshSnapshot(context: Context): CompiledRuleSnapshot {
         val current = snapshot
-        val now = System.currentTimeMillis()
-        if (current.syncedAtMs == 0L || (now - current.syncedAtMs) > 2000L) {
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        if (current.syncedAtMs == 0L || (nowElapsed - current.syncedAtMs) > 2000L || nowElapsed < current.syncedAtMs) {
             return syncFromStore(context)
         }
         return current

@@ -45,7 +45,7 @@ object DeviceOwnerController {
             releaseProtectionPolicies(context, blockedPackages)
             return
         }
-        if (!BlockerStore.active(context)) {
+        if (!ProtectionStateCache.isProtectionActiveNow(context)) {
             isMaxLockdownActive = false
             return
         }
@@ -61,10 +61,34 @@ object DeviceOwnerController {
             runCatching { dpm.setAutoTimeEnabled(admin, true) }
         }
         val timeOk = runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_DATE_TIME); true }.getOrDefault(false)
-        runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+        // Immediately terminate any 5-minute pre-Device-Owner setup window before evaluating unlock gate
+        TamperGuardPolicy.closePreDoSetupWindowStateOnly(context)
+        val adbWindowOpen = TamperGuardPolicy.isAdbSetupWindowActive(context) &&
+            TamperGuardPolicy.getAdbUnlockMode(context) == DebuggingUnlockMode.DO_CHALLENGE_15M
+        if (adbWindowOpen) {
+            runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+        } else {
+            runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+        }
 
         syncBlockedPackages(context, blockedPackages, suspend = true)
         isMaxLockdownActive = uninstallOk && userCtrlOk && timeOk
+    }
+
+    /**
+     * Toggles DISALLOW_DEBUGGING_FEATURES user restriction cleanly when Device Owner is active
+     * during the 15-minute temporary debugging unlock window without relaxing Uninstall,
+     * Force Stop, Clear Data, Device Admin, or Date & Time locks.
+     */
+    fun setDebuggingAllowedTemporarily(context: Context, allowed: Boolean) {
+        if (!isDeviceOwner(context) || BuildConfig.DEBUG) return
+        val dpm = dpm(context) ?: return
+        val admin = adminComponent(context)
+        if (allowed) {
+            runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+        } else if (ProtectionStateCache.isProtectionActiveNow(context)) {
+            runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+        }
     }
 
     fun applyProtectionPolicies(context: Context, blockedPackages: Set<String> = emptySet()) {

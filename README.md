@@ -44,9 +44,13 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 - **Progressive (Just-in-Time) Permissions & Trust Guide:**
   - Streamlined initial onboarding to the 4 core permissions with a `"Why are these permissions needed?"` offline privacy guide, and added Just-in-Time permission sheets for Focus, Study, Prayer, Notification Suppressor, and Daily Usage with `PermissionFlowTracker.beginFeatureGrant` safe grant whitelisting.
 - **Royal Purple Frosted-Glass UI & Expanded Keywords:**
-  - Added `AccentGlassPopup` / `GlassModalBottomSheet` with translucent royal-violet glass gradients, specular rim highlights, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop `Modifier.blur`.
+  - Added `AccentGlassPopup` / `GlassModalBottomSheet` with translucent dark royal-violet glass gradients, specular rim highlights, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop `Modifier.blur`.
   - Added `OverlayBackdropBlur` (`takeScreenshot`-backed real frosted-glass backdrop blur) for floating blocking modals and status pills across Android 11+ devices (including Infinix XOS).
   - Expanded `bl_k.enc` to **226** encrypted adult keywords with false-positive filtering.
+- **Two-Step Protection Activation, Permission Auto-Return & Hardened Device Owner UX:**
+  - Added a dedicated second confirmation screen (`ProtectionFinalConfirmScreen`) with **Confirm** and **Quit** actions before Protection Mode activates.
+  - Added `PermissionAutoReturnMonitor` to automatically redirect back to Blocker's permission page as soon as a permission is granted in Android Settings.
+  - Added Device Owner in-place button muting with zero-stick `AccessibilityToggleMuteOverlay` (`"Muted by Kernel Lock"`) and a conditional debugging unlock gate (5-minute easy setup before Device Owner, 15-minute typing-challenge unlock after).
 
 ---
 

@@ -64,7 +64,7 @@ class SystemSettingsTamperObserver(
     }
 
     fun evaluateNow(fromStartupOrUnlock: Boolean = false, fromObserverChange: Boolean = false) {
-        if (!TamperGuardPolicy.isDebuggingOrTimeLockActive(appContext)) {
+        if (!TamperGuardPolicy.isDebuggingLockActive(appContext)) {
             TamperCurtainOverlay.dismissAdbLockdownShield(appContext)
             BlockerAccessibilityService.stopAutoDisableAdbFlow()
             return

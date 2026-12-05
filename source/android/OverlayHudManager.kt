@@ -106,7 +106,7 @@ object OverlayHudManager {
                 screenHeightPx = context.resources.displayMetrics.heightPixels,
                 pillTopPx = dp(54),
                 cornerRadiusPx = dp(24).toFloat(),
-                strokeWidthPx = 1.2f * density,
+                strokeWidthPx = 1.0f * density,
                 hasOsCrossWindowBlur = OverlayBackdropBlur.isCrossWindowBlurSupported(context)
             )
             elevation = dp(10).toFloat()
@@ -114,7 +114,7 @@ object OverlayHudManager {
 
         val iconIv = android.widget.ImageView(context).apply {
             setImageResource(R.drawable.ic_shield_cyber)
-            setColorFilter(0xFF8B5CF6.toInt()) // Vibrant Royal Purple
+            setColorFilter(0xFFA78BFA.toInt()) // Muted Lavender Shield Icon
             layoutParams = LinearLayout.LayoutParams(dp(18), dp(18)).apply {
                 setMargins(0, 0, dp(8), 0)
             }
@@ -126,7 +126,7 @@ object OverlayHudManager {
 
         val messageTv = TextView(context).apply {
             text = ""
-            setTextColor(0xFFF5F3FF.toInt()) // Crisp Pale Lavender Off-White
+            setTextColor(0xFFF8F6FF.toInt()) // Crisp Off-White
             textSize = 13.5f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER_VERTICAL
@@ -135,7 +135,7 @@ object OverlayHudManager {
 
         val reasonTv = TextView(context).apply {
             text = ""
-            setTextColor(0xFFA78BFA.toInt()) // Soft Lavender-Purple
+            setTextColor(0xFFB4ABD4.toInt()) // Muted Lavender
             textSize = 11.5f
             typeface = Typeface.DEFAULT
             visibility = View.GONE
@@ -240,7 +240,7 @@ object OverlayHudManager {
                 screenHeightPx = dm.heightPixels,
                 pillTopPx = pillTopPx,
                 cornerRadiusPx = 24f * density,
-                strokeWidthPx = 1.2f * density,
+                strokeWidthPx = 1.0f * density,
                 hasOsCrossWindowBlur = hasOsBlur
             )
 

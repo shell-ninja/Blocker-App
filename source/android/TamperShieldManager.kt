@@ -22,9 +22,12 @@ object TamperShieldManager {
     @Volatile var isShieldActive = false
         private set
 
+    private const val SHIELD_HOLD_DURATION_MS = 700L
+    private const val REARM_COOLDOWN_MS = 120L
+
     @Volatile private var lastShieldShowTime = 0L
 
-    // Unconditional safety watchdog: automatically hides shield within 250ms
+    // Unconditional safety watchdog: automatically hides shield after 700ms
     private val safetyTimeoutRunnable = Runnable {
         hideShield()
     }
@@ -36,17 +39,22 @@ object TamperShieldManager {
         }
     }
 
-    private fun setupViews(context: Context) {
+    private fun setupViews(service: AccessibilityService) {
         if (shieldView != null) return
 
-        val wm = context.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        val wm = runCatching {
+            service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager
+        }.getOrNull() ?: return
         windowManager = wm
 
-        val container = FrameLayout(context).apply {
-            // Transparent shield consumes 100% of touches without blinding the user with a black screen!
-            setBackgroundColor(Color.TRANSPARENT)
+        val container = FrameLayout(service).apply {
+            // Subtle translucent purple glass absorbs 100% of rapid touches without blinding the screen
+            setBackgroundColor(0x22160A36)
             isClickable = true
-            isFocusable = true
+            isFocusable = false
+            isFocusableInTouchMode = false
+            setOnTouchListener { _, _ -> true }
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
             visibility = View.GONE
         }
 
@@ -57,90 +65,106 @@ object TamperShieldManager {
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
             PixelFormat.TRANSLUCENT
         )
 
         shieldView = container
         shieldParams = wmParams
 
-        // Pre-attach the shield view in advance with View.GONE!
-        try {
+        // Pre-attach the shield view in advance with View.GONE using live AccessibilityService Context
+        runCatching {
             if (container.parent == null && !container.isAttachedToWindow) {
-                wm?.addView(container, wmParams)
+                wm.addView(container, wmParams)
                 isAttached = true
             }
-        } catch (_: Throwable) {}
+        }
+    }
+
+    fun isWithinShieldHoldWindow(): Boolean {
+        if (!isShieldActive) return false
+        return (SystemClock.uptimeMillis() - lastShieldShowTime) in 0L until SHIELD_HOLD_DURATION_MS
     }
 
     /**
      * Instantly shows the touch-absorbing shield in the exact same UI frame.
-     * Consumes all user touch input immediately to prevent spam taps during ejection.
-     * Transparent so the user never sees a dead/black screen.
-     * Guaranteed to auto-dismiss within 250ms.
+     * Consumes 100% of rapid user touches immediately for [durationMs] (default 700ms)
+     * while remaining non-focusable so IME/navigation never stalls.
+     * Guaranteed auto-dismiss via try/finally safety guard so it can never get stuck on screen.
      */
-    fun showInstantShield(service: AccessibilityService) {
+    fun showInstantShield(service: AccessibilityService, durationMs: Long = SHIELD_HOLD_DURATION_MS) {
+        val holdMs = durationMs.coerceIn(250L, 1200L)
         val now = SystemClock.uptimeMillis()
-        if (isShieldActive && (now - lastShieldShowTime < 250L)) {
-            return
-        }
+        val recentlyShown = isShieldActive && (now - lastShieldShowTime in 0L until REARM_COOLDOWN_MS)
         lastShieldShowTime = now
         isShieldActive = true
 
         val action = Runnable {
-            if (shieldView == null) {
-                setupViews(service)
-            }
+            runCatching {
+                if (shieldView == null) {
+                    setupViews(service)
+                }
 
-            val view = shieldView ?: return@Runnable
-            val params = shieldParams ?: return@Runnable
-            val wm = windowManager ?: (service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: return@Runnable
+                val view = shieldView ?: return@runCatching
+                val params = shieldParams ?: return@runCatching
+                val wm = (service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager)
+                    ?: windowManager
+                    ?: return@runCatching
 
-            if (!isAttached || view.parent == null || !view.isAttachedToWindow) {
-                runCatching {
-                    if (view.parent == null && !view.isAttachedToWindow) {
-                        wm.addView(view, params)
-                        isAttached = true
-                    } else {
-                        wm.updateViewLayout(view, params)
-                        isAttached = true
+                if (!isAttached || view.parent == null || !view.isAttachedToWindow) {
+                    runCatching {
+                        if (view.parent == null && !view.isAttachedToWindow) {
+                            wm.addView(view, params)
+                            isAttached = true
+                        } else {
+                            wm.updateViewLayout(view, params)
+                            isAttached = true
+                        }
                     }
                 }
+
+                if (!recentlyShown || view.visibility != View.VISIBLE) {
+                    view.isClickable = true
+                    view.isFocusable = false
+                    view.isFocusableInTouchMode = false
+                    view.visibility = View.VISIBLE
+                }
+
+                mainHandler.removeCallbacks(safetyTimeoutRunnable)
+                mainHandler.postDelayed(safetyTimeoutRunnable, holdMs)
+            }.onFailure {
+                runCatching { hideShield() }
             }
-
-            view.isClickable = true
-            view.isFocusable = true
-            view.visibility = View.VISIBLE
-
-            // Unconditional safety watchdog: guaranteed auto-hide after 250ms
-            mainHandler.removeCallbacks(safetyTimeoutRunnable)
-            mainHandler.postDelayed(safetyTimeoutRunnable, 250L)
         }
 
         if (Looper.myLooper() == Looper.getMainLooper()) {
             action.run()
         } else {
-            mainHandler.post(action)
+            runCatching { mainHandler.post(action) }
         }
     }
 
     /**
-     * Cleanly hides the shield once a launcher event or timeout confirms the transition.
+     * Cleanly hides the shield with a try/finally guarantee so it can never remain stuck on screen.
      */
     fun hideShield() {
-        if (!isShieldActive && shieldView?.visibility != View.VISIBLE) return
-        isShieldActive = false
         mainHandler.removeCallbacks(safetyTimeoutRunnable)
         val action = Runnable {
-            shieldView?.apply {
-                isClickable = false
-                isFocusable = false
-                visibility = View.GONE
+            try {
+                shieldView?.apply {
+                    isClickable = false
+                    isFocusable = false
+                    visibility = View.GONE
+                }
+            } finally {
+                isShieldActive = false
             }
         }
         if (Looper.myLooper() == Looper.getMainLooper()) {
             action.run()
         } else {
+            isShieldActive = false
             mainHandler.post(action)
         }
     }
