@@ -314,7 +314,12 @@ class BlockerRepository(private val context: Context) {
         }
         val remMs = com.blocker.TamperGuardPolicy.getAdbSetupRemainingMs(appContext)
         val activeMode = if (remMs > 0L) com.blocker.TamperGuardPolicy.getAdbUnlockMode(appContext) else com.blocker.DebuggingUnlockMode.NONE
-        val decision = com.blocker.DebuggingUnlockGate.evaluateBranch(isDeviceOwner = isOwner, activeMode = activeMode)
+        val isProtectionActive = com.blocker.ProtectionStateCache.isProtectionActiveNow(appContext)
+        val decision = com.blocker.DebuggingUnlockGate.evaluateBranch(
+            isProtectionActive = isProtectionActive,
+            isDeviceOwner = isOwner,
+            activeMode = activeMode
+        )
         _debuggingUnlockState.value = DebuggingUnlockState(
             isDeviceOwner = isOwner,
             isWindowActive = remMs > 0L,
@@ -324,14 +329,13 @@ class BlockerRepository(private val context: Context) {
         )
     }
 
-    fun enableDebuggingForSetup5m() {
-        com.blocker.TamperGuardPolicy.startPreDeviceOwnerSetupWindow(appContext)
+    fun unlockDebuggingAfterChallenge() {
+        com.blocker.TamperGuardPolicy.startAdbSetupWindow(appContext)
         refreshDebuggingUnlockState()
     }
 
     fun unlockDebuggingAfterChallenge15m() {
-        com.blocker.TamperGuardPolicy.startDeviceOwnerUnlockWindow(appContext)
-        refreshDebuggingUnlockState()
+        unlockDebuggingAfterChallenge()
     }
 
     fun lockDebuggingNow() {
@@ -932,6 +936,7 @@ class BlockerRepository(private val context: Context) {
                 .remove("open_protection")
                 .commit()
             BlockerStore.updateIntegrityHmac(appContext)
+            com.blocker.DebuggingEnforcementController.enforceOnProtectionActivated(appContext)
             refreshProtection()
         } else {
             // Check if open window is active

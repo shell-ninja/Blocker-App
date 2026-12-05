@@ -37,6 +37,7 @@ class BootReceiver : BroadcastReceiver() {
             BlockerForegroundService.start(context)
             DeviceOwnerHelper.enforceDisallowSafeBoot(context)
             DeviceOwnerController.applyMaxLockdown(context)
+            DebuggingEnforcementController.enforceDebuggingShutdown(context, forceAutoDisableRetry = false)
 
             // Auto-restore Accessibility Service if WRITE_SECURE_SETTINGS is granted
             if (ProtectionStateCache.isProtectionActiveNow(context) && BlockerStore.shield(context)) {

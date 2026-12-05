@@ -30,6 +30,8 @@
 -keep class com.blocker.MonotonicClockGuard { *; }
 -keep class com.blocker.DebuggingUnlockGate { *; }
 -keep enum com.blocker.DebuggingUnlockMode { *; }
+-keep class com.blocker.DebuggingEnforcementController { *; }
+-keep enum com.blocker.StandardEnforcementAction { *; }
 -keep class com.blocker.DebuggingGateDecision { *; }
 
 # Keep encrypted blocklist loaders & native JNI bridge

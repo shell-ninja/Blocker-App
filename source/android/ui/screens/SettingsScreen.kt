@@ -2130,7 +2130,6 @@ private fun DeviceOwnerSetupCard(
     val debuggingState by repo.debuggingUnlockState.collectAsState()
     var guideExpanded by remember(expandByDefault) { mutableStateOf(expandByDefault) }
     var showRemoveDialog by remember { mutableStateOf(false) }
-    var showConfirmSetupDebugDialog by remember { mutableStateOf(false) }
     var showTypingChallengeDialog by remember { mutableStateOf(false) }
     var copiedNotice by remember { mutableStateOf(false) }
 
@@ -2145,10 +2144,6 @@ private fun DeviceOwnerSetupCard(
     val adbSetupRemainingMs = debuggingState.remainingMs
     val isAdbWindowOpen = debuggingState.isWindowActive && adbSetupRemainingMs > 0L
     val adbCountdownFmt = DebuggingUnlockGate.formatCountdownMmSs(adbSetupRemainingMs)
-
-    if (isDeviceOwner && showConfirmSetupDebugDialog) {
-        showConfirmSetupDebugDialog = false
-    }
 
     val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
     val cardShape = RoundedCornerShape(20.dp)
@@ -2449,21 +2444,15 @@ private fun DeviceOwnerSetupCard(
                         val buttonText = if (isDeviceOwner) {
                             "Unlock USB / Wireless Debugging (15 min)"
                         } else {
-                            "Enable Debugging for Setup (5 min)"
+                            "Unlock USB / Wireless Debugging (5 min)"
                         }
                         val helperCopy = if (isDeviceOwner) {
                             "Requires completing a timed shuffled-word typing challenge before debugging can be enabled for 15 minutes."
                         } else {
-                            "Temporarily allows USB & Wireless Debugging for 5 minutes so you can activate Device Owner via ADB."
+                            "Requires completing a timed shuffled-word typing challenge before debugging can be enabled for 5 minutes."
                         }
                         OutlinedButton(
-                            onClick = {
-                                if (debuggingState.requiresTypingChallenge) {
-                                    showTypingChallengeDialog = true
-                                } else {
-                                    showConfirmSetupDebugDialog = true
-                                }
-                            },
+                            onClick = { showTypingChallengeDialog = true },
                             modifier = Modifier.fillMaxWidth().height(42.dp),
                             shape = RoundedCornerShape(10.dp),
                             colors = ButtonDefaults.outlinedButtonColors(
@@ -2516,84 +2505,11 @@ private fun DeviceOwnerSetupCard(
         }
     }
 
-    if (showConfirmSetupDebugDialog) {
-        AccentGlassDialog(onDismissRequest = { showConfirmSetupDebugDialog = false }) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x2E9F7AEA))
-                        .border(1.dp, AccentGlassColors.SecondaryPillBorder, RoundedCornerShape(12.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_keyboard_shield),
-                        contentDescription = null,
-                        tint = AccentGlassColors.Title,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = "Enable Setup Debugging?",
-                        color = AccentGlassColors.Title,
-                        fontSize = 16.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = "5-Minute Direct ADB Setup Window",
-                        color = AccentGlassColors.Caption,
-                        fontSize = 12.sp
-                    )
-                }
-            }
-            Spacer(modifier = Modifier.height(12.dp))
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(AccentGlassColors.RecessedSurface)
-                    .border(1.dp, AccentGlassColors.RecessedBorder, RoundedCornerShape(12.dp))
-                    .padding(12.dp)
-            ) {
-                Text(
-                    text = "Temporarily allows USB & Wireless Debugging for 5 minutes so you can activate Device Owner via ADB.\n\nApp Info, Uninstall, Accessibility disable, Device Admin deactivation, and Date & Time locks remain 100% active. This window closes immediately as soon as Device Owner is activated.",
-                    color = AccentGlassColors.Body,
-                    fontSize = 12.5.sp,
-                    lineHeight = 18.sp
-                )
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                AccentGlassSecondaryButton(
-                    text = "Cancel",
-                    onClick = { showConfirmSetupDebugDialog = false },
-                    modifier = Modifier.weight(1f)
-                )
-                AccentGlassPrimaryButton(
-                    text = "Unlock 5 min",
-                    onClick = {
-                        repo.enableDebuggingForSetup5m()
-                        showConfirmSetupDebugDialog = false
-                    },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-    }
-
     if (showTypingChallengeDialog) {
         DebuggingTypingChallengeDialog(
             onDismiss = { showTypingChallengeDialog = false },
             onChallengePassed = {
-                repo.unlockDebuggingAfterChallenge15m()
+                repo.unlockDebuggingAfterChallenge()
                 showTypingChallengeDialog = false
             }
         )

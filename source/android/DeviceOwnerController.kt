@@ -116,9 +116,25 @@ object DeviceOwnerController {
             runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
             runCatching { dpm.clearUserRestriction(admin, sideloadRestriction) }
         } else if (ProtectionStateCache.isProtectionActiveNow(context)) {
-            runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
-            runCatching { dpm.addUserRestriction(admin, sideloadRestriction) }
+            enforceDebuggingAndSideloadLockdownNow(context)
         }
+    }
+
+    /**
+     * Tier 1 OS-level shutdown for Device Owner: enforces DISALLOW_DEBUGGING_FEATURES
+     * and DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY plus belt-and-suspenders global flags.
+     */
+    fun enforceDebuggingAndSideloadLockdownNow(context: Context) {
+        if (!isDeviceOwner(context) || BuildConfig.DEBUG) return
+        if (!ProtectionStateCache.isProtectionActiveNow(context)) return
+        val dpm = dpm(context) ?: return
+        val admin = adminComponent(context)
+        runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+        @Suppress("DEPRECATION")
+        runCatching { dpm.setGlobalSetting(admin, android.provider.Settings.Global.ADB_ENABLED, "0") }
+        @Suppress("DEPRECATION")
+        runCatching { dpm.setGlobalSetting(admin, "adb_wifi_enabled", "0") }
+        runCatching { dpm.addUserRestriction(admin, unknownSourcesRestriction()) }
     }
 
     fun applyProtectionPolicies(context: Context, blockedPackages: Set<String> = emptySet()) {

@@ -92,8 +92,7 @@ object TamperGuardPolicy {
         val appCtx = context.applicationContext
         val closed = closePreDoSetupWindowStateOnly(appCtx)
         if (closed) {
-            DeviceOwnerController.setDebuggingAllowedTemporarily(appCtx, allowed = false)
-            DeviceOwnerController.applyMaxLockdown(appCtx)
+            DebuggingEnforcementController.enforceOnDeviceOwnerProvisioned(appCtx)
             BlockerAccessibilityService.instance?.reEvaluateDebuggingLockdown()
         }
         return closed
@@ -248,13 +247,10 @@ object TamperGuardPolicy {
             .commit()
         ProtectionStateCache.setAdbSetupDeadline(appCtx, 0L, DebuggingUnlockMode.NONE)
         if (reengage && hasProtectionOrSessionLock(appCtx)) {
-            DeviceOwnerController.setDebuggingAllowedTemporarily(appCtx, allowed = false)
-            if (DeviceOwnerController.isDeviceOwner(appCtx)) {
-                DeviceOwnerController.applyMaxLockdown(appCtx)
-            } else if (hasWriteSecureSettings(appCtx)) {
-                enforceAdbOffViaSecureSettings(appCtx, forceWrite = true)
-            }
+            DebuggingEnforcementController.enforceOnTimerExpiryOrLock(appCtx)
             BlockerAccessibilityService.instance?.reEvaluateDebuggingLockdown()
+        } else {
+            DebuggingEnforcementController.clearGateAndLockDeveloperOptions(appCtx, kickHomeIfInDevOptions = false)
         }
     }
 
@@ -744,7 +740,7 @@ object TamperCurtainOverlay {
         }
 
         val titleView = TextView(context).apply {
-            text = "USB / Wireless Debugging Detected — Protection Locked"
+            text = "Debugging Is Still Active"
             setTextColor(Color.parseColor("#F8F6FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17.5f)
             typeface = Typeface.DEFAULT_BOLD
@@ -752,7 +748,7 @@ object TamperCurtainOverlay {
         }
 
         val messageView = TextView(context).apply {
-            text = "USB or Wireless Debugging is currently turned ON. Turn off debugging now to unlock normal device access."
+            text = "Your temporary debugging window has expired. Turn off USB debugging and Wireless debugging to resume normal access."
             setTextColor(Color.parseColor("#E7DEFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             gravity = Gravity.CENTER
@@ -765,7 +761,7 @@ object TamperCurtainOverlay {
         }
 
         val disableBtn = TextView(context).apply {
-            text = "Disable Debugging Now"
+            text = "Open Developer Options"
             setTextColor(Color.parseColor("#F8F6FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD

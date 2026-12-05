@@ -17,9 +17,13 @@ data class DebuggingGateDecision(
 
 /**
  * Pure policy gate for temporary USB / Wireless Debugging unlocks:
- * - Before Device Owner (!isDeviceOwner): allows direct 5-minute confirmation unlock (no typing challenge).
- * - After Device Owner (isDeviceOwner): closes any active 5-min setup window immediately and requires the
- *   shuffled-word timed typing challenge for a 15-minute unlock window.
+ * - While Protection Mode is OFF (!isProtectionActive): Developer Options is not locked for initial setup.
+ * - Whenever Protection Mode is active (isProtectionActive == true):
+ *   ALWAYS requires completing the shuffled-word timed typing challenge (NO one-tap bypass):
+ *     - Non-Device-Owner (!isDeviceOwner): unlocks for 5 monotonic minutes (`PRE_DO_SETUP_5M`),
+ *       closing immediately upon Device Owner provisioning.
+ *     - Device Owner (isDeviceOwner): unlocks for 15 monotonic minutes (`DO_CHALLENGE_15M`) and
+ *       temporarily lifts `DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY` for signed self-updates.
  */
 object DebuggingUnlockGate {
 
@@ -27,12 +31,21 @@ object DebuggingUnlockGate {
     const val CHALLENGE_DURATION_15M_MS = 15L * 60L * 1000L
 
     fun evaluateBranch(
+        isProtectionActive: Boolean = true,
         isDeviceOwner: Boolean,
         activeMode: DebuggingUnlockMode = DebuggingUnlockMode.NONE
     ): DebuggingGateDecision {
+        if (!isProtectionActive) {
+            return DebuggingGateDecision(
+                requiresTypingChallenge = false,
+                unlockDurationMs = if (isDeviceOwner) CHALLENGE_DURATION_15M_MS else SETUP_DURATION_5M_MS,
+                unlockMode = DebuggingUnlockMode.NONE,
+                shouldCloseActiveSetupWindowOnDeviceOwner = false
+            )
+        }
         return if (!isDeviceOwner) {
             DebuggingGateDecision(
-                requiresTypingChallenge = false,
+                requiresTypingChallenge = true,
                 unlockDurationMs = SETUP_DURATION_5M_MS,
                 unlockMode = DebuggingUnlockMode.PRE_DO_SETUP_5M,
                 shouldCloseActiveSetupWindowOnDeviceOwner = false

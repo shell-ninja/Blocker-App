@@ -97,9 +97,7 @@ class BlockerForegroundService : Service {
                     MonotonicClockGuard.checkpointAll(this@BlockerForegroundService)
                     TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this@BlockerForegroundService)
                     DeviceOwnerController.applyMaxLockdown(this@BlockerForegroundService)
-                    if (TamperGuardPolicy.isDebuggingLockActive(this@BlockerForegroundService)) {
-                        TamperGuardPolicy.enforceAdbOffViaSecureSettings(this@BlockerForegroundService, forceWrite = true)
-                    }
+                    DebuggingEnforcementController.enforceOnTimerExpiryOrLock(this@BlockerForegroundService)
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
@@ -212,6 +210,17 @@ class BlockerForegroundService : Service {
                 runCatching { MonotonicClockGuard.checkpointAll(this) }
                 runCatching { TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this) }
                 runCatching { TamperGuardPolicy.isAdbSetupWindowActive(this) }
+                runCatching {
+                    if (!BuildConfig.DEBUG &&
+                        TamperGuardPolicy.isDebuggingLockActive(this) &&
+                        DebuggingEnforcementController.isAnyDebuggingOn(this) &&
+                        !BlockerAccessibilityService.isAutoDisableAdbModeActive() &&
+                        !DebuggingEnforcementController.shouldTemporarilyAllowDeveloperOptionsForShutoff(this) &&
+                        !TamperCurtainOverlay.isCurrentlyShowing()
+                    ) {
+                        DebuggingEnforcementController.enforceDebuggingShutdown(this, forceAutoDisableRetry = false)
+                    }
+                }
                 runCatching { BlockerStore.syncPrayerAutoDnd(this) }
                 runCatching { FocusNotificationManager.onTick(this) }
                 runCatching {
@@ -291,7 +300,8 @@ class BlockerForegroundService : Service {
                     return
                 }
                 if (dbgLockActive && TamperGuardPolicy.isDevOrDebuggingClassName(topCls) &&
-                    !BlockerAccessibilityService.isAutoDisableAdbModeActive()
+                    !BlockerAccessibilityService.isAutoDisableAdbModeActive() &&
+                    !DebuggingEnforcementController.shouldTemporarilyAllowDeveloperOptionsForShutoff(this)
                 ) {
                     if (svc != null) {
                         svc.triggerWatchdogDevOrDebuggingBlock(topCls)

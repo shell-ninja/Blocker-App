@@ -591,7 +591,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 return
             }
             autoDisableAdbInProgress = true
-            autoDisableAdbDeadlineElapsedMs = now + 6_000L
+            autoDisableAdbDeadlineElapsedMs = now + 10_000L
             autoDisableAttemptCount = 0
             autoDisableScrollCount = 0
             wasInAutoDisableAdbSession = true
@@ -2653,11 +2653,39 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    fun reLockDeveloperOptionsAfterShutoff() {
+        main.post {
+            val r = runCatching { rootInActiveWindow }.getOrNull()
+            val rPkg = r?.packageName?.toString().orEmpty()
+            val rCls = r?.safeClassName()?.toString().orEmpty()
+            val isDev = isCurrentlyDevOrDebuggingScreen(r, rCls, rCls) ||
+                TamperGuardPolicy.isDevOrDebuggingClassName(rCls)
+            recycleNode(r)
+            if (rPkg != packageName && (isDev || isSettingsPkg(rPkg) || rPkg == "android")) {
+                performGlobalAction(GLOBAL_ACTION_HOME)
+                TamperCurtainOverlay.showBriefly(
+                    context = this,
+                    title = if (isBangla()) "ডিবাগিং বন্ধ করা হয়েছে" else "Debugging Disabled & Locked",
+                    message = if (isBangla()) "USB এবং Wireless Debugging বন্ধ হওয়ায় Developer Options পুনরায় লক করা হয়েছে।"
+                              else "USB and Wireless debugging are OFF. Developer Options is now locked again.",
+                    onGoHome = { performGlobalAction(GLOBAL_ACTION_HOME) }
+                )
+            }
+        }
+    }
+
     private fun handleAutoDisableTimeoutFailSafe() {
         val wasAutoDisable = wasInAutoDisableAdbSession || autoDisableAdbInProgress
         stopAutoDisableAdbFlow()
         lastAutoDisableEndElapsedMs = SystemClock.elapsedRealtime()
         if (!wasAutoDisable) return
+        if (DebuggingEnforcementController.isAnyDebuggingOn(this) &&
+            TamperGuardPolicy.isDebuggingLockActive(this) &&
+            !BuildConfig.DEBUG
+        ) {
+            DebuggingEnforcementController.showUnbypassableEnforcementGate(this)
+            return
+        }
         main.post {
             val r = runCatching { rootInActiveWindow }.getOrNull()
             val rPkg = r?.packageName?.toString().orEmpty()
@@ -8430,18 +8458,27 @@ class BlockerAccessibilityService : AccessibilityService() {
             return false
         }
 
-        // Tier 2 isolation: skip kicking ONLY while actually on Developer Options during the <= 6s auto-disable window.
+        // Tier 2 & Step B isolation:
+        // 1) During active <= 10s auto-disable, keep Developer Options accessible ONLY for Accessibility auto-toggle.
+        // 2) During manual enforcement shutoff ("Open Developer Options"), allow ONLY Developer Options while debugging is STILL ON.
         // Never allow stale lastSettingsWindowClass to skip Device Admin, App Info, or Accessibility guards.
         if (isAutoDisableAdbModeActive()) {
             val isDevNow = isCurrentlyDevOrDebuggingScreen(root, evCls, rootCls)
             if (isDevNow) {
                 stepAutoDisableAdbOnRoot(root)
                 if (!adbIsOn()) {
+                    DebuggingEnforcementController.onDebuggingFlagObservedChanged(this)
                     tamperObserver?.evaluateNow(fromStartupOrUnlock = false, fromObserverChange = false)
                 }
                 if (ownsRoot) recycleNode(root)
                 return true
             }
+            if (ownsRoot) recycleNode(root)
+            return false
+        }
+        if (DebuggingEnforcementController.shouldTemporarilyAllowDeveloperOptionsForShutoff(this) &&
+            isCurrentlyDevOrDebuggingScreen(root, evCls, rootCls)
+        ) {
             if (ownsRoot) recycleNode(root)
             return false
         }
