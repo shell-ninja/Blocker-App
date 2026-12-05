@@ -34,6 +34,8 @@
 
 # Keep encrypted blocklist loaders & native JNI bridge
 -keep class com.blocker.data.EncryptedBlocklistLoader { *; }
+-keep class com.blocker.data.AdultAppBlockEngine { *; }
+-keep class com.blocker.data.DecryptedAdultAppState { *; }
 -keep class com.blocker.data.MappedBlocklistEngine { *; }
 -keep class com.blocker.NativeBlockerBridge { *; }
 -keepclasseswithmembernames class com.blocker.NativeBlockerBridge {

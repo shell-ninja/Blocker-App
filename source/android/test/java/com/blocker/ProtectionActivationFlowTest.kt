@@ -18,30 +18,56 @@ class ProtectionActivationFlowTest {
     }
 
     @Test
-    fun navigatingToFinalConfirmStep_keepsProtectionInactive() {
+    fun homeToBriefingToFinalConfirm_andBackNavigation_keepsProtectionInactive() {
         val backend = FakeBackend()
         val controller = ProtectionActivationController(backend)
 
-        controller.onTapProceedFromBriefing()
+        assertEquals(ProtectionRoutes.HOME, controller.currentRoute)
+        assertFalse(backend.storeProtectionActive)
+        assertFalse(backend.cacheProtectionActive)
 
-        assertEquals(ProtectionRoutes.PROTECTION_FINAL_CONFIRM, controller.currentRoute)
+        // Home -> Review & Activate -> protection_briefing
+        controller.onTapReviewAndActivate()
+        assertEquals(
+            listOf(ProtectionRoutes.HOME, ProtectionRoutes.PROTECTION_BRIEFING),
+            controller.backStack
+        )
+        assertFalse(backend.storeProtectionActive)
+        assertFalse(backend.cacheProtectionActive)
+
+        // Briefing -> Continue -> protection_final_confirm
+        controller.onContinueFromBriefing()
+        assertEquals(
+            listOf(
+                ProtectionRoutes.HOME,
+                ProtectionRoutes.PROTECTION_BRIEFING,
+                ProtectionRoutes.PROTECTION_FINAL_CONFIRM
+            ),
+            controller.backStack
+        )
         assertFalse(backend.storeProtectionActive)
         assertFalse(backend.cacheProtectionActive)
         assertEquals(0, backend.enginesEngagedCount)
 
-        // Navigating back from confirmation keeps protection off as well
-        controller.onNavigateBackFromConfirm()
-        assertEquals(ProtectionRoutes.DASHBOARD, controller.currentRoute)
+        // Hardware Back from protection_final_confirm returns cleanly to protection_briefing
+        assertTrue(controller.onNavigateBack())
+        assertEquals(ProtectionRoutes.PROTECTION_BRIEFING, controller.currentRoute)
+        assertFalse(backend.storeProtectionActive)
+
+        // Back from protection_briefing returns cleanly to home
+        assertTrue(controller.onNavigateBack())
+        assertEquals(ProtectionRoutes.HOME, controller.currentRoute)
         assertFalse(backend.storeProtectionActive)
         assertFalse(backend.cacheProtectionActive)
     }
 
     @Test
-    fun selectingQuit_leavesProtectionInactiveAndExits() {
+    fun selectingQuit_throughFullFlow_leavesProtectionInactiveAndExits() {
         val backend = FakeBackend()
         val controller = ProtectionActivationController(backend)
 
-        controller.onTapProceedFromBriefing()
+        controller.onTapReviewAndActivate()
+        controller.onContinueFromBriefing()
         assertEquals(ProtectionRoutes.PROTECTION_FINAL_CONFIRM, controller.currentRoute)
 
         controller.onQuitFromConfirm()
@@ -53,20 +79,29 @@ class ProtectionActivationFlowTest {
     }
 
     @Test
-    fun selectingConfirm_activatesProtectionInStoreAndCache_andClearsConfirmFromBackStack() {
+    fun selectingConfirm_activatesProtectionInStoreAndCache_andPopsBothScreensToHome() {
         val backend = FakeBackend()
         val controller = ProtectionActivationController(backend)
 
-        controller.onTapProceedFromBriefing()
-        assertEquals(listOf(ProtectionRoutes.DASHBOARD, ProtectionRoutes.PROTECTION_FINAL_CONFIRM), controller.backStack)
+        controller.onTapReviewAndActivate()
+        controller.onContinueFromBriefing()
+        assertEquals(
+            listOf(
+                ProtectionRoutes.HOME,
+                ProtectionRoutes.PROTECTION_BRIEFING,
+                ProtectionRoutes.PROTECTION_FINAL_CONFIRM
+            ),
+            controller.backStack
+        )
 
         controller.onConfirmActivation()
 
         assertTrue(backend.storeProtectionActive)
         assertTrue(backend.cacheProtectionActive)
         assertEquals(1, backend.enginesEngagedCount)
-        assertEquals(ProtectionRoutes.DASHBOARD, controller.currentRoute)
+        assertEquals(ProtectionRoutes.HOME, controller.currentRoute)
+        assertFalse(controller.backStack.contains(ProtectionRoutes.PROTECTION_BRIEFING))
         assertFalse(controller.backStack.contains(ProtectionRoutes.PROTECTION_FINAL_CONFIRM))
-        assertEquals(listOf(ProtectionRoutes.DASHBOARD), controller.backStack)
+        assertEquals(listOf(ProtectionRoutes.HOME), controller.backStack)
     }
 }

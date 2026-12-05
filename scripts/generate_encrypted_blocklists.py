@@ -9,6 +9,7 @@ encrypts with AES-256-GCM (12-byte random IV + ciphertext + 16-byte auth tag),
 and outputs:
   - source/android/assets/bl_d.enc (and project/android/app/src/main/assets/bl_d.enc)
   - source/android/assets/bl_k.enc (and project/android/app/src/main/assets/bl_k.enc)
+  - source/android/assets/bl_p.enc (and project/android/app/src/main/assets/bl_p.enc)
 """
 from __future__ import annotations
 
@@ -68,6 +69,26 @@ CURATED_DOM_BLOB = (
     "IdSgQM4pqvD8KiLy11zKkK3+55dq3FUJBy+wSVIEsg3Y+n+2FdX/cWVM5NffhF3z08FPxHkib8HF"
     "GrVbz4hHwOODeR2fbPe0tFnSRRoPtpMTQ9Edj6ZvMZeLVqD4KDjhcuBjxvRh5MSgTESiB9V4yTud"
     "z4OU4nw9t9PrzjstV3i63z9V50hFPlxY0uAkSg7/Aakc21I="
+)
+
+CURATED_APP_BLOB = (
+    "eNplU7uS2zAM7PMV7jPhzI2bmyvTpMgV9wuQBImQ+NCRlCz76wM+RMlxYc/u4kEQXH39/fPRWi1mZ0ds"
+    "gzBLgGn58VXkTIX1LTgvKfga0TSB6Ujwn7PUifUqNBgY0OUULWAOHEAxh6RoFB2uHiYSEk0MZdmiCNyc"
+    "jEC5Et72BnzGNvpXUdI821dZUUBnA7Wwj5RCsMixE+CnTnzfv2v2bJ2RSyO87cPNOtVdX0Kgx8WHt6r3"
+    "iuYAZsJjB5vZNrHyHa2P+NCLFlvlpBrljeVgcAiazMBrmmthAwpG3qkKxziONHppgxe276klTjlVrNau"
+    "pWXVWtBegsMIemeHp4XEBG4geACaWwlBaXtEPOlZYZJpRWGNIpNoyvCDaGiwIsZKiegR1VEfpEP0lt/a"
+    "3/hy6HyW+sXUnMERzxNn2Of6/P35UYwXYbFWwsVECe+2ibi+fyK/YghyBW4nMp6wkXFxGR3qzI5phwQb"
+    "PrceBHSRsKI5Cf/zC380/sQrPbyYj8iOSji6IYNsg3xJspdsiHIhFp64JoWcn7MpPd1cQje25ONAaylA"
+    "ZXm53KFOYDeb8KJUXjO7LOwgGy/nVsMlmgyWL8lS/F06GiiAehITKX5LuPorsbf3n5fkmlJTAxN5XwM6"
+    "ouIBXdU72+kojgY8WHZfRNdosXRwMV4i2WsllT3dY93H6eHy8DzS4hoIOYWtf+/B5Dab5E8qlI03Dh6P"
+    "/YDzO/Ml/wHkGtkA"
+)
+
+CURATED_APP_DOMAINS_BLOB = (
+    "eNpN0EFywyAMBdA9dymbnki2hVEMEoMFZXr6BNFpsnsfkARwU7iaZ1SX6QI+yO+SXURWocOMXzMBeamn"
+    "w/ER+M+zejFCR/ZjDJdIsYrSDtakSOXYNvPgMRY6HSi3OVPCV1yBbq1UClZLP8DX71u9/neUIeaWUvNQ"
+    "ioOk+lrxxJMbJHisB5VKGe8oes+9LtLJCnbIocppZ2zoHkEtbXSK1+4CYpof4U75Do1NlfhYtwioiQJO"
+    "PwF233m7"
 )
 
 CURATED_KW_BLOB = (
@@ -256,7 +277,21 @@ def main() -> None:
     stevenblack = fetch_stevenblack_domains()
     existing_domains, existing_keywords = load_existing_blocklist()
     curated_domains = {d for item in _decompress_blob(CURATED_DOM_BLOB) if (d := _normalize_domain(item))}
+    app_domains = {d for item in _decompress_blob(CURATED_APP_DOMAINS_BLOB) if (d := _normalize_domain(item))}
     curated_keywords = {re.sub(r"\s+", " ", k) for k in _decompress_blob(CURATED_KW_BLOB) if k}
+    app_rules = [line.strip() for line in _decompress_blob(CURATED_APP_BLOB) if line.strip()]
+    normalized_app_rules: list[str] = []
+    seen_app_rules: set[str] = set()
+    for r in app_rules:
+        if r.startswith("pkg:"):
+            entry = "PKG:" + r[4:].strip()
+        elif r.startswith("lbl:"):
+            entry = "LBL:" + re.sub(r"\s+", " ", r[4:].strip())
+        else:
+            continue
+        if entry not in seen_app_rules:
+            seen_app_rules.add(entry)
+            normalized_app_rules.append(entry)
     extra_adult_keywords = {
         "busty", "big tits", "big boobs", "huge tits", "pawg", "bbw", "milf",
         "stepmom", "stepsis", "stepbro", "hentai", "ecchi", "ahegao", "futanari",
@@ -281,15 +316,17 @@ def main() -> None:
         "hot", "sexy", "model", "girl", "massage", "dating", "adult", "video", "live"
     }
 
-    all_domains = sorted(stevenblack | existing_domains | curated_domains)
+    all_domains = sorted(stevenblack | existing_domains | curated_domains | app_domains)
     all_keywords = sorted((existing_keywords | curated_keywords | extra_adult_keywords) - false_positive_block)
 
     dom_payload = ("\n".join(all_domains) + "\n").encode("utf-8")
     kw_payload = ("\n".join(all_keywords) + "\n").encode("utf-8")
+    app_payload = ("\n".join(normalized_app_rules) + "\n").encode("utf-8")
 
     key = _reconstruct_key()
     enc_domains = encrypt_aes_256_gcm(dom_payload, key)
     enc_keywords = encrypt_aes_256_gcm(kw_payload, key)
+    enc_apps = encrypt_aes_256_gcm(app_payload, key)
 
     asset_dirs = [ROOT / "source" / "android" / "assets"]
     project_assets = ROOT / "project" / "android" / "app" / "src" / "main" / "assets"
@@ -301,6 +338,7 @@ def main() -> None:
         adir.mkdir(parents=True, exist_ok=True)
         (adir / "bl_d.enc").write_bytes(enc_domains)
         (adir / "bl_k.enc").write_bytes(enc_keywords)
+        (adir / "bl_p.enc").write_bytes(enc_apps)
         # Ensure legacy unencrypted blocklist.bin is deleted
         legacy_bin = adir / "blocklist.bin"
         if legacy_bin.exists():
@@ -309,8 +347,9 @@ def main() -> None:
     print(
         f"Generated encrypted blocklists: "
         f"{len(all_domains)} domains (StevenBlack={len(stevenblack)}, "
-        f"Existing={len(existing_domains)}, Curated={len(curated_domains)}) -> bl_d.enc ({len(enc_domains)} bytes); "
-        f"{len(all_keywords)} keywords -> bl_k.enc ({len(enc_keywords)} bytes)."
+        f"Existing={len(existing_domains)}, Curated={len(curated_domains)}, AppCompanions={len(app_domains)}) -> bl_d.enc ({len(enc_domains)} bytes); "
+        f"{len(all_keywords)} keywords -> bl_k.enc ({len(enc_keywords)} bytes); "
+        f"{len(normalized_app_rules)} app rules -> bl_p.enc ({len(enc_apps)} bytes)."
     )
 
 

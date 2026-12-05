@@ -178,8 +178,11 @@ object EncryptedBlocklistLoader {
         return out
     }
 
-    private fun decryptAssetLines(context: Context, assetName: String): List<String> {
-        val rawBytes = context.assets.open(assetName).use { it.readBytes() }
+    private fun decryptAssetLines(context: Context, assetName: String): List<String> =
+        context.assets.open(assetName).use { decryptLinesFromStream(it) }
+
+    fun decryptLinesFromStream(stream: java.io.InputStream): List<String> {
+        val rawBytes = stream.readBytes()
         if (rawBytes.size <= GCM_IV_LEN + 16) return emptyList()
 
         val iv = rawBytes.copyOfRange(0, GCM_IV_LEN)

@@ -1316,10 +1316,22 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
+            val changedPkg = intent?.data?.schemeSpecificPart?.trim()
+            com.blocker.data.AdultAppBlockEngine.invalidatePackage(changedPkg)
             BrowserRegistry.invalidateCache()
             main.post {
-                BrowserRegistry.refresh(this@BlockerAccessibilityService)
+                val svc = this@BlockerAccessibilityService
+                BrowserRegistry.refresh(svc)
                 updateMonitoredPackages()
+                if ((intent?.action == Intent.ACTION_PACKAGE_ADDED || intent?.action == Intent.ACTION_PACKAGE_REPLACED) &&
+                    !changedPkg.isNullOrEmpty() &&
+                    !BuildConfig.DEBUG &&
+                    ProtectionStateCache.isProtectionActiveNow(svc) &&
+                    DeviceOwnerController.isDeviceOwner(svc) &&
+                    com.blocker.data.AdultAppBlockEngine.isPackageBlocked(svc, changedPkg)
+                ) {
+                    DeviceOwnerController.syncBlockedPackages(svc, setOf(changedPkg), suspend = true)
+                }
             }
         }
     }
@@ -1436,6 +1448,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             val pendingA11yReturn = PermissionAutoReturnMonitor.consumeIfWaitingFor(PermissionType.ACCESSIBILITY)
             MonotonicClockGuard.onBootCompleted(this)
             com.blocker.data.EncryptedBlocklistLoader.initAsync(this)
+            com.blocker.data.AdultAppBlockEngine.initAsync(this)
             com.blocker.engine.tamper.AccessibilityPauseController.cancelExpiryAlarm(this)
             val snap = com.blocker.engine.tamper.AccessibilityPauseState.load(this)
             if (!snap.isPausedNow()) {
@@ -4092,9 +4105,11 @@ class BlockerAccessibilityService : AccessibilityService() {
             // --- NATIVE C++20 ZERO-GC ENGINE: Microsecond UI Tree & Tamper Evaluation ---
             if (!isFilteringPaused && evaluateScreenWithNativeEngine(ev, pkg)) return
 
-            // INSTANT PRIORITY INTERCEPT: Blocked apps & Unapproved Browsers (paused during 10-min filtering pause)
+            // INSTANT PRIORITY INTERCEPT: Blocked apps, adult APKs/clones/PWAs & Unapproved Browsers (paused during 10-min filtering pause)
             val protectionActiveNow = isProtectionActiveNow()
-            if (!isFilteringPaused && protectionActiveNow && pkg in apps) {
+            if (!isFilteringPaused && protectionActiveNow &&
+                (pkg in apps || com.blocker.data.AdultAppBlockEngine.isPackageBlocked(this, pkg))
+            ) {
                 hit(
                     "apps",
                     getFearAllahHeading(),
@@ -4382,7 +4397,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         when {
-            !isFilteringPaused && pkg in apps -> {
+            !isFilteringPaused && (pkg in apps || com.blocker.data.AdultAppBlockEngine.isPackageBlocked(this, pkg)) -> {
                 hit(
                     "apps",
                     getFearAllahHeading(),
@@ -4788,6 +4803,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         val lower = pkg.lowercase()
         if (lower.startsWith("com.mxtech.videoplayer")) return false
         if (isSettingsPkg(pkg) || isInstallerPkg(pkg) || isLauncherPkg(pkg)) return false
+        if (BrowserRegistry.isWebApkPackage(lower)) return true
         if (lower in BROWSER_URL_IDS_LOWER || BrowserRegistry.isDefaultApprovedPackage(lower)) return true
         return BrowserRegistry.isDetectedBrowser(this, pkg)
     }
@@ -5302,14 +5318,15 @@ class BlockerAccessibilityService : AccessibilityService() {
         BlockerStore.incr(this, kind)
         TamperShieldManager.showInstantShield(this)
         showOverlay(heading, body, 5000, subheading, getAstaghfirullahButton(), blockReason)
+        val isWebApk = BrowserRegistry.isWebApkPackage(pkg)
         main.post {
             runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
-            if (repeatedWithinWindow) {
+            if (isWebApk || repeatedWithinWindow) {
                 runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
             }
             main.postDelayed({
                 runCatching { performGlobalAction(GLOBAL_ACTION_BACK) }
-                if (repeatedWithinWindow) {
+                if (isWebApk || repeatedWithinWindow) {
                     runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
                 }
             }, 90L)

@@ -30,10 +30,31 @@ object DeviceOwnerController {
     fun isActiveMaxLockdown(context: Context): Boolean =
         !BuildConfig.DEBUG && isDeviceOwner(context) && isMaxLockdownActive
 
+    private fun unknownSourcesRestriction(): String =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY
+        } else {
+            @Suppress("DEPRECATION")
+            UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES
+        }
+
+    fun shouldEnforceUnknownSourcesRestriction(
+        isDebugBuild: Boolean,
+        isDeviceOwner: Boolean,
+        isProtectionActive: Boolean,
+        isDo15MinWindowActive: Boolean
+    ): Boolean = !isDebugBuild && isDeviceOwner && isProtectionActive && !isDo15MinWindowActive
+
+    fun shouldLiftUnknownSourcesRestrictionForWindow(
+        isDebugBuild: Boolean,
+        isDeviceOwner: Boolean,
+        isDo15MinWindowActive: Boolean
+    ): Boolean = !isDebugBuild && isDeviceOwner && isDo15MinWindowActive
+
     /**
      * Release-only high-security Device Owner lockdown.
      * Enforces uninstall block, user control disable (blocks Force Stop / Clear Data / RAM cleaners),
-     * Date & Time lock + auto-time, and USB/Wireless Debugging lock.
+     * Date & Time lock + auto-time, USB/Wireless Debugging lock, and unknown-source APK sideloading lock.
      */
     fun applyMaxLockdown(context: Context, blockedPackages: Set<String> = BlockerStore.set(context, "apps")) {
         if (!isDeviceOwner(context)) {
@@ -65,29 +86,38 @@ object DeviceOwnerController {
         TamperGuardPolicy.closePreDoSetupWindowStateOnly(context)
         val adbWindowOpen = TamperGuardPolicy.isAdbSetupWindowActive(context) &&
             TamperGuardPolicy.getAdbUnlockMode(context) == DebuggingUnlockMode.DO_CHALLENGE_15M
+        val sideloadRestriction = unknownSourcesRestriction()
         if (adbWindowOpen) {
             runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+            runCatching { dpm.clearUserRestriction(admin, sideloadRestriction) }
         } else {
             runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+            runCatching { dpm.addUserRestriction(admin, sideloadRestriction) }
         }
 
-        syncBlockedPackages(context, blockedPackages, suspend = true)
+        val adultMatched = runCatching {
+            com.blocker.data.AdultAppBlockEngine.findMatchingInstalledPackages(context)
+        }.getOrDefault(emptySet())
+        syncBlockedPackages(context, blockedPackages + adultMatched, suspend = true)
         isMaxLockdownActive = uninstallOk && userCtrlOk && timeOk
     }
 
     /**
-     * Toggles DISALLOW_DEBUGGING_FEATURES user restriction cleanly when Device Owner is active
-     * during the 15-minute temporary debugging unlock window without relaxing Uninstall,
-     * Force Stop, Clear Data, Device Admin, or Date & Time locks.
+     * Toggles DISALLOW_DEBUGGING_FEATURES & DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY cleanly when
+     * Device Owner is active during the 15-minute temporary debugging/update window without relaxing
+     * Uninstall, Force Stop, Clear Data, Device Admin, or Date & Time locks.
      */
     fun setDebuggingAllowedTemporarily(context: Context, allowed: Boolean) {
         if (!isDeviceOwner(context) || BuildConfig.DEBUG) return
         val dpm = dpm(context) ?: return
         val admin = adminComponent(context)
+        val sideloadRestriction = unknownSourcesRestriction()
         if (allowed) {
             runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+            runCatching { dpm.clearUserRestriction(admin, sideloadRestriction) }
         } else if (ProtectionStateCache.isProtectionActiveNow(context)) {
             runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+            runCatching { dpm.addUserRestriction(admin, sideloadRestriction) }
         }
     }
 
@@ -107,8 +137,12 @@ object DeviceOwnerController {
         }
         runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_DATE_TIME) }
         runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
+        runCatching { dpm.clearUserRestriction(admin, unknownSourcesRestriction()) }
 
-        syncBlockedPackages(context, previouslyBlocked, suspend = false)
+        val adultMatched = runCatching {
+            com.blocker.data.AdultAppBlockEngine.findMatchingInstalledPackages(context)
+        }.getOrDefault(emptySet())
+        syncBlockedPackages(context, previouslyBlocked + adultMatched, suspend = false)
     }
 
     fun syncBlockedPackages(context: Context, packages: Set<String>, suspend: Boolean = true) {

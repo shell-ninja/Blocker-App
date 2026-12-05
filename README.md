@@ -48,9 +48,12 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
   - Added `OverlayBackdropBlur` (`takeScreenshot`-backed real frosted-glass backdrop blur) for floating blocking modals and status pills across Android 11+ devices (including Infinix XOS).
   - Expanded `bl_k.enc` to **226** encrypted adult keywords with false-positive filtering.
 - **Two-Step Protection Activation, Permission Auto-Return & Hardened Device Owner UX:**
-  - Added a dedicated second confirmation screen (`ProtectionFinalConfirmScreen`) with **Confirm** and **Quit** actions before Protection Mode activates.
+  - Added dedicated full-screen `NavHost` routes (`protection_briefing` -> `protection_final_confirm` with **Confirm** / **Quit**) and a clean compact Home status card.
   - Added `PermissionAutoReturnMonitor` to automatically redirect back to Blocker's permission page as soon as a permission is granted in Android Settings.
-  - Added Device Owner in-place button muting with zero-stick `AccessibilityToggleMuteOverlay` (`"Muted by Kernel Lock"`) and a conditional debugging unlock gate (5-minute easy setup before Device Owner, 15-minute typing-challenge unlock after).
+  - Added Device Owner in-place button muting with zero-stick `AccessibilityToggleMuteOverlay` (`"Muted by Kernel Lock"`), a conditional debugging unlock gate (5-minute setup before Device Owner, 15-minute typing-challenge unlock after), and `DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY` sideload lock (lifted temporarily during the 15-minute update window).
+- **Encrypted Adult APK/Clone Blocklist (`bl_p.enc`) & Standalone PWA Filtering:**
+  - Added `bl_p.enc` (32 cataloged adult apps across `PKG:` package IDs and `LBL:` clone tokens) with `AdultAppBlockEngine` (`O(1)` exact lookup, cached label/segment clone scanner, and Device Owner package suspension) and synced 28 companion domains into `bl_d.enc` (**67,227** domains).
+  - Added `org.chromium.webapk.*` / Samsung Internet WebAPK scanning so adult PWAs are intercepted on launch and in-page.
 
 ---
 

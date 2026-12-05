@@ -22,6 +22,11 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.blocker.ProtectionRoutes
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.components.AccentGlassColors
 import com.blocker.ui.components.BrandTopBar
@@ -51,16 +56,25 @@ fun BlockerAppRoot(
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
     var openDeviceOwnerSetup by remember { mutableStateOf(false) }
-    var routeBackStack by remember { mutableStateOf(listOf(com.blocker.ProtectionRoutes.DASHBOARD)) }
-    val currentRoute = routeBackStack.lastOrNull() ?: com.blocker.ProtectionRoutes.DASHBOARD
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route ?: ProtectionRoutes.HOME
+    val fullScreenRoutes = remember {
+        setOf(
+            ProtectionRoutes.PROTECTION_BRIEFING,
+            ProtectionRoutes.PROTECTION_FINAL_CONFIRM
+        )
+    }
 
     LaunchedEffect(com.blocker.MainActivity.requestedTab) {
         when (com.blocker.MainActivity.requestedTab) {
             "focus" -> {
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
                 currentTab = NavTab.FOCUS
                 com.blocker.MainActivity.requestedTab = null
             }
             "device_owner" -> {
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
                 currentTab = NavTab.SETTINGS
                 openDeviceOwnerSetup = true
                 com.blocker.MainActivity.requestedTab = null
@@ -79,22 +93,22 @@ fun BlockerAppRoot(
             "onboarding" -> if (!repo.hasCompletedPermissions()) showOnboarding = true
             "home" -> {
                 showOnboarding = false
-                routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
                 currentTab = NavTab.HOME
             }
             "focus" -> {
                 showOnboarding = false
-                routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
                 currentTab = NavTab.FOCUS
             }
             "apps" -> {
                 showOnboarding = false
-                routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
                 currentTab = NavTab.APPS
             }
             "settings" -> {
                 showOnboarding = false
-                routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
                 currentTab = NavTab.SETTINGS
             }
         }
@@ -123,34 +137,14 @@ fun BlockerAppRoot(
     }
 
     NordicTexturedScaffold(modifier = modifier) {
-        if (!isAppLocked && !showOnboarding && !study.active &&
-            currentRoute == com.blocker.ProtectionRoutes.PROTECTION_FINAL_CONFIRM
-        ) {
-            ProtectionFinalConfirmScreen(
-                onConfirm = {
-                    repo.activateProtectionMode()
-                    currentTab = NavTab.HOME
-                    routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
-                },
-                onQuit = {
-                    routeBackStack = listOf(com.blocker.ProtectionRoutes.DASHBOARD)
-                },
-                onBack = {
-                    routeBackStack = routeBackStack
-                        .dropLast(1)
-                        .ifEmpty { listOf(com.blocker.ProtectionRoutes.DASHBOARD) }
-                }
-            )
-        } else {
         Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                if (!showOnboarding && !study.active && !isAppLocked) {
+                if (!showOnboarding && !study.active && !isAppLocked &&
+                    currentRoute !in fullScreenRoutes
+                ) {
                     CyberBottomNav(
                         selectedTab = currentTab,
                         onTabSelected = { currentTab = it },
@@ -159,14 +153,18 @@ fun BlockerAppRoot(
                 }
             }
         ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     isAppLocked -> {
-                        ParentLockScreen(repo = repo)
+                        ParentLockScreen(
+                            repo = repo,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(innerPadding)
+                        )
                     }
                     showOnboarding -> {
                         OnboardingScreen(
@@ -174,54 +172,110 @@ fun BlockerAppRoot(
                             onComplete = {
                                 repo.setCompletedPermissions(true)
                                 showOnboarding = false
-                            }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(innerPadding)
                         )
                     }
                     study.active -> {
-                        FocusScreen(repo = repo)
+                        FocusScreen(
+                            repo = repo,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(innerPadding)
+                        )
                     }
                     else -> {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            BrandTopBar(
-                                isProtected = protection.isActive,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                Crossfade(
-                                    targetState = currentTab,
-                                    animationSpec = tween(180),
-                                    label = "tab_crossfade"
-                                ) { tab ->
-                                    when (tab) {
-                                        NavTab.HOME -> HomeScreen(
-                                            repo = repo,
-                                            onNavigateToFocus = { currentTab = NavTab.FOCUS },
-                                            onNavigateToDeviceOwnerSetup = {
-                                                openDeviceOwnerSetup = true
-                                                currentTab = NavTab.SETTINGS
-                                            },
-                                            onNavigateToProtectionFinalConfirm = {
-                                                if (routeBackStack.lastOrNull() != com.blocker.ProtectionRoutes.PROTECTION_FINAL_CONFIRM) {
-                                                    routeBackStack = routeBackStack + com.blocker.ProtectionRoutes.PROTECTION_FINAL_CONFIRM
-                                                }
+                        NavHost(
+                            navController = navController,
+                            startDestination = ProtectionRoutes.HOME,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            composable(ProtectionRoutes.HOME) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .statusBarsPadding()
+                                        .imePadding()
+                                        .padding(innerPadding)
+                                ) {
+                                    BrandTopBar(
+                                        isProtected = protection.isActive,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        Crossfade(
+                                            targetState = currentTab,
+                                            animationSpec = tween(180),
+                                            label = "tab_crossfade"
+                                        ) { tab ->
+                                            when (tab) {
+                                                NavTab.HOME -> HomeScreen(
+                                                    repo = repo,
+                                                    onNavigateToFocus = { currentTab = NavTab.FOCUS },
+                                                    onNavigateToProtectionBriefing = {
+                                                        navController.navigate(ProtectionRoutes.PROTECTION_BRIEFING) {
+                                                            launchSingleTop = true
+                                                        }
+                                                    }
+                                                )
+                                                NavTab.FOCUS -> FocusScreen(repo = repo)
+                                                NavTab.APPS -> AppBlockerScreen(repo = repo)
+                                                NavTab.WEB -> BlocklistScreen(repo = repo)
+                                                NavTab.SETTINGS -> SettingsScreen(
+                                                    repo = repo,
+                                                    openDeviceOwnerSetup = openDeviceOwnerSetup,
+                                                    onDeviceOwnerSetupConsumed = { openDeviceOwnerSetup = false }
+                                                )
                                             }
-                                        )
-                                        NavTab.FOCUS -> FocusScreen(repo = repo)
-                                        NavTab.APPS -> AppBlockerScreen(repo = repo)
-                                        NavTab.WEB -> BlocklistScreen(repo = repo)
-                                        NavTab.SETTINGS -> SettingsScreen(
-                                            repo = repo,
-                                            openDeviceOwnerSetup = openDeviceOwnerSetup,
-                                            onDeviceOwnerSetupConsumed = { openDeviceOwnerSetup = false }
-                                        )
+                                        }
                                     }
                                 }
+                            }
+
+                            composable(ProtectionRoutes.PROTECTION_BRIEFING) {
+                                ProtectionBriefingScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onContinue = {
+                                        navController.navigate(ProtectionRoutes.PROTECTION_FINAL_CONFIRM) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onSetupDeviceOwnerFirst = {
+                                        navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
+                                        openDeviceOwnerSetup = true
+                                        currentTab = NavTab.SETTINGS
+                                    }
+                                )
+                            }
+
+                            composable(ProtectionRoutes.PROTECTION_FINAL_CONFIRM) {
+                                ProtectionFinalConfirmScreen(
+                                    onConfirm = {
+                                        repo.activateProtectionMode()
+                                        currentTab = NavTab.HOME
+                                        navController.navigate(ProtectionRoutes.HOME) {
+                                            popUpTo(ProtectionRoutes.HOME) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onQuit = {
+                                        // Leaves isProtectionActive == false; Activity finished inside screen
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
                             }
                         }
                     }
                 }
             }
-        }
         }
 
         AnimatedVisibility(

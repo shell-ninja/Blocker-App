@@ -24,8 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.painterResource
+import com.blocker.R
 import com.blocker.data.BlockerRepository
 import com.blocker.engine.tamper.AccessibilityPauseState
 import com.blocker.ui.components.*
@@ -35,8 +35,7 @@ import com.blocker.ui.theme.NordicColors
 fun HomeScreen(
     repo: BlockerRepository,
     onNavigateToFocus: () -> Unit = {},
-    onNavigateToDeviceOwnerSetup: () -> Unit = {},
-    onNavigateToProtectionFinalConfirm: () -> Unit = {},
+    onNavigateToProtectionBriefing: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -139,18 +138,13 @@ fun HomeScreen(
 
         val haptics = LocalHapticFeedback.current
 
-        // Protection Mode Briefing Card (Shown prominently until user explicitly activates Protection Mode)
-        AnimatedVisibility(
-            visible = !protection.isActive,
-            enter = fadeIn() + expandVertically(),
-            exit = fadeOut() + shrinkVertically()
-        ) {
-            ProtectionBriefingCard(
-                onActivate = {
+        // Compact Protection Mode Off status card — opens dedicated full-screen briefing page
+        if (!protection.isActive) {
+            ProtectionOffStatusCard(
+                onReviewAndActivate = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onNavigateToProtectionFinalConfirm()
+                    onNavigateToProtectionBriefing()
                 },
-                onSetupDeviceOwnerFirst = onNavigateToDeviceOwnerSetup,
                 modifier = Modifier.padding(bottom = 14.dp)
             )
         }
@@ -947,211 +941,70 @@ private fun HealthPill(
 }
 
 @Composable
-private fun ProtectionBriefingCard(
-    onActivate: () -> Unit,
-    onSetupDeviceOwnerFirst: () -> Unit,
+private fun ProtectionOffStatusCard(
+    onReviewAndActivate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    var understoodChecked by remember { mutableStateOf(false) }
-
     Elevated3DCard(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(18.dp)
+        contentPadding = PaddingValues(16.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                RaisedSquirclePedestal(size = 42.dp) {
+                RaisedSquirclePedestal(size = 40.dp) {
                     Icon(
-                        imageVector = CyberIcons.ShieldCheck,
+                        painter = painterResource(id = R.drawable.ic_shield_cyber),
                         contentDescription = null,
                         tint = NordicColors.AccentPrimary,
-                        modifier = Modifier.size(22.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Ready to Activate Protection Mode",
+                        text = "Protection Mode is Off",
                         color = NordicColors.TextPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Tamper locks stay off until you confirm below.",
+                        text = "Review how protection works to activate it",
                         color = NordicColors.TextSecondary,
-                        fontSize = 12.sp
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
-
-            Divider(color = Color(0xFF33265A), thickness = 0.8.dp)
-
-            BriefingSectionRow(
-                icon = CyberIcons.Shield,
-                title = "Always-On Content Filtering",
-                description = "Blocks adult websites, restricted keywords, short-form feeds, and unapproved browsers automatically."
-            )
-            BriefingSectionRow(
-                icon = CyberIcons.Clock,
-                title = "24-Hour Anti-Tamper Waiting Period",
-                description = "Once enabled, turning Protection Mode off or unblocking a locked app requires completing a tamper-proof 24-hour cooldown."
-            )
-            BriefingSectionRow(
-                icon = CyberIcons.Lock,
-                title = "Uninstall & Settings Lock",
-                description = "Prevents force-stopping, clearing data, disabling Accessibility/Device Admin, or uninstalling Blocker while protected."
-            )
-            BriefingSectionRow(
-                icon = CyberIcons.Clock,
-                title = "10-Minute Filtering Pause",
-                description = "Lets you pause filtering briefly when needed without weakening uninstall protection."
-            )
-
-            Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = Color(0xFF1A1335),
-                border = BorderStroke(1.dp, Color(0xFF4C3B87).copy(alpha = 0.7f)),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Column(
-                    modifier = Modifier.padding(12.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    BriefingSectionRow(
-                        icon = CyberIcons.Code,
-                        title = "Optional Kernel Lock (Tip)",
-                        description = "USB Debugging is still unlocked right now if you want to set up optional ADB Device Owner first."
-                    )
-                    OutlinedButton(
-                        onClick = onSetupDeviceOwnerFirst,
-                        modifier = Modifier.fillMaxWidth().height(38.dp),
-                        shape = RoundedCornerShape(10.dp),
-                        border = BorderStroke(1.dp, Color(0xFF7C4DFF).copy(alpha = 0.75f)),
-                        contentPadding = PaddingValues(horizontal = 12.dp)
-                    ) {
-                        Text(
-                            text = "Set Up Device Owner First",
-                            color = Color(0xFFC4B5FD),
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Icon(
-                            imageVector = CyberIcons.ChevronRight,
-                            contentDescription = null,
-                            tint = Color(0xFFC4B5FD),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                }
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(Color(0xFF150F2B))
-                    .border(
-                        0.8.dp,
-                        if (understoodChecked) NordicColors.AccentPrimary.copy(alpha = 0.65f) else Color(0xFF3A2D63),
-                        RoundedCornerShape(10.dp)
-                    )
-                    .clickable { understoodChecked = !understoodChecked }
-                    .padding(horizontal = 10.dp, vertical = 10.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Checkbox(
-                    checked = understoodChecked,
-                    onCheckedChange = { understoodChecked = it },
-                    colors = CheckboxDefaults.colors(
-                        checkedColor = NordicColors.AccentPrimary,
-                        uncheckedColor = Color(0xFF8C80B8),
-                        checkmarkColor = Color.White
-                    )
-                )
-                Text(
-                    text = "I have read and understand how Protection Mode and the 24-hour waiting period work.",
-                    color = NordicColors.TextPrimary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.weight(1f)
-                )
             }
 
             Button(
-                onClick = onActivate,
-                enabled = understoodChecked,
-                shape = RoundedCornerShape(14.dp),
+                onClick = onReviewAndActivate,
+                shape = RoundedCornerShape(12.dp),
                 colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF8B5CF6),
-                    contentColor = Color.White,
-                    disabledContainerColor = Color(0xFF2B224D).copy(alpha = 0.5f),
-                    disabledContentColor = Color(0xFF9E94C4).copy(alpha = 0.6f)
+                    containerColor = Color(0xFF7C4DFF),
+                    contentColor = Color.White
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(44.dp)
             ) {
-                Icon(
-                    imageVector = CyberIcons.ShieldCheck,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
                 Text(
-                    text = "Activate Protection Mode",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                    text = "Review & Activate",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = CyberIcons.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
             }
-        }
-    }
-}
-
-@Composable
-private fun BriefingSectionRow(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    title: String,
-    description: String
-) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.Top,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color(0xFF8B5CF6).copy(alpha = 0.16f)),
-            contentAlignment = Alignment.Center
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = Color(0xFFC4B5FD),
-                modifier = Modifier.size(15.dp)
-            )
-        }
-        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = title,
-                color = NordicColors.TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold
-            )
-            Text(
-                text = description,
-                color = NordicColors.TextSecondary,
-                fontSize = 11.5.sp,
-                lineHeight = 16.sp
-            )
         }
     }
 }

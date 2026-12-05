@@ -8,7 +8,7 @@ This document contains release notes, changelogs, and notable changes for all re
 
 **Release Date:** December 5, 2026  
 **Version:** 1.0.7.2  
-**Build:** `versionCode`: `1007368` debug / `1107368` release (`versionName`: `"1.0.7.2"`)
+**Build:** `versionCode`: `1007370` debug / `1107370` release (`versionName`: `"1.0.7.2"`)
 
 ### Major Fixes & Enhancements:
 - **ANR-Free Accessibility Worker & Dedicated Priority Tamper Lane:**
@@ -30,11 +30,12 @@ This document contains release notes, changelogs, and notable changes for all re
   - Applied `AccentGlassPopup` / `GlassModalBottomSheet` royal-violet frosted-glass surfaces, specular rims, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop blur across all dialogs, bottom sheets, and floating overlays.
   - Added `OverlayBackdropBlur` (`AccessibilityService.takeScreenshot` with `canTakeScreenshot="true"`) to render real frosted-glass backdrop blur behind blocking modals and status pills on Android 11+ devices (including Infinix XOS and devices where cross-window blur is disabled), while suppressing duplicate HUD pills during full-screen blocking modals.
   - Expanded `bl_k.enc` to **226** encrypted keywords and cleaned version displays to `Version 1.0.7.2`.
-- **Two-Step Protection Activation & Dedicated Confirmation Screen:**
-  - Added `ProtectionFinalConfirmScreen` (`protection_final_confirm`) with **Confirm** and **Quit** actions before activating Protection Mode, backed by `ProtectionActivationFlow` and unit tests (`ProtectionActivationFlowTest`).
-- **Permission Auto-Return & Device Owner In-Place Button Muting:**
-  - Added `PermissionAutoReturnMonitor` to automatically return to Blocker's permission page immediately when a permission is granted in Android Settings.
-  - Added Device Owner in-place button muting with zero-stick `AccessibilityToggleMuteOverlay` (`"Muted by Kernel Lock"`), conditional debugging unlock gate (5-minute setup window before Device Owner, 15-minute typing-challenge unlock after), and `MonotonicClockGuard` across all duration timers.
+- **Two-Step Protection Activation & Dedicated Full-Screen NavHost Routes:**
+  - Moved Protection Mode briefing and final confirmation into dedicated full-screen `NavHost` destinations (`protection_briefing` -> `protection_final_confirm` with **Confirm** and **Quit**), keeping `HomeScreen` clean with a compact `"Protection Mode is Off"` card.
+- **Encrypted Adult APK/Clone Blocklist (`bl_p.enc`), WebAPK Filtering & DO Sideload Lock:**
+  - Added AES-256-GCM encrypted `bl_p.enc` (83 rules covering 32 adult apps and clone tokens) with `AdultAppBlockEngine` (`O(1)` exact + cached label/segment clone scanner + Device Owner package suspension) and synced 28 companion domains into `bl_d.enc` (**67,227** domains).
+  - Added standalone PWA / WebAPK (`org.chromium.webapk.*`, `com.sec.android.app.sbrowser.webapk.*`) label and in-page filtering.
+  - Added `UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY` under Release Device Owner lockdown, temporarily lifted during the 15-minute typing-challenge debugging/update window.
 - **Deliverables:**
   - `Blocker-debug-1.0.7.2.apk` and `Blocker-release-1.0.7.2.apk`.
 
@@ -59,11 +60,12 @@ This document contains release notes, changelogs, and notable changes for all re
   - Migrated blocklist assets to AES-256-GCM encryption: **67,218** unique domains (including StevenBlack `porn-only`, existing domains, and 153 curated Japanese/Arabic/Anime domains) and **148** keywords.
 - **WhatsApp Contact Integration:**
   - Added a WhatsApp "Contact Me" button with a custom SVG icon (`ic_whatsapp.xml`).
-- **Two-Step Protection Activation & Dedicated Confirmation Screen:**
-  - Added `ProtectionFinalConfirmScreen` (`protection_final_confirm`) with **Confirm** and **Quit** actions before activating Protection Mode, backed by `ProtectionActivationFlow` and unit tests (`ProtectionActivationFlowTest`).
-- **Permission Auto-Return & Device Owner In-Place Button Muting:**
-  - Added `PermissionAutoReturnMonitor` to automatically return to Blocker's permission page immediately when a permission is granted in Android Settings.
-  - Added Device Owner in-place button muting with zero-stick `AccessibilityToggleMuteOverlay` (`"Muted by Kernel Lock"`), conditional debugging unlock gate (5-minute setup window before Device Owner, 15-minute typing-challenge unlock after), and `MonotonicClockGuard` across all duration timers.
+- **Two-Step Protection Activation & Dedicated Full-Screen NavHost Routes:**
+  - Moved Protection Mode briefing and final confirmation into dedicated full-screen `NavHost` destinations (`protection_briefing` -> `protection_final_confirm` with **Confirm** and **Quit**), keeping `HomeScreen` clean with a compact `"Protection Mode is Off"` card.
+- **Encrypted Adult APK/Clone Blocklist (`bl_p.enc`), WebAPK Filtering & DO Sideload Lock:**
+  - Added AES-256-GCM encrypted `bl_p.enc` (83 rules covering 32 adult apps and clone tokens) with `AdultAppBlockEngine` (`O(1)` exact + cached label/segment clone scanner + Device Owner package suspension) and synced 28 companion domains into `bl_d.enc` (**67,227** domains).
+  - Added standalone PWA / WebAPK (`org.chromium.webapk.*`, `com.sec.android.app.sbrowser.webapk.*`) label and in-page filtering.
+  - Added `UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY` under Release Device Owner lockdown, temporarily lifted during the 15-minute typing-challenge debugging/update window.
 - **Deliverables:**
   - `Blocker-debug-1.0.7.1.apk` and `Blocker-release-1.0.7.1.apk`.
 

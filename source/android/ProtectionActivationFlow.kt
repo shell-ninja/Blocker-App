@@ -2,11 +2,12 @@ package com.blocker
 
 /**
  * Pure, framework-free state machine & persistence contract for the two-step
- * Protection Mode activation flow:
- * 1) Home Briefing -> navigate to `protection_final_confirm` (`isProtectionActive` stays false)
- * 2) Final Confirmation -> `Quit` keeps `isProtectionActive = false`, or
+ * dedicated full-screen Protection Mode activation flow:
+ * 1) Home -> tap "Review & Activate" -> `protection_briefing` (`isProtectionActive` stays false)
+ * 2) Briefing -> tap "Continue" -> `protection_final_confirm` (`isProtectionActive` stays false)
+ * 3) Final Confirmation -> `Quit` keeps `isProtectionActive = false`, or
  *                          `Confirm` sets `isProtectionActive = true` in both store & cache
- *                          and clears `protection_final_confirm` from the back stack.
+ *                          and pops both confirmation routes back to `home`.
  */
 interface ProtectionActivationBackend {
     var storeProtectionActive: Boolean
@@ -15,20 +16,29 @@ interface ProtectionActivationBackend {
 }
 
 object ProtectionRoutes {
-    const val DASHBOARD = "dashboard"
+    const val HOME = "home"
+    const val PROTECTION_BRIEFING = "protection_briefing"
     const val PROTECTION_FINAL_CONFIRM = "protection_final_confirm"
 }
 
 class ProtectionActivationController(
     private val backend: ProtectionActivationBackend
 ) {
-    private val _backStack = mutableListOf(ProtectionRoutes.DASHBOARD)
+    private val _backStack = mutableListOf(ProtectionRoutes.HOME)
     val backStack: List<String> get() = _backStack.toList()
-    val currentRoute: String get() = _backStack.lastOrNull() ?: ProtectionRoutes.DASHBOARD
+    val currentRoute: String get() = _backStack.lastOrNull() ?: ProtectionRoutes.HOME
     var exitedApp: Boolean = false
         private set
 
-    fun onTapProceedFromBriefing() {
+    fun onTapReviewAndActivate() {
+        exitedApp = false
+        if (_backStack.lastOrNull() != ProtectionRoutes.PROTECTION_BRIEFING) {
+            _backStack.add(ProtectionRoutes.PROTECTION_BRIEFING)
+        }
+        // Strictly keep protection OFF until Confirm is explicitly tapped
+    }
+
+    fun onContinueFromBriefing() {
         exitedApp = false
         if (_backStack.lastOrNull() != ProtectionRoutes.PROTECTION_FINAL_CONFIRM) {
             _backStack.add(ProtectionRoutes.PROTECTION_FINAL_CONFIRM)
@@ -36,13 +46,12 @@ class ProtectionActivationController(
         // Strictly keep protection OFF until Confirm is explicitly tapped
     }
 
-    fun onNavigateBackFromConfirm() {
-        if (_backStack.lastOrNull() == ProtectionRoutes.PROTECTION_FINAL_CONFIRM) {
+    fun onNavigateBack(): Boolean {
+        if (_backStack.size > 1) {
             _backStack.removeAt(_backStack.lastIndex)
+            return true
         }
-        if (_backStack.isEmpty()) {
-            _backStack.add(ProtectionRoutes.DASHBOARD)
-        }
+        return false
     }
 
     fun onQuitFromConfirm() {
@@ -54,8 +63,8 @@ class ProtectionActivationController(
         backend.cacheProtectionActive = true
         backend.storeProtectionActive = true
         backend.engageProtectionEngines()
-        // Pop protection_final_confirm inclusive so Back never returns to it
+        // Pop both protection_briefing and protection_final_confirm back to home
         _backStack.clear()
-        _backStack.add(ProtectionRoutes.DASHBOARD)
+        _backStack.add(ProtectionRoutes.HOME)
     }
 }

@@ -596,6 +596,13 @@ if "junit:junit" not in g:
         g,
         count=1,
     )
+if "navigation-compose" not in g:
+    g = re.sub(
+        r"(dependencies\s*\{)",
+        r"\1\n    implementation 'androidx.navigation:navigation-compose:2.7.7'",
+        g,
+        count=1,
+    )
 
 write(gr, g)
 
