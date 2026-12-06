@@ -307,7 +307,7 @@ class ScopedTamperGuardTest {
     }
 
     @Test
-    fun scenario13_deviceOwnerAndProtectionOn_allowsSettingsWithoutHomeKicks() {
+    fun scenario13_deviceOwnerAndProtectionOn_allowsAppInfoAndAdmin_whileBlockingAccessibility() {
         val appInfo = ScopedTamperGuard.evaluate(
             TamperEvalInput(
                 isDebugBuild = false,
@@ -342,6 +342,126 @@ class ScopedTamperGuardTest {
                 nodeText = "Blocker Use Blocker Blocker shortcut"
             )
         )
-        assertFalse(accessibility.isBlocked)
+        assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), accessibility)
+    }
+
+    @Test
+    fun scenario14_accessibilitySettingsFullPageBlock_excludesMainSettingsDashboardAndRespectsProtectionOff() {
+        // 1. Main Android & XOS Settings home dashboard (listing Accessibility alongside Battery/Display/Storage/Wi-Fi) -> NOT blocked
+        val stockDashboard = ScopedTamperGuard.evaluate(
+            TamperEvalInput(
+                isDebugBuild = false,
+                isProtectionActive = true,
+                eventPackage = "com.android.settings",
+                className = "com.android.settings.homepage.SettingsHomepageActivity",
+                windowTitle = "Settings",
+                nodeText = "Search settings Network & internet Wi-Fi Connected devices Battery Display Storage Sound & vibration Accessibility About phone"
+            )
+        )
+        assertFalse(stockDashboard.isBlocked)
+
+        val xosDashboard = ScopedTamperGuard.evaluate(
+            TamperEvalInput(
+                isDebugBuild = false,
+                isProtectionActive = true,
+                eventPackage = "com.transsion.settings",
+                className = "com.android.settings.SubSettings",
+                windowTitle = "Settings",
+                nodeText = "My Phone Wi-Fi SIM & network Display Storage Battery Sound & vibration Accessibility"
+            )
+        )
+        assertFalse(xosDashboard.isBlocked)
+
+        // 2. Top-level Accessibility, Downloaded/Installed Services, Search jump, Blocker detail & Stop dialog -> BLOCKED in Standard & DO & filtering pause
+        for (doLocked in listOf(false, true)) {
+            val topLevelA11y = ScopedTamperGuard.evaluate(
+                TamperEvalInput(
+                    isDebugBuild = false,
+                    isProtectionActive = true,
+                    isDeviceOwnerLocked = doLocked,
+                    eventPackage = "com.android.settings",
+                    className = "com.android.settings.accessibility.AccessibilitySettings",
+                    windowTitle = "Accessibility",
+                    nodeText = "Downloaded apps Screen readers Color and motion Interaction controls"
+                )
+            )
+            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), topLevelA11y)
+
+            val downloadedServices = ScopedTamperGuard.evaluate(
+                TamperEvalInput(
+                    isDebugBuild = false,
+                    isProtectionActive = true,
+                    isDeviceOwnerLocked = doLocked,
+                    eventPackage = "com.android.settings",
+                    className = "com.android.settings.SubSettings",
+                    windowTitle = "Downloaded apps",
+                    nodeText = "TalkBack Select to Speak Accessibility services Blocker"
+                )
+            )
+            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), downloadedServices)
+
+            val installedServices = ScopedTamperGuard.evaluate(
+                TamperEvalInput(
+                    isDebugBuild = false,
+                    isProtectionActive = true,
+                    isDeviceOwnerLocked = doLocked,
+                    eventPackage = "com.transsion.settings",
+                    className = "com.android.settings.SubSettings",
+                    windowTitle = "Installed services",
+                    nodeText = "Accessibility services Blocker"
+                )
+            )
+            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), installedServices)
+
+            val searchJump = ScopedTamperGuard.evaluate(
+                TamperEvalInput(
+                    isDebugBuild = false,
+                    isProtectionActive = true,
+                    isDeviceOwnerLocked = doLocked,
+                    isFilteringPaused = true,
+                    eventPackage = "com.google.android.settings.intelligence",
+                    className = "com.android.settings.SubSettings",
+                    windowTitle = "Accessibility",
+                    nodeText = "Downloaded apps TalkBack Screen readers"
+                )
+            )
+            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), searchJump)
+
+            val blockerDetail = ScopedTamperGuard.evaluate(
+                TamperEvalInput(
+                    isDebugBuild = false,
+                    isProtectionActive = true,
+                    isDeviceOwnerLocked = doLocked,
+                    eventPackage = "com.android.settings",
+                    className = "com.android.settings.accessibility.ToggleAccessibilityServicePreferenceFragment",
+                    nodeText = "Blocker Use Blocker Blocker shortcut"
+                )
+            )
+            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), blockerDetail)
+
+            val stopDialog = ScopedTamperGuard.evaluate(
+                TamperEvalInput(
+                    isDebugBuild = false,
+                    isProtectionActive = true,
+                    isDeviceOwnerLocked = doLocked,
+                    eventPackage = "com.android.settings",
+                    nodeText = "Stop Blocker? Tapping Stop will turn off Blocker Stop Cancel"
+                )
+            )
+            assertEquals(TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY), stopDialog)
+        }
+
+        // 3. Initial setup / Protection Mode OFF -> Accessibility Settings remain completely accessible
+        val setupOffA11y = ScopedTamperGuard.evaluate(
+            TamperEvalInput(
+                isDebugBuild = false,
+                isProtectionActive = false,
+                eventPackage = "com.android.settings",
+                className = "com.android.settings.accessibility.AccessibilitySettings",
+                windowTitle = "Accessibility",
+                nodeText = "Downloaded apps Blocker Use Blocker"
+            )
+        )
+        assertFalse(setupOffA11y.isBlocked)
     }
 }

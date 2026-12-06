@@ -577,18 +577,35 @@ class BlockerRepository(private val context: Context) {
             rawUrl = trimmed,
             nativeMatcher = { q ->
                 val nativeHit = com.blocker.NativeBlockerBridge.matchTextRule(q.toCharArray(), minOf(q.length, 2048))
-                nativeHit ?: EncryptedBlocklistLoader.findBlockedKeywordInText(q.lowercase(), customKeywords, whitelist)
+                val filteredNative = nativeHit?.takeUnless {
+                    EncryptedBlocklistLoader.isExcludedKeyword(it) ||
+                        EncryptedBlocklistLoader.isCoveredOnlyByExcludedDebuggingPhrases(q.lowercase(), it)
+                }
+                filteredNative ?: EncryptedBlocklistLoader.findBlockedKeywordInText(q.lowercase(), customKeywords, whitelist)
             },
             customKeywordHit = { t ->
                 EncryptedBlocklistLoader.findBlockedKeywordInText(t, customKeywords, whitelist)
             },
             whitelistShieldedCheck = { t, rule ->
-                EncryptedBlocklistLoader.isMatchShieldedByWhitelist(t, rule, whitelist)
+                EncryptedBlocklistLoader.isExcludedKeyword(rule) ||
+                    EncryptedBlocklistLoader.isMatchShieldedByWhitelist(t, rule, whitelist) ||
+                    EncryptedBlocklistLoader.isCoveredOnlyByExcludedDebuggingPhrases(t, rule)
             }
         )
         if (safeSearchHit != null) return true
-        return com.blocker.NativeBlockerBridge.isUrlBlocked(trimmed) ||
-            com.blocker.NativeBlockerBridge.isTextBlocked(trimmed)
+        if (com.blocker.NativeBlockerBridge.isUrlBlocked(trimmed)) return true
+        val directNativeTextRule = com.blocker.NativeBlockerBridge.matchTextRule(trimmed.toCharArray(), minOf(trimmed.length, 2048))
+        if (directNativeTextRule != null &&
+            !EncryptedBlocklistLoader.isExcludedKeyword(directNativeTextRule) &&
+            !EncryptedBlocklistLoader.isMatchShieldedByWhitelist(trimmed.lowercase(), directNativeTextRule, whitelist) &&
+            !EncryptedBlocklistLoader.isCoveredOnlyByExcludedDebuggingPhrases(trimmed.lowercase(), directNativeTextRule)
+        ) {
+            return true
+        }
+        return com.blocker.NativeBlockerBridge.matchTextRule(trimmed.toCharArray(), minOf(trimmed.length, 2048)) == null &&
+            com.blocker.NativeBlockerBridge.isTextBlocked(trimmed) &&
+            !EncryptedBlocklistLoader.isExcludedKeyword(trimmed) &&
+            EncryptedBlocklistLoader.buildExcludedDebuggingRanges(trimmed.lowercase()).isEmpty()
     }
 
     fun refreshStats() {

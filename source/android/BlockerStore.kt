@@ -46,7 +46,16 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Keywords this app used to ship. They are dropped from saved lists without the delay timer. */
-private val RETIRED_KEYWORDS = setOf("usb debugging", "oem unlocking", "oem unlock", "bare")
+private val RETIRED_KEYWORDS = setOf(
+    "usb debugging",
+    "wireless debugging",
+    "wireless adb",
+    "usb debug",
+    "wireless debug",
+    "oem unlocking",
+    "oem unlock",
+    "bare"
+)
 
 data class PasswordRuleCheck(
     val minLength: Boolean,
@@ -795,9 +804,21 @@ object BlockerStore {
         val bytes = md.digest(input.toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }
     }
-    fun set(c: Context, key: String): Set<String> = prefs(c).getStringSet(key, emptySet())?.toSet() ?: emptySet()
+    fun set(c: Context, key: String): Set<String> {
+        val raw = prefs(c).getStringSet(key, emptySet())?.toSet() ?: emptySet()
+        return if (key == "keywords") {
+            raw.filterNot { it.trim().lowercase(java.util.Locale.ROOT) in RETIRED_KEYWORDS }.toSet()
+        } else {
+            raw
+        }
+    }
     fun putSet(c: Context, key: String, v: Set<String>) {
-        prefs(c).edit().putStringSet(key, v).apply()
+        val cleaned = if (key == "keywords") {
+            v.filterNot { it.trim().lowercase(java.util.Locale.ROOT) in RETIRED_KEYWORDS }.toSet()
+        } else {
+            v
+        }
+        prefs(c).edit().putStringSet(key, cleaned).apply()
         if (key == "domains" || key == "keywords") {
             syncBinaryBlocklist(c)
         }
