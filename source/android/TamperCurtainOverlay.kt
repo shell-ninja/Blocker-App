@@ -42,7 +42,6 @@ object TamperGuardPolicy {
     var lastTamperHomeKickElapsedMs: Long = 0L
 
     private fun hasProtectionOrSessionLock(context: Context): Boolean {
-        if (BuildConfig.DEBUG) return false
         if (ProtectionStateCache.isProtectionActiveNow(context)) return true
         if (BlockerStore.focusActive(context)) return true
         if (BlockerStore.studyActive(context)) return true
@@ -335,19 +334,8 @@ object TamperGuardPolicy {
      * Legacy combined check kept synced cleanly via [isTimeLockActive] and [isDebuggingLockActive].
      */
 
-    fun isSettingsPackage(pkg: String?, extraDiscovered: Set<String> = emptySet()): Boolean {
-        if (pkg.isNullOrEmpty()) return false
-        if (pkg in STATIC_SETTINGS_PACKAGES || pkg in extraDiscovered) return true
-        val lower = pkg.lowercase()
-        return lower.contains("settings") ||
-            lower.contains("securitycenter") ||
-            lower.contains("safecenter") ||
-            lower.contains("phonemaster") ||
-            lower.contains("phonemanager") ||
-            lower.contains("ossettingsext") ||
-            lower.contains("scorpio") ||
-            lower.contains("securitycom")
-    }
+    fun isSettingsPackage(pkg: String?, extraDiscovered: Set<String> = emptySet()): Boolean =
+        OemPackageResolver.isSettingsPackagePure(pkg, extraDiscovered)
 
     fun isDateTimeClassName(cls: String?): Boolean {
         if (cls.isNullOrBlank()) return false

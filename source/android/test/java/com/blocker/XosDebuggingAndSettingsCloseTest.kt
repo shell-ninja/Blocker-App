@@ -40,13 +40,13 @@ class XosDebuggingAndSettingsCloseTest {
         assertFalse(delayedKillPkgs.contains("com.android.systemui"))
         assertFalse(delayedKillPkgs.contains("com.blocker"))
 
-        // Rapid retry within 350ms cooldown is suppressed
+        // Rapid retry within 250ms cooldown is suppressed
         val throttledEvents = mutableListOf<String>()
         val secondTs = ScopedTamperGuard.executeAccessibilitySettingsKick(
             isStopDialog = false,
             settingsPkg = "com.android.settings",
             ownPackage = "com.blocker",
-            nowElapsedMs = 1_250L,
+            nowElapsedMs = 1_150L,
             lastKickElapsedMs = firstTs,
             clickStopDialogCancel = { throttledEvents.add("cancel") },
             performBack = { throttledEvents.add("back") },
@@ -56,20 +56,20 @@ class XosDebuggingAndSettingsCloseTest {
         assertEquals(firstTs, secondTs)
         assertTrue(throttledEvents.isEmpty())
 
-        // After >= 350ms without stop dialog: skips Cancel, still calls BACK -> HOME -> 180ms kill
+        // After >= 250ms without stop dialog: skips Cancel, still calls BACK -> HOME -> 180ms kill
         val thirdEvents = mutableListOf<String>()
         val thirdTs = ScopedTamperGuard.executeAccessibilitySettingsKick(
             isStopDialog = false,
             settingsPkg = "com.android.settings",
             ownPackage = "com.blocker",
-            nowElapsedMs = 1_360L,
+            nowElapsedMs = 1_260L,
             lastKickElapsedMs = firstTs,
             clickStopDialogCancel = { thirdEvents.add("cancel") },
             performBack = { thirdEvents.add("back") },
             performHome = { thirdEvents.add("home") },
             scheduleBackgroundKill = { _, _ -> thirdEvents.add("schedule_kill") }
         )
-        assertEquals(1_360L, thirdTs)
+        assertEquals(1_260L, thirdTs)
         assertEquals(listOf("back", "home", "schedule_kill"), thirdEvents)
     }
 

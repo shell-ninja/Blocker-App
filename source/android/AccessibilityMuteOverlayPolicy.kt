@@ -43,6 +43,7 @@ object AccessibilityMuteOverlayPolicy {
      * rootInActiveWindow belonging to a verified Settings package on Blocker's Accessibility detail screen,
      * and the "Use Blocker" toggle visible on screen.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun shouldShowMuteOverlay(
         isDebugBuild: Boolean,
         isProtectionActive: Boolean,
@@ -55,7 +56,7 @@ object AccessibilityMuteOverlayPolicy {
         appPackageLower: String = "com.blocker",
         isToggleVisibleOnScreen: Boolean
     ): Boolean {
-        if (isDebugBuild || !isProtectionActive || !isDeviceOwner || !isScreenInteractive || !hasActiveRoot) {
+        if (!isProtectionActive || !isDeviceOwner || !isScreenInteractive || !hasActiveRoot) {
             return false
         }
         val rootPkg = activeRootPackage?.trim()?.lowercase().orEmpty()

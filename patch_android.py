@@ -189,6 +189,24 @@ if "BlockerAccessibilityService" not in t:
             <action android:name="android.settings.SETTINGS"/>
         </intent>
         <intent>
+            <action android:name="android.settings.ACCESSIBILITY_SETTINGS"/>
+        </intent>
+        <intent>
+            <action android:name="android.settings.SECURITY_SETTINGS"/>
+        </intent>
+        <intent>
+            <action android:name="android.settings.DATE_SETTINGS"/>
+        </intent>
+        <intent>
+            <action android:name="com.android.phone.EmergencyDialer.DIAL"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.CALL_EMERGENCY"/>
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.DIAL"/>
+        </intent>
+        <intent>
             <action android:name="android.settings.APPLICATION_DETAILS_SETTINGS"/>
             <data android:scheme="package"/>
         </intent>
@@ -308,6 +326,20 @@ if "</queries>" in t:
                 f'            <action android:name="android.intent.action.VIEW" />\n'
                 f'            <category android:name="android.intent.category.BROWSABLE" />\n'
                 f'            <data android:scheme="{scheme}" />\n'
+                f'        </intent>'
+            )
+    for action_name in (
+        "android.settings.ACCESSIBILITY_SETTINGS",
+        "android.settings.SECURITY_SETTINGS",
+        "android.settings.DATE_SETTINGS",
+        "com.android.phone.EmergencyDialer.DIAL",
+        "android.intent.action.CALL_EMERGENCY",
+        "android.intent.action.DIAL",
+    ):
+        if action_name not in t:
+            query_additions.append(
+                f'        <intent>\n'
+                f'            <action android:name="{action_name}" />\n'
                 f'        </intent>'
             )
     if query_additions:
@@ -571,8 +603,10 @@ g = re.sub(r'abiFilters\s+"armeabi-v7a",\s*"arm64-v8a"(?!,\s*"x86_64")', 'abiFil
 if "buildConfig true" not in g:
     g = re.sub(r"(buildFeatures\s*\{[^}]*)", r'\1\n        buildConfig true', g, count=1)
 if 'buildConfigField "boolean", "IS_DEBUG_TIMER"' not in g:
-    g = re.sub(r"(debug\s*\{[^}]*)", r'\1\n            buildConfigField "boolean", "IS_DEBUG_TIMER", "true"\n            buildConfigField "long", "DEBUG_UNLOCK_DURATION_MS", "3000L"', g, count=1)
+    g = re.sub(r"(debug\s*\{[^}]*)", r'\1\n            buildConfigField "boolean", "IS_DEBUG_TIMER", "true"\n            buildConfigField "long", "DEBUG_UNLOCK_DURATION_MS", "5000L"', g, count=1)
     g = re.sub(r"(release\s*\{[^}]*)", r'\1\n            buildConfigField "boolean", "IS_DEBUG_TIMER", "false"\n            buildConfigField "long", "DEBUG_UNLOCK_DURATION_MS", "60000L"', g, count=1)
+else:
+    g = g.replace('buildConfigField "long", "DEBUG_UNLOCK_DURATION_MS", "3000L"', 'buildConfigField "long", "DEBUG_UNLOCK_DURATION_MS", "5000L"')
 if "copyBgPattern" not in g:
     copy_bg_task = """
 tasks.register("copyBgPattern", Copy) {

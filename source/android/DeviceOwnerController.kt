@@ -28,7 +28,7 @@ object DeviceOwnerController {
     }.getOrDefault(false)
 
     fun isActiveMaxLockdown(context: Context): Boolean =
-        !BuildConfig.DEBUG && isDeviceOwner(context) && isMaxLockdownActive
+        isDeviceOwner(context) && isMaxLockdownActive
 
     private fun unknownSourcesRestriction(): String =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -38,32 +38,29 @@ object DeviceOwnerController {
             UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES
         }
 
+    @Suppress("UNUSED_PARAMETER")
     fun shouldEnforceUnknownSourcesRestriction(
         isDebugBuild: Boolean,
         isDeviceOwner: Boolean,
         isProtectionActive: Boolean,
         isDo15MinWindowActive: Boolean
-    ): Boolean = !isDebugBuild && isDeviceOwner && isProtectionActive && !isDo15MinWindowActive
+    ): Boolean = isDeviceOwner && isProtectionActive && !isDo15MinWindowActive
 
+    @Suppress("UNUSED_PARAMETER")
     fun shouldLiftUnknownSourcesRestrictionForWindow(
         isDebugBuild: Boolean,
         isDeviceOwner: Boolean,
         isDo15MinWindowActive: Boolean
-    ): Boolean = !isDebugBuild && isDeviceOwner && isDo15MinWindowActive
+    ): Boolean = isDeviceOwner && isDo15MinWindowActive
 
     /**
-     * Release-only high-security Device Owner lockdown.
+     * High-security Device Owner lockdown (active in both Release and Debug).
      * Enforces uninstall block, user control disable (blocks Force Stop / Clear Data / RAM cleaners),
      * Date & Time lock + auto-time, USB/Wireless Debugging lock, and unknown-source APK sideloading lock.
      */
     fun applyMaxLockdown(context: Context, blockedPackages: Set<String> = BlockerStore.set(context, "apps")) {
         if (!isDeviceOwner(context)) {
             isMaxLockdownActive = false
-            return
-        }
-        val isRelease = !BuildConfig.DEBUG
-        if (!isRelease) {
-            releaseProtectionPolicies(context, blockedPackages)
             return
         }
         if (!ProtectionStateCache.isProtectionActiveNow(context)) {
@@ -108,7 +105,7 @@ object DeviceOwnerController {
      * Uninstall, Force Stop, Clear Data, Device Admin, or Date & Time locks.
      */
     fun setDebuggingAllowedTemporarily(context: Context, allowed: Boolean) {
-        if (!isDeviceOwner(context) || BuildConfig.DEBUG) return
+        if (!isDeviceOwner(context)) return
         val dpm = dpm(context) ?: return
         val admin = adminComponent(context)
         val sideloadRestriction = unknownSourcesRestriction()
@@ -125,7 +122,7 @@ object DeviceOwnerController {
      * and DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY plus belt-and-suspenders global flags.
      */
     fun enforceDebuggingAndSideloadLockdownNow(context: Context) {
-        if (!isDeviceOwner(context) || BuildConfig.DEBUG) return
+        if (!isDeviceOwner(context)) return
         if (!ProtectionStateCache.isProtectionActiveNow(context)) return
         val dpm = dpm(context) ?: return
         val admin = adminComponent(context)

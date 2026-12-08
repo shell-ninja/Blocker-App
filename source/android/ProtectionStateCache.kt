@@ -151,6 +151,9 @@ object ProtectionStateCache {
                 .putBoolean("active", active)
                 .commit()
         }
+        if (!active) {
+            runCatching { AccessibilityPenaltyController.clearAll(context) }
+        }
     }
 
     fun setFilteringPauseDeadline(context: Context, deadlineEpochMs: Long) {

@@ -40,6 +40,27 @@ object TypingChallengeEngine {
         PENDING
     }
 
+    enum class CharRenderState {
+        COMPLETED_MATCH,
+        ACTIVE_CORRECT,
+        ACTIVE_MISTYPED,
+        ACTIVE_UNTYPED,
+        COMPLETED_MISMATCH,
+        UPCOMING
+    }
+
+    data class WordVisualState(
+        val index: Int,
+        val targetWord: String,
+        val typedSegment: String,
+        val isCompleted: Boolean,
+        val isFocused: Boolean,
+        val isUpcoming: Boolean,
+        val hasMismatch: Boolean,
+        val charStates: List<CharRenderState>,
+        val overflowTyped: String = ""
+    )
+
     data class Challenge(
         val words: List<String>,
         val paragraph: String,
@@ -50,16 +71,23 @@ object TypingChallengeEngine {
         val wordStatuses: List<WordStatus>,
         val matchedWordCount: Int,
         val totalWordCount: Int,
-        val isExactMatch: Boolean
+        val isExactMatch: Boolean,
+        val activeWordIndex: Int = 0,
+        val currentWordInput: String = "",
+        val wordVisualStates: List<WordVisualState> = emptyList()
     )
 
     private val secureRandom = SecureRandom()
 
     /**
-     * Generates a fresh shuffled paragraph of 38-42 words (~260-310 chars) using SecureRandom.
+     * Generates a fresh shuffled paragraph using SecureRandom with word count controlled
+     * by [BuildPolicyConfig.typingChallengeWordCount] (40 in Release, 10 in Debug).
      */
-    fun generateChallenge(random: SecureRandom = secureRandom): Challenge {
-        val wordCount = MIN_WORDS + random.nextInt(MAX_WORDS - MIN_WORDS + 1)
+    fun generateChallenge(
+        random: SecureRandom = secureRandom,
+        wordCount: Int = BuildPolicyConfig.typingChallengeWordCount()
+    ): Challenge {
+        val safeCount = wordCount.coerceIn(1, WORD_POOL.size)
         val poolCopy = WORD_POOL.toMutableList()
         // Fisher-Yates shuffle using SecureRandom
         for (i in poolCopy.size - 1 downTo 1) {
@@ -68,7 +96,7 @@ object TypingChallengeEngine {
             poolCopy[i] = poolCopy[j]
             poolCopy[j] = tmp
         }
-        val selected = poolCopy.take(wordCount)
+        val selected = poolCopy.take(safeCount)
         return Challenge(
             words = selected,
             paragraph = selected.joinToString(" ")
@@ -84,55 +112,171 @@ object TypingChallengeEngine {
         return addedChars > 2
     }
 
+    private val MULTI_SPACE_REGEX = Regex(" +")
+
     /**
-     * Computes real-time word-level progress for visual green/violet/red rendering.
+     * Computes deterministic word- and character-level progress for visual rendering.
+     * Trailing spaces and duplicate consecutive spaces never evaluate an empty string as
+     * a mismatch against the next word or advance focus past the word currently being typed.
      */
     fun evaluateProgress(challenge: Challenge, typedInput: String): ChallengeProgress {
         val targetWords = challenge.words
-        if (typedInput == challenge.paragraph) {
+        if (targetWords.isEmpty()) {
+            return ChallengeProgress(
+                wordStatuses = emptyList(),
+                matchedWordCount = 0,
+                totalWordCount = 0,
+                isExactMatch = typedInput.isBlank(),
+                activeWordIndex = 0,
+                currentWordInput = "",
+                wordVisualStates = emptyList()
+            )
+        }
+
+        val leadingTrimmed = typedInput.dropWhile { it == ' ' }
+        val endsWithSpace = leadingTrimmed.endsWith(' ')
+        val trimmedContent = leadingTrimmed.trimEnd(' ')
+        val typedTokens = if (trimmedContent.isEmpty()) {
+            emptyList()
+        } else {
+            trimmedContent.split(MULTI_SPACE_REGEX)
+        }
+
+        val isExactMatch = typedInput == challenge.paragraph || typedTokens == targetWords
+        if (isExactMatch) {
+            val allMatchedStates = targetWords.mapIndexed { idx, w ->
+                WordVisualState(
+                    index = idx,
+                    targetWord = w,
+                    typedSegment = w,
+                    isCompleted = true,
+                    isFocused = false,
+                    isUpcoming = false,
+                    hasMismatch = false,
+                    charStates = List(w.length) { CharRenderState.COMPLETED_MATCH }
+                )
+            }
             return ChallengeProgress(
                 wordStatuses = List(targetWords.size) { WordStatus.MATCHED },
                 matchedWordCount = targetWords.size,
                 totalWordCount = targetWords.size,
-                isExactMatch = true
+                isExactMatch = true,
+                activeWordIndex = targetWords.lastIndex,
+                currentWordInput = targetWords.last(),
+                wordVisualStates = allMatchedStates
             )
         }
 
-        val endsWithSpace = typedInput.endsWith(' ')
-        val typedTokens = if (typedInput.isEmpty()) {
-            emptyList()
+        val activeWordIndex: Int
+        val currentWordInput: String
+        if (typedTokens.isEmpty()) {
+            activeWordIndex = 0
+            currentWordInput = ""
+        } else if (endsWithSpace) {
+            activeWordIndex = typedTokens.size.coerceAtMost(targetWords.lastIndex)
+            currentWordInput = if (typedTokens.size > targetWords.lastIndex) {
+                typedTokens.getOrElse(activeWordIndex) { "" }
+            } else {
+                ""
+            }
         } else {
-            typedInput.split(' ')
+            activeWordIndex = typedTokens.lastIndex.coerceAtMost(targetWords.lastIndex)
+            currentWordInput = typedTokens.getOrElse(activeWordIndex) { "" }
         }
 
         val statuses = MutableList(targetWords.size) { WordStatus.PENDING }
+        val visualStates = ArrayList<WordVisualState>(targetWords.size)
         var matched = 0
 
         for (i in targetWords.indices) {
-            if (i >= typedTokens.size) {
-                if (i == typedTokens.size && endsWithSpace) {
-                    statuses[i] = WordStatus.CURRENT
-                } else if (typedTokens.isEmpty() && i == 0) {
-                    statuses[0] = WordStatus.CURRENT
-                }
-                continue
-            }
-            val token = typedTokens[i]
             val target = targetWords[i]
-            val isCompletedWord = i < typedTokens.lastIndex || endsWithSpace
-            if (isCompletedWord) {
-                if (token == target) {
-                    statuses[i] = WordStatus.MATCHED
-                    matched++
-                } else {
-                    statuses[i] = WordStatus.MISMATCH
+            when {
+                i < activeWordIndex -> {
+                    val tok = typedTokens.getOrElse(i) { "" }
+                    val exact = tok == target
+                    if (exact) {
+                        matched++
+                        statuses[i] = WordStatus.MATCHED
+                        visualStates.add(
+                            WordVisualState(
+                                index = i,
+                                targetWord = target,
+                                typedSegment = tok,
+                                isCompleted = true,
+                                isFocused = false,
+                                isUpcoming = false,
+                                hasMismatch = false,
+                                charStates = List(target.length) { CharRenderState.COMPLETED_MATCH }
+                            )
+                        )
+                    } else {
+                        val charStates = List(target.length) { c ->
+                            if (c < tok.length && tok[c] == target[c]) {
+                                CharRenderState.COMPLETED_MATCH
+                            } else {
+                                CharRenderState.COMPLETED_MISMATCH
+                            }
+                        }
+                        val overflow = if (tok.length > target.length) tok.substring(target.length) else ""
+                        statuses[i] = WordStatus.MISMATCH
+                        visualStates.add(
+                            WordVisualState(
+                                index = i,
+                                targetWord = target,
+                                typedSegment = tok,
+                                isCompleted = true,
+                                isFocused = false,
+                                isUpcoming = false,
+                                hasMismatch = true,
+                                charStates = charStates,
+                                overflowTyped = overflow
+                            )
+                        )
+                    }
                 }
-            } else {
-                // Currently typing word i
-                if (target.startsWith(token)) {
-                    statuses[i] = WordStatus.CURRENT
-                } else {
-                    statuses[i] = WordStatus.MISMATCH
+                i == activeWordIndex -> {
+                    val tok = currentWordInput
+                    var anyMistyped = tok.length > target.length
+                    val charStates = List(target.length) { c ->
+                        if (c >= tok.length) {
+                            CharRenderState.ACTIVE_UNTYPED
+                        } else if (tok[c] == target[c]) {
+                            CharRenderState.ACTIVE_CORRECT
+                        } else {
+                            anyMistyped = true
+                            CharRenderState.ACTIVE_MISTYPED
+                        }
+                    }
+                    val overflow = if (tok.length > target.length) tok.substring(target.length) else ""
+                    statuses[i] = if (anyMistyped) WordStatus.MISMATCH else WordStatus.CURRENT
+                    visualStates.add(
+                        WordVisualState(
+                            index = i,
+                            targetWord = target,
+                            typedSegment = tok,
+                            isCompleted = false,
+                            isFocused = true,
+                            isUpcoming = false,
+                            hasMismatch = anyMistyped,
+                            charStates = charStates,
+                            overflowTyped = overflow
+                        )
+                    )
+                }
+                else -> {
+                    statuses[i] = WordStatus.PENDING
+                    visualStates.add(
+                        WordVisualState(
+                            index = i,
+                            targetWord = target,
+                            typedSegment = "",
+                            isCompleted = false,
+                            isFocused = false,
+                            isUpcoming = true,
+                            hasMismatch = false,
+                            charStates = List(target.length) { CharRenderState.UPCOMING }
+                        )
+                    )
                 }
             }
         }
@@ -141,7 +285,10 @@ object TypingChallengeEngine {
             wordStatuses = statuses,
             matchedWordCount = matched,
             totalWordCount = targetWords.size,
-            isExactMatch = false
+            isExactMatch = false,
+            activeWordIndex = activeWordIndex,
+            currentWordInput = currentWordInput,
+            wordVisualStates = visualStates
         )
     }
 

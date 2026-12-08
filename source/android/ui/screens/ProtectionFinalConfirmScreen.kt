@@ -30,6 +30,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blocker.BuildConfig
 import com.blocker.R
 import com.blocker.ui.components.AccentGlassColors
 import com.blocker.ui.components.BackgroundPatternCache
@@ -161,8 +162,14 @@ fun ProtectionFinalConfirmScreen(
                     )
                     ConfirmBulletRow(
                         imageVector = CyberIcons.Clock,
-                        text = "Turning Protection Mode off later requires completing the 24-hour tamper-proof waiting period."
+                        text = if (BuildConfig.DEBUG) {
+                            "Turning Protection Mode off later requires completing the 5-second Debug test cooldown (24 hours in Release)."
+                        } else {
+                            "Turning Protection Mode off later requires completing the 24-hour tamper-proof waiting period."
+                        }
                     )
+
+                    CriticalAntiTamperWarningBox(isDebugBuild = BuildConfig.DEBUG)
                 }
             }
 
@@ -277,5 +284,109 @@ private fun ConfirmBulletRow(
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
+    }
+}
+
+@Composable
+private fun CriticalAntiTamperWarningBox(
+    isDebugBuild: Boolean
+) {
+    val warningShape = RoundedCornerShape(16.dp)
+    val bullets = remember(isDebugBuild) {
+        if (isDebugBuild) {
+            listOf(
+                "All production anti-tamper locks are ACTIVE in this Debug build using shortened test timers:",
+                "Protection unlock cooldown: 5 seconds (24 hours in Release).",
+                "Debugging typing challenge: 10 words (40 words in Release).",
+                "Accessibility tamper penalty: 1-minute Settings lock, and at Stage 4 a 1-minute phone lockout (preventing unlock) followed by 1-minute Total Focus Mode blocking ALL apps including system apps."
+            )
+        } else {
+            listOf(
+                "Disabling Protection Mode requires a strict 24-hour unlock cooldown.",
+                "Unlocking USB/Wireless debugging requires completing the full 40-word typing challenge.",
+                "Tampering with Accessibility Settings immediately locks your phone and blocks the Settings app for 15 minutes.",
+                "After 3 repeated warnings (Stage 4), Blocker will lock your phone and prevent unlocking for 15 minutes, and activate 1-hour Total Focus Mode blocking ALL apps — including system apps (only emergency calls remain accessible)."
+            )
+        }
+    }
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(warningShape)
+            .background(Color(0xFF2D0A14))
+            .background(Color(0x38FF2E4C))
+            .border(1.5.dp, Color(0xFFFF3B57), warningShape)
+            .padding(horizontal = 14.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(9.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0x38FF3B57))
+                    .border(1.dp, Color(0x88FF3B57), RoundedCornerShape(8.dp)),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(id = R.drawable.ic_shield_info),
+                    contentDescription = null,
+                    tint = Color(0xFFFF3B57),
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+            Text(
+                text = "CRITICAL ANTI-TAMPER WARNING",
+                color = Color(0xFFFF5C75),
+                fontSize = 12.5.sp,
+                fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.4.sp
+            )
+        }
+
+        if (isDebugBuild) {
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(Color(0x47FF3B57))
+                    .border(1.dp, Color(0xAAFF3B57), RoundedCornerShape(6.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+            ) {
+                Text(
+                    text = "DEBUG MODE — FULL STRICTNESS ACTIVE (TEST TIMERS)",
+                    color = Color(0xFFFFE4E8),
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
+
+        bullets.forEach { bullet ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 6.dp)
+                        .size(5.dp)
+                        .clip(RoundedCornerShape(3.dp))
+                        .background(Color(0xFFFF5C75))
+                )
+                Text(
+                    text = bullet,
+                    color = Color(0xFFFFEEF0),
+                    fontSize = 12.sp,
+                    lineHeight = 17.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
     }
 }

@@ -27,7 +27,9 @@ class BootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_USER_PRESENT
         ) {
+            OemPackageResolver.init(context)
             MonotonicClockGuard.onBootCompleted(context)
+            AccessibilityPenaltyController.reconcile(context)
             TamperGuardPolicy.scheduleAdbRelockAlarmIfNeeded(context)
             ProtectionWatchdogWorker.schedule(context)
             val pauseSnap = com.blocker.engine.tamper.AccessibilityPauseState.load(context)

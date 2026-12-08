@@ -165,8 +165,8 @@ class AdultAppBlockEngineTest {
             )
         )
 
-        // Debug build or non-DO -> NOT enforced
-        assertFalse(
+        // Debug build with DO & Protection active -> full strictness still enforced; non-DO -> NOT enforced
+        assertTrue(
             DeviceOwnerController.shouldEnforceUnknownSourcesRestriction(
                 isDebugBuild = true,
                 isDeviceOwner = true,

@@ -58,6 +58,7 @@ object DebuggingEnforcementController {
     /**
      * Pure testable decision function for Tier 3 Standard Mode fallback.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun evaluateStandardModeEnforcement(
         isDebugBuild: Boolean,
         isDebuggingLockActive: Boolean,
@@ -67,7 +68,6 @@ object DebuggingEnforcementController {
         autoDisableTimedOutOrFailed: Boolean,
         isManualDevOptionsAllowed: Boolean
     ): StandardEnforcementAction {
-        if (isDebugBuild) return StandardEnforcementAction.NONE
         if (!isDebuggingLockActive || !isAnyDebuggingOn) {
             return StandardEnforcementAction.CLEAR_GATE_AND_LOCK_DEV_OPTIONS
         }
@@ -81,7 +81,6 @@ object DebuggingEnforcementController {
     }
 
     fun shouldTemporarilyAllowDeveloperOptionsForShutoff(context: Context): Boolean {
-        if (BuildConfig.DEBUG) return false
         if (!isDeveloperOptionsAllowedForShutoff) return false
         if (!TamperGuardPolicy.isDebuggingLockActive(context) || !isAnyDebuggingOn(context)) {
             isDeveloperOptionsAllowedForShutoff = false
@@ -114,7 +113,6 @@ object DebuggingEnforcementController {
         forceAutoDisableRetry: Boolean = false
     ) {
         val appCtx = context.applicationContext
-        if (BuildConfig.DEBUG) return
 
         if (!TamperGuardPolicy.isDebuggingLockActive(appCtx)) {
             clearGateAndLockDeveloperOptions(appCtx, kickHomeIfInDevOptions = false)
@@ -189,7 +187,6 @@ object DebuggingEnforcementController {
      */
     fun showUnbypassableEnforcementGate(context: Context) {
         val appCtx = context.applicationContext
-        if (BuildConfig.DEBUG) return
         if (!TamperGuardPolicy.isDebuggingLockActive(appCtx) || !isAnyDebuggingOn(appCtx)) {
             clearGateAndLockDeveloperOptions(appCtx, kickHomeIfInDevOptions = true)
             return
@@ -207,7 +204,6 @@ object DebuggingEnforcementController {
      */
     fun enterManualDeveloperOptionsShutoff(context: Context) {
         val appCtx = context.applicationContext
-        if (BuildConfig.DEBUG) return
         if (!isAnyDebuggingOn(appCtx) || !TamperGuardPolicy.isDebuggingLockActive(appCtx)) {
             clearGateAndLockDeveloperOptions(appCtx, kickHomeIfInDevOptions = true)
             return
@@ -240,7 +236,7 @@ object DebuggingEnforcementController {
         setEnforcementGatePending(appCtx, false)
         TamperCurtainOverlay.dismissAdbLockdownShield(appCtx)
         BlockerAccessibilityService.stopAutoDisableAdbFlow()
-        if (kickHomeIfInDevOptions && wasAllowed && !BuildConfig.DEBUG && TamperGuardPolicy.isDebuggingLockActive(appCtx)) {
+        if (kickHomeIfInDevOptions && wasAllowed && TamperGuardPolicy.isDebuggingLockActive(appCtx)) {
             BlockerAccessibilityService.instance?.reLockDeveloperOptionsAfterShutoff()
         }
     }

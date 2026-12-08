@@ -16,12 +16,21 @@ object ScopedTamperGuard {
         "com.transsion.settings",
         "com.transsion.ossettingsext",
         "com.transsion.appmanager",
+        "com.transsion.phonemaster",
+        "com.transsion.phonemanager",
         "com.samsung.android.settings",
         "com.miui.settings",
+        "com.miui.securitycenter",
         "com.coloros.settings",
+        "com.coloros.safecenter",
         "com.oplus.settings",
+        "com.oplus.safecenter",
         "com.vivo.settings",
+        "com.vivo.safecenter",
+        "com.iqoo.secure",
         "com.huawei.settings",
+        "com.huawei.systemmanager",
+        "com.hihonor.systemmanager",
         "com.oneplus.settings",
         "com.google.android.settings.intelligence"
     )
@@ -125,16 +134,19 @@ object ScopedTamperGuard {
         var rootCategories = 0
         for (token in listOf(
             "network & internet", "wi-fi", "wifi", "connections", "connected devices",
-            "battery", "storage", "sound & vibration", "display",
-            "wallpaper", "security & privacy", "about phone", "my phone",
-            "digital wellbeing", "passwords & accounts"
+            "sounds and vibration", "sound & vibration", "notifications", "display",
+            "wallpaper", "wallpaper and style", "lock screen", "security & privacy",
+            "security and privacy", "device care", "general management", "additional settings",
+            "special function", "battery", "storage", "about phone", "about device",
+            "my phone", "digital wellbeing", "passwords & accounts"
         )) {
             if (token in nodeTextLower) {
                 rootCategories++
                 if (rootCategories >= 2) return true
             }
         }
-        return "settingshomepageactivity" in classNameLower || "toplevelsettings" in classNameLower
+        return "settingshomepageactivity" in classNameLower || "toplevelsettings" in classNameLower ||
+            "homepageactivity" in classNameLower
     }
 
     fun isStopAccessibilityConfirmation(combinedLower: String, appLabelLower: String = "blocker"): Boolean =
@@ -187,18 +199,26 @@ object ScopedTamperGuard {
         val trimmedTitle = titleLower.trim()
         val hasA11yHeader = trimmedTitle == "accessibility" ||
             trimmedTitle == "downloaded apps" ||
+            trimmedTitle == "installed apps" ||
             trimmedTitle == "downloaded services" ||
             trimmedTitle == "installed services" ||
             trimmedTitle == "accessibility services" ||
+            trimmedTitle == "accessibility features" ||
+            trimmedTitle == "more downloaded services" ||
+            trimmedTitle == "shortcuts & accessibility" ||
             trimmedTitle == "অ্যাক্সেসিবিলিটি" ||
             (mentionsSelf(trimmedTitle, appLabelLower, appPkgLower) &&
                 ("use " in combined || "shortcut" in combined || "accessibility" in combined))
         if (hasA11yHeader) return true
 
-        return "downloaded apps" in combined ||
+        return ("subsettings" in classNameLower && "accessibility" in titleLower) ||
+            ("subsettings" in classNameLower && "search" in combined && "accessibility" in combined &&
+                ("blocker" in combined || appLabelLower in combined || "service" in combined || "shortcut" in combined || "downloaded" in combined || "installed" in combined)) ||
+            "downloaded apps" in combined ||
             "downloaded services" in combined ||
             "installed services" in combined ||
             "accessibility services" in combined ||
+            "accessibility features" in combined ||
             ("installed apps" in combined && "accessibility" in combined) ||
             "screen readers" in combined ||
             "talkback" in combined ||
@@ -215,6 +235,72 @@ object ScopedTamperGuard {
             isStopAccessibilityConfirmation(combined, appLabelLower) ||
             "ব্লকার ব্যবহার" in combined ||
             ("accessibility" in combined && ("system controls" in combined || "caption preferences" in combined || "audio" in combined || "general" in combined))
+    }
+
+    /**
+     * Layer 1 tap-level 0 ms pre-emption: detects taps directly on "Accessibility",
+     * "Downloaded apps" / "Installed services", or Blocker Accessibility rows inside Settings
+     * BEFORE Android finishes opening the Accessibility page, while keeping main Settings
+     * dashboard scrolling 100% untouched.
+     */
+    fun isBlockedAccessibilityTap(
+        clickedTextLower: String,
+        windowContextLower: String = "",
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        val raw = clickedTextLower.trim().lowercase()
+        if (raw.isEmpty()) return false
+
+        val lines = raw.lineSequence().map { it.trim() }.filter { it.isNotEmpty() }.toList()
+        val firstLine = lines.firstOrNull().orEmpty()
+
+        val directA11yTap = lines.any { line ->
+            line == "accessibility" ||
+                line == "shortcuts & accessibility" ||
+                line == "অ্যাক্সেসিবিলিটি" ||
+                line == "accessibility settings" ||
+                line == "accessibility features" ||
+                line == "accessibility services" ||
+                line == "accessibility menu" ||
+                line == "accessibility shortcuts" ||
+                line == "downloaded apps" ||
+                line == "installed apps" ||
+                line == "downloaded services" ||
+                line == "installed services" ||
+                line == "more downloaded services"
+        } || Regex(
+            "^(?:accessibility|অ্যাক্সেসিবিলিটি)(?:$|\\s*[,:-]|\\s+(?:screen readers|talkback|display|interaction|vision|hearing|services|settings|menu|shortcut|installed|downloaded))"
+        ).containsMatchIn(firstLine)
+        if (directA11yTap) return true
+
+        if ("downloaded apps" in raw || "downloaded services" in raw ||
+            "installed services" in raw || "accessibility services" in raw ||
+            "use blocker" in raw || "use $appLabelLower" in raw ||
+            "ব্লকার ব্যবহার" in raw ||
+            isStopAccessibilityConfirmation(raw, appLabelLower)
+        ) {
+            return true
+        }
+
+        val ctx = windowContextLower.lowercase()
+        val inA11yContext = "accessibility" in ctx ||
+            "অ্যাক্সেসিবিলিটি" in ctx ||
+            "downloaded apps" in ctx ||
+            "downloaded services" in ctx ||
+            "installed services" in ctx ||
+            "accessibilityservices" in ctx ||
+            "installedservices" in ctx ||
+            "toggleaccessibilityservice" in ctx ||
+            "accessibilitydetails" in ctx ||
+            "togglefeaturepreferencefragment" in ctx
+
+        if (inA11yContext) {
+            if ("installed apps" in raw || mentionsSelf(raw, appLabelLower, appPkgLower)) {
+                return true
+            }
+        }
+        return false
     }
 
     private fun isAccessibilityMainList(combinedLower: String): Boolean {
@@ -237,11 +323,85 @@ object ScopedTamperGuard {
         return hasListHeader && !hasDetailControl
     }
 
+    fun isResetAppPreferencesConfirmation(combinedLower: String): Boolean {
+        if ("erase all data" in combinedLower || "factory reset" in combinedLower || "reset wi-fi" in combinedLower) {
+            return false
+        }
+        val hasResetPrefsTitle = "reset app preferences" in combinedLower ||
+            ("reset apps" in combinedLower && ("preferences" in combinedLower || "disabled" in combinedLower || "background data" in combinedLower || "permission" in combinedLower))
+        if (!hasResetPrefsTitle) return false
+        return "this will reset" in combinedLower ||
+            "all preferences" in combinedLower ||
+            "reset apps" in combinedLower ||
+            "disabled apps" in combinedLower ||
+            "background data" in combinedLower ||
+            "cancel" in combinedLower ||
+            "reset app preferences?" in combinedLower
+    }
+
+    fun isThirdPartyUninstallBlockerDialog(
+        combinedLower: String,
+        classNameLower: String = "",
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
+        val isUpdateOrInstall = "do you want to update" in combinedLower ||
+            "update this app" in combinedLower ||
+            "app installed" in combinedLower ||
+            "updating" in combinedLower ||
+            "staging" in combinedLower ||
+            "আপডেট" in combinedLower
+        if (isUpdateOrInstall && "uninstall" !in combinedLower && "আনইনস্টল" !in combinedLower) {
+            return false
+        }
+        val hasExplicitUninstallPrompt = "do you want to uninstall" in combinedLower ||
+            "uninstall this app" in combinedLower ||
+            "uninstall blocker" in combinedLower ||
+            "uninstall $appLabelLower" in combinedLower ||
+            "remove blocker" in combinedLower ||
+            "delete blocker" in combinedLower ||
+            "আনইনস্টল করতে চান" in combinedLower ||
+            (("uninstall" in combinedLower || "আনইনস্টল" in combinedLower) &&
+                ("cancel" in combinedLower || "ok" in combinedLower || "confirm" in combinedLower || "dialog" in classNameLower || "alert" in classNameLower))
+        return hasExplicitUninstallPrompt
+    }
+
+    fun isFinalDestructiveTamperDialog(
+        rule: TamperRule,
+        combinedLower: String,
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean = when (rule) {
+        TamperRule.RULE_C_ACCESSIBILITY ->
+            isStopAccessibilityConfirmation(combinedLower, appLabelLower)
+        TamperRule.RULE_D_DEVICE_ADMIN ->
+            mentionsSelf(combinedLower, appLabelLower, appPkgLower) && (
+                "deactivate & uninstall" in combinedLower ||
+                    "deactivate this device admin" in combinedLower ||
+                    "deactivate this device administrator" in combinedLower ||
+                    "deactivate admin app" in combinedLower ||
+                    ("deactivate" in combinedLower && ("cancel" in combinedLower || "uninstall" in combinedLower || "confirm" in combinedLower))
+                )
+        TamperRule.RULE_B_UNINSTALL, TamperRule.RULE_A_APP_INFO ->
+            mentionsSelf(combinedLower, appLabelLower, appPkgLower) && (
+                "do you want to uninstall" in combinedLower ||
+                    "uninstall this app" in combinedLower ||
+                    "uninstall blocker" in combinedLower ||
+                    "uninstall $appLabelLower" in combinedLower ||
+                    "আনইনস্টল করতে চান" in combinedLower ||
+                    (("uninstall" in combinedLower || "আনইনস্টল" in combinedLower) &&
+                        ("cancel" in combinedLower || "confirm" in combinedLower || "ok" in combinedLower))
+                )
+        else -> false
+    }
+
     private fun isSystemPromptPackage(pkgLower: String): Boolean =
         pkgLower == "android" || pkgLower == "com.android.systemui"
 
+    @Suppress("UNUSED_PARAMETER")
     fun evaluate(input: TamperEvalInput): TamperDecision {
-        if (input.isDebugBuild || !input.isProtectionActive) {
+        if (!input.isProtectionActive) {
             return TamperDecision.Allow
         }
 
@@ -267,20 +427,43 @@ object ScopedTamperGuard {
             mentionsSelf(combinedText, appNameLower, appPkgLower) &&
             (isStopAccessibilityConfirmation(combinedText, appNameLower) || "do you want to uninstall" in combinedText)
 
-        // Strictly ignore all non-Settings, non-Installer packages (e.g. Launchers, SystemUI, WhatsApp, Browsers)
-        if (!inVerifiedSettings && !inVerifiedInstaller && !systemStopPrompt) {
+        val thirdPartyUninstallPrompt = !input.isDeviceOwnerLocked &&
+            !inVerifiedSettings && !inVerifiedInstaller && !systemStopPrompt &&
+            isThirdPartyUninstallBlockerDialog(
+                combinedLower = combinedText,
+                classNameLower = clsLower,
+                appLabelLower = appNameLower,
+                appPkgLower = appPkgLower
+            )
+
+        // Strictly ignore all non-Settings, non-Installer packages unless displaying an explicit Blocker uninstall dialog
+        if (!inVerifiedSettings && !inVerifiedInstaller && !systemStopPrompt && !thirdPartyUninstallPrompt) {
             return TamperDecision.Allow
         }
 
         val selfInWindow = mentionsSelf(combinedText, appNameLower, appPkgLower)
         val selfInClicked = mentionsSelf(clickedLower, appNameLower, appPkgLower)
 
-        // Rule C: Block ENTIRE Accessibility Settings pages (Standard & Device Owner, never bypassed by filtering pause)
+        if (thirdPartyUninstallPrompt) {
+            return TamperDecision.Block(TamperRule.RULE_B_UNINSTALL)
+        }
+
+        // Rule C: Block ENTIRE Accessibility Settings pages & 0 ms tap pre-emption (Standard & Device Owner, never bypassed by filtering pause)
         if (inVerifiedSettings || systemStopPrompt) {
             if (isSystemPromptPackage(evPkg) || isSystemPromptPackage(rootPkg)) {
                 if (isStopAccessibilityConfirmation(combinedText, appNameLower)) {
                     return TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY)
                 }
+            } else if (input.eventType == EVENT_VIEW_CLICKED &&
+                (isStopAccessibilityConfirmation(combinedText, appNameLower) ||
+                    isBlockedAccessibilityTap(
+                        clickedTextLower = clickedLower.ifEmpty { titleLower },
+                        windowContextLower = "$clsLower $titleLower $nodesLower",
+                        appLabelLower = appNameLower,
+                        appPkgLower = appPkgLower
+                    ))
+            ) {
+                return TamperDecision.Block(TamperRule.RULE_C_ACCESSIBILITY)
             } else if (isAccessibilitySettingsPage(
                     classNameLower = clsLower,
                     titleLower = titleLower,
@@ -365,6 +548,10 @@ object ScopedTamperGuard {
             if (isExplicitAppListClick) {
                 return TamperDecision.Block(TamperRule.RULE_A_APP_INFO)
             }
+
+            if (isResetAppPreferencesConfirmation(combinedText)) {
+                return TamperDecision.Block(TamperRule.RULE_A_APP_INFO)
+            }
         }
 
         // Rule E: Inner Date & Time Lock (Parent Settings -> System menu always allowed)
@@ -419,7 +606,7 @@ object ScopedTamperGuard {
         return TamperDecision.Allow
     }
 
-    const val ACCESSIBILITY_KICK_COOLDOWN_MS = 350L
+    const val ACCESSIBILITY_KICK_COOLDOWN_MS = 250L
     const val SETTINGS_PROCESS_KILL_DELAY_MS = 180L
     const val DEBUGGING_SWITCH_CLICK_COOLDOWN_MS = 400L
     const val AUTO_DISABLE_ADB_PASS_TIMEOUT_MS = 8_000L
@@ -439,50 +626,43 @@ object ScopedTamperGuard {
         return lastClickElapsedMs > 0L && (nowElapsedMs - lastClickElapsedMs) < DEBUGGING_SWITCH_CLICK_COOLDOWN_MS
     }
 
-    fun settingsProcessesToKill(settingsPkg: String?, ownPackage: String): List<String> {
-        val ownLower = ownPackage.trim().lowercase()
-        val candidates = ArrayList<String>(3)
-        val livePkg = settingsPkg?.trim().orEmpty()
-        if (livePkg.isNotEmpty()) candidates.add(livePkg)
-        candidates.add("com.android.settings")
-        candidates.add("com.transsion.settings")
-
-        val out = ArrayList<String>(candidates.size)
-        val seen = HashSet<String>(candidates.size)
-        for (raw in candidates) {
-            val clean = raw.trim()
-            val lower = clean.lowercase()
-            if (clean.isEmpty()) continue
-            if (lower == ownLower) continue
-            if (lower == "android" || lower == "com.android.systemui") continue
-            if ("launcher" in lower || lower == "com.transsion.xoslauncher") continue
-            if (!isVerifiedSettingsPackage(lower) && "settings" !in lower) continue
-            if (seen.add(lower)) {
-                out.add(clean)
-            }
-        }
-        return out
-    }
+    fun settingsProcessesToKill(
+        settingsPkg: String?,
+        ownPackage: String,
+        dynamicSettingsLower: Set<String> = emptySet()
+    ): List<String> = OemPackageResolver.settingsProcessesToKill(
+        liveSettingsPkg = settingsPkg,
+        ownPackage = ownPackage,
+        dynamicSettingsLower = dynamicSettingsLower
+    )
 
     fun executeAccessibilitySettingsKick(
         isStopDialog: Boolean,
+        isSubPage: Boolean = true,
         settingsPkg: String?,
         ownPackage: String,
         nowElapsedMs: Long,
         lastKickElapsedMs: Long,
+        showCurtain: () -> Unit = {},
         clickStopDialogCancel: () -> Unit,
         performBack: () -> Unit,
         performHome: () -> Unit,
         scheduleBackgroundKill: (delayMs: Long, packagesToKill: List<String>) -> Unit
     ): Long {
-        if (shouldThrottleAccessibilityKick(nowElapsedMs, lastKickElapsedMs)) {
+        showCurtain()
+        if (!isStopDialog && shouldThrottleAccessibilityKick(nowElapsedMs, lastKickElapsedMs)) {
             return lastKickElapsedMs
         }
         if (isStopDialog) {
             clickStopDialogCancel()
+            performBack()
+            performHome()
+        } else {
+            if (isSubPage) {
+                performBack()
+            }
+            performHome()
         }
-        performBack()
-        performHome()
         val targets = settingsProcessesToKill(settingsPkg, ownPackage)
         if (targets.isNotEmpty()) {
             scheduleBackgroundKill(SETTINGS_PROCESS_KILL_DELAY_MS, targets)

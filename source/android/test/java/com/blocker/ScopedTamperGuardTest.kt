@@ -28,7 +28,7 @@ class ScopedTamperGuardTest {
     }
 
     @Test
-    fun scenario02_debugBuild_appInfoAndSettingsAllowed() {
+    fun scenario02_debugBuild_appInfoAndSettingsEnforcedIdenticallyToRelease() {
         val res = ScopedTamperGuard.evaluate(
             TamperEvalInput(
                 isDebugBuild = true,
@@ -38,7 +38,7 @@ class ScopedTamperGuardTest {
                 nodeText = "App info Uninstall Force stop Clear storage"
             )
         )
-        assertFalse(res.isBlocked)
+        assertEquals(TamperDecision.Block(TamperRule.RULE_A_APP_INFO), res)
     }
 
     @Test

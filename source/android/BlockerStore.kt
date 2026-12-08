@@ -406,8 +406,8 @@ object BlockerStore {
     val DISPLAY_VERSION: String get() = BuildConfig.VERSION_NAME
     val BUILD_NUMBER: Int get() = BuildConfig.VERSION_CODE
     const val NOTIFICATION_ID_BANKING_MODE = 1005
-    const val DAY_MS = 86_400_000L
-    const val DEBUG_UNLOCK_DURATION_MS = 3000L
+    const val DAY_MS = BuildPolicyConfig.RELEASE_UNLOCK_COOLDOWN_MS
+    const val DEBUG_UNLOCK_DURATION_MS = BuildPolicyConfig.DEBUG_UNLOCK_COOLDOWN_MS
     const val GUARD_WINDOW_MS = 10 * 60_000L
 
     fun isTimerDebug(): Boolean = try {
@@ -416,11 +416,8 @@ object BlockerStore {
         false
     }
 
-    fun resolveUnlockDelayDurationMs(c: Context? = null): Long = try {
-        if (isTimerDebug()) BuildConfig.DEBUG_UNLOCK_DURATION_MS else DAY_MS
-    } catch (_: Throwable) {
-        if (isTimerDebug()) DEBUG_UNLOCK_DURATION_MS else DAY_MS
-    }
+    fun resolveUnlockDelayDurationMs(c: Context? = null): Long =
+        BuildPolicyConfig.unlockCooldownMs(isTimerDebug())
 
     fun prefs(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences("blocker_store", Context.MODE_PRIVATE)
@@ -735,7 +732,7 @@ object BlockerStore {
     }
 
     fun delayDays(c: Context): Int = 1
-    // Live 3-second in debug builds, strict 24-hour waiting period in production
+    // Strict 5-second cooldown in debug builds, strict 24-hour waiting period in production
     fun delayMs(c: Context): Long = resolveUnlockDelayDurationMs(c)
 
     fun ensureDeferredProtectionMigration(c: Context) {

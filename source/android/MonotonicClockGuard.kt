@@ -251,7 +251,7 @@ object MonotonicClockGuard {
      * Persists hardware elapsed progress across normal uptime & shutdown without trusting
      * forward manual jumps in System.currentTimeMillis().
      */
-    fun checkpointAll(c: Context, fromShutdown: Boolean = false) = synchronized(lock) {
+    fun checkpointAll(c: Context, fromShutdown: Boolean = false): Unit = synchronized(lock) {
         val nowElapsed = SystemClock.elapsedRealtime()
         if (!fromShutdown && nowElapsed - lastCheckpointElapsedMs < 55_000L) {
             return
@@ -298,6 +298,8 @@ object MonotonicClockGuard {
             }
         }
         if (mutated) editor.apply()
+        runCatching { AccessibilityPenaltyController.reconcile(c, nowElapsed) }
+        Unit
     }
 
     fun onSystemTimeOrAutoTimeChanged(c: Context) = synchronized(lock) {
@@ -332,11 +334,13 @@ object MonotonicClockGuard {
         checkpointAll(c, fromShutdown = true)
     }
 
-    fun onBootCompleted(c: Context) = synchronized(lock) {
+    fun onBootCompleted(c: Context): Unit = synchronized(lock) {
         val keys = prefs(c).all.keys.filter { it.startsWith(KEY_PREFIX) }
         for (k in keys) {
             getRemainingMs(c, k.removePrefix(KEY_PREFIX))
         }
+        runCatching { AccessibilityPenaltyController.reconcile(c) }
+        Unit
     }
 
     fun clampAllToMax(c: Context, maxAllowedMs: Long) = synchronized(lock) {

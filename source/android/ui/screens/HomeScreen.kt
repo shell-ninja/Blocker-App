@@ -94,8 +94,8 @@ fun HomeScreen(
             )
         }
 
-        // One-Tap Device Admin Recovery Alert (Release builds when Protection is active & Admin disabled)
-        if (!com.blocker.BuildConfig.DEBUG && protection.isActive && !perms.deviceAdmin) {
+        // One-Tap Device Admin Recovery Alert (Protection active & Admin disabled in both Release & Debug)
+        if (protection.isActive && !perms.deviceAdmin) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -131,6 +131,72 @@ fun HomeScreen(
                         contentDescription = null,
                         tint = Color(0xFFFBBF24),
                         modifier = Modifier.size(16.dp)
+                    )
+                }
+            }
+        }
+
+        // Lightweight Penalty Status Pill when Stage 4 Lockout, Total Focus, or Settings Lock is active (no cancel/bypass button)
+        var settingsLockRemMs by remember { mutableLongStateOf(0L) }
+        var phoneLockRemMs by remember { mutableLongStateOf(0L) }
+        var penaltyFocusRemMs by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(protection.isActive) {
+            while (true) {
+                val nowEl = android.os.SystemClock.elapsedRealtime()
+                settingsLockRemMs = com.blocker.AccessibilityPenaltyController.getSettingsLockRemainingMs(context, nowEl)
+                phoneLockRemMs = com.blocker.AccessibilityPenaltyController.getPhoneLockRemainingMs(context, nowEl)
+                penaltyFocusRemMs = com.blocker.AccessibilityPenaltyController.getPenaltyFocusRemainingMs(context, nowEl)
+                if (settingsLockRemMs <= 0L && phoneLockRemMs <= 0L && penaltyFocusRemMs <= 0L) {
+                    kotlinx.coroutines.delay(3000L)
+                } else {
+                    kotlinx.coroutines.delay(1000L)
+                }
+            }
+        }
+        if (phoneLockRemMs > 0L || penaltyFocusRemMs > 0L || settingsLockRemMs > 0L) {
+            val statusText = when {
+                phoneLockRemMs > 0L -> {
+                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(phoneLockRemMs)
+                    "Stage 4 Phone Lockout Active: $compact left"
+                }
+                penaltyFocusRemMs > 0L -> {
+                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(penaltyFocusRemMs)
+                    "Stage 4 Total Focus Active: $compact left (All apps & system apps blocked)"
+                }
+                else -> {
+                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(settingsLockRemMs)
+                    "Settings Lock Active: $compact left"
+                }
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                color = Color(0xFF1A0F36),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color(0x668B5CF6))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_lock_cyber),
+                        contentDescription = null,
+                        tint = Color(0xFFC4B5FD),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = statusText,
+                        color = Color(0xFFEDE9FE),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                 }
             }

@@ -158,7 +158,6 @@ class MainActivity : ComponentActivity() {
         PermissionFlowTracker.isLaunchingPermissionIntent || PermissionFlowTracker.isGrantWindowActive()
 
     private fun enforceRecentsExclusion() {
-        if (BuildConfig.DEBUG) return
         val shouldExclude = ProtectionStateCache.isProtectionActiveNow(this)
         runCatching {
             val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
@@ -237,7 +236,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!BuildConfig.DEBUG && !isLeavingForAllowedSystemFlow() &&
+        if (!isLeavingForAllowedSystemFlow() &&
             ProtectionStateCache.isProtectionActiveNow(this)
         ) {
             enforceRecentsExclusion()
@@ -247,8 +246,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (!BuildConfig.DEBUG &&
-            !isChangingConfigurations &&
+        if (!isChangingConfigurations &&
             !isLeavingForAllowedSystemFlow() &&
             ProtectionStateCache.isProtectionActiveNow(this)
         ) {
@@ -260,8 +258,7 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         enforceRecentsExclusion()
-        if (!BuildConfig.DEBUG &&
-            !isChangingConfigurations &&
+        if (!isChangingConfigurations &&
             !isLeavingForAllowedSystemFlow() &&
             ProtectionStateCache.isProtectionActiveNow(this)
         ) {
@@ -272,7 +269,7 @@ class MainActivity : ComponentActivity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         val isActivated = ProtectionStateCache.isProtectionActiveNow(this)
-        if (BuildConfig.DEBUG || !isActivated || PermissionFlowTracker.isOnPermissionSetupScreen) {
+        if (!isActivated || PermissionFlowTracker.isOnPermissionSetupScreen) {
             moveTaskToBack(true)
             return
         }

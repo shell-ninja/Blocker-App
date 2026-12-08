@@ -306,7 +306,7 @@ class BlockerRepository(private val context: Context) {
 
     fun refreshDebuggingUnlockState() {
         val isOwner = com.blocker.DeviceOwnerController.isDeviceOwner(appContext)
-        if (isOwner && com.blocker.ProtectionStateCache.isProtectionActiveNow(appContext) && !com.blocker.BuildConfig.DEBUG) {
+        if (isOwner && com.blocker.ProtectionStateCache.isProtectionActiveNow(appContext)) {
             com.blocker.TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(appContext)
             if (!com.blocker.DeviceOwnerController.isActiveMaxLockdown(appContext)) {
                 com.blocker.DeviceOwnerController.applyMaxLockdown(appContext)
@@ -941,11 +941,9 @@ class BlockerRepository(private val context: Context) {
             DeviceOwnerHelper.updateUninstallBlocked(appContext, true)
             com.blocker.DeviceOwnerController.applyProtectionPolicies(appContext, _blockedApps.value)
             com.blocker.BlockerForegroundService.start(appContext)
-            if (!com.blocker.BuildConfig.DEBUG) {
-                runCatching {
-                    val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
-                    am?.appTasks?.forEach { it.setExcludeFromRecents(true) }
-                }
+            runCatching {
+                val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
+                am?.appTasks?.forEach { it.setExcludeFromRecents(true) }
             }
             p.edit()
                 .putBoolean("active", true)
@@ -1192,7 +1190,7 @@ class BlockerRepository(private val context: Context) {
             }
             return
         }
-        val durationMs = if (BlockerStore.isTimerDebug()) BlockerStore.DEBUG_UNLOCK_DURATION_MS else BlockerStore.DAY_MS
+        val durationMs = BlockerStore.resolveUnlockDelayDurationMs(appContext)
         com.blocker.MonotonicClockGuard.startAppUnblockTimer(appContext, pkg, durationMs)
         _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
     }

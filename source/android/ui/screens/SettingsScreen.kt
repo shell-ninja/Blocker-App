@@ -2686,8 +2686,8 @@ private fun DebuggingTypingChallengeDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .verticalScroll(rememberScrollState())
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                        .padding(14.dp),
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     // Header Row: custom SVG emblem, title/subtitle, monotonic countdown pill
                     Row(
@@ -2786,56 +2786,101 @@ private fun DebuggingTypingChallengeDialog(
                         }
                     }
 
-                    // Shuffled Paragraph Reading Card (recessed dark-indigo glass, non-selectable)
+                    // Shuffled Paragraph Reading Card (full height for all words without scrolling on standard viewports)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 108.dp, max = 188.dp)
-                            .clip(RoundedCornerShape(16.dp))
+                            .wrapContentHeight()
+                            .clip(RoundedCornerShape(14.dp))
                             .background(Color(0xCC110924))
-                            .border(1.dp, Color(0x33B794F4), RoundedCornerShape(16.dp))
-                            .verticalScroll(rememberScrollState())
-                            .padding(16.dp)
+                            .border(1.dp, Color(0x33B794F4), RoundedCornerShape(14.dp))
+                            .padding(14.dp)
                     ) {
+                        val completedAccent = Color(0xFFB89BFF).copy(alpha = 0.58f)
+                        val upcomingMuted = Color.White.copy(alpha = 0.42f)
+                        val errorRed = Color(0xFFFF5A6E)
+                        val focusBg = Color(0x2E7C4DFF)
+
                         val annotatedParagraph = remember(challenge, progress) {
                             buildAnnotatedString {
                                 challenge.words.forEachIndexed { idx, w ->
-                                    if (idx > 0) append(" ")
-                                    val status = progress.wordStatuses.getOrElse(idx) { TypingChallengeEngine.WordStatus.PENDING }
-                                    when (status) {
-                                        TypingChallengeEngine.WordStatus.MATCHED -> withStyle(
-                                            SpanStyle(
-                                                color = Color(0xFF6EE7B7),
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        ) { append(w) }
-                                        TypingChallengeEngine.WordStatus.CURRENT -> withStyle(
-                                            SpanStyle(
-                                                color = Color(0xFFFFFFFF),
-                                                background = Color(0x3D7C4DFF),
-                                                textDecoration = TextDecoration.Underline,
-                                                fontWeight = FontWeight.Bold
-                                            )
-                                        ) { append(w) }
-                                        TypingChallengeEngine.WordStatus.MISMATCH -> withStyle(
-                                            SpanStyle(
-                                                color = Color(0xFFFF6B8B),
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        ) { append(w) }
-                                        TypingChallengeEngine.WordStatus.PENDING -> withStyle(
-                                            SpanStyle(
-                                                color = Color(0xFF9E93C2)
-                                            )
-                                        ) { append(w) }
+                                    if (idx > 0) {
+                                        withStyle(SpanStyle(color = upcomingMuted)) {
+                                            append(" ")
+                                        }
+                                    }
+                                    val wordState = progress.wordVisualStates.getOrNull(idx)
+                                    if (wordState == null) {
+                                        withStyle(SpanStyle(color = upcomingMuted)) { append(w) }
+                                    } else if (wordState.isUpcoming) {
+                                        withStyle(SpanStyle(color = upcomingMuted)) { append(w) }
+                                    } else if (wordState.isFocused) {
+                                        val charStates = wordState.charStates
+                                        w.forEachIndexed { charIdx, ch ->
+                                            val cs = charStates.getOrElse(charIdx) { TypingChallengeEngine.CharRenderState.ACTIVE_UNTYPED }
+                                            val chColor = if (cs == TypingChallengeEngine.CharRenderState.ACTIVE_MISTYPED) errorRed else Color.White
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = chColor,
+                                                    background = focusBg,
+                                                    textDecoration = TextDecoration.Underline,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            ) {
+                                                append(ch)
+                                            }
+                                        }
+                                        if (wordState.overflowTyped.isNotEmpty()) {
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = errorRed,
+                                                    background = focusBg,
+                                                    textDecoration = TextDecoration.Underline,
+                                                    fontWeight = FontWeight.Bold
+                                                )
+                                            ) {
+                                                append(wordState.overflowTyped)
+                                            }
+                                        }
+                                    } else {
+                                        // Completed word (idx < activeWordIndex)
+                                        val charStates = wordState.charStates
+                                        if (!wordState.hasMismatch) {
+                                            withStyle(
+                                                SpanStyle(
+                                                    color = completedAccent,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            ) {
+                                                append(w)
+                                            }
+                                        } else {
+                                            w.forEachIndexed { charIdx, ch ->
+                                                val cs = charStates.getOrElse(charIdx) { TypingChallengeEngine.CharRenderState.COMPLETED_MISMATCH }
+                                                val chColor = if (cs == TypingChallengeEngine.CharRenderState.COMPLETED_MISMATCH) errorRed else completedAccent
+                                                withStyle(
+                                                    SpanStyle(
+                                                        color = chColor,
+                                                        fontWeight = FontWeight.SemiBold
+                                                    )
+                                                ) {
+                                                    append(ch)
+                                                }
+                                            }
+                                            if (wordState.overflowTyped.isNotEmpty()) {
+                                                withStyle(SpanStyle(color = errorRed, fontWeight = FontWeight.Bold)) {
+                                                    append(wordState.overflowTyped)
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
                         }
                         Text(
                             text = annotatedParagraph,
-                            fontSize = 15.sp,
-                            lineHeight = 24.sp
+                            fontSize = 14.5.sp,
+                            lineHeight = 21.sp
                         )
                     }
 
@@ -2904,7 +2949,7 @@ private fun DebuggingTypingChallengeDialog(
                                 keyboardType = KeyboardType.Ascii,
                                 imeAction = ImeAction.Done
                             ),
-                            maxLines = 4,
+                            maxLines = 3,
                             shape = RoundedCornerShape(14.dp),
                             modifier = Modifier
                                 .fillMaxWidth()

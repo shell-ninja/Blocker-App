@@ -39,11 +39,6 @@ object DeviceOwnerHelper {
      * Wrapped in try-catch so normal Device Admin mode is unaffected.
      */
     fun enforceDisallowSafeBoot(context: Context) {
-        if (BuildConfig.DEBUG) {
-            clearDisallowSafeBoot(context)
-            updateUninstallBlocked(context, false)
-            return
-        }
         try {
             val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return
             if (dpm.isDeviceOwnerApp(context.packageName)) {
@@ -75,7 +70,7 @@ object DeviceOwnerHelper {
     }
 
     fun updateUninstallBlocked(context: Context, blocked: Boolean) {
-        val effectiveBlocked = if (BuildConfig.DEBUG) false else blocked
+        val effectiveBlocked = blocked
         try {
             val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager ?: return
             if (dpm.isDeviceOwnerApp(context.packageName)) {
@@ -197,8 +192,11 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             .putLong("admin_disable_requested_elapsed", android.os.SystemClock.elapsedRealtime())
             .apply()
 
-        // Immediate protective lock action: fire Home FIRST, then touch-blocking shield safely
+        // Immediate protective lock action: curtain + Home FIRST, then panic screen-lock cleanly
         BlockerAccessibilityService.instance?.let { service ->
+            if (ProtectionStateCache.isProtectionActiveNow(context) && !DeviceOwnerController.isDeviceOwner(context)) {
+                runCatching { AccessibilityKickCurtain.showAndAutoDismiss(service, AccessibilityKickCurtain.DEFAULT_DURATION_MS) }
+            }
             runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
             if (Build.VERSION.SDK_INT >= 31) {
                 runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
@@ -207,6 +205,7 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             runCatching { OverlayHudManager.show(service, "Device admin deactivation is locked while Protection is active") }
         }
         runCatching { BlockerAccessibilityService.instance?.kickToHomeAndCancel() }
+        StandardModePanicLock.triggerIfAllowed(context)
 
         val homeIntent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_HOME)
