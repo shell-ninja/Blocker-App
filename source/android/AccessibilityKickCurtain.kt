@@ -29,6 +29,8 @@ import android.widget.TextView
 object AccessibilityKickCurtain {
 
     const val DEFAULT_DURATION_MS = 450L
+    const val SETTINGS_LOCK_DURATION_MS = 600L
+    private const val DEFAULT_LABEL_TEXT = "Accessibility Settings Locked"
     private const val SCRIM_COLOR = 0xCC0D071B.toInt()
     private const val CARD_BG_COLOR = 0xEB150C2E.toInt()
     private const val CARD_BORDER_COLOR = 0xFF6B46E5.toInt()
@@ -89,8 +91,11 @@ object AccessibilityKickCurtain {
     // Strictly Main-Thread view references
     private var attachedWindowManager: WindowManager? = null
     private var curtainView: FrameLayout? = null
+    private var curtainLabelView: TextView? = null
     private var curtainParams: WindowManager.LayoutParams? = null
     private var pendingDismissRunnable: Runnable? = null
+    @Volatile
+    private var pendingLabelText: String = DEFAULT_LABEL_TEXT
 
     private val runtimeController = CurtainController(
         attachView = { attachOnMain() },
@@ -115,12 +120,20 @@ object AccessibilityKickCurtain {
     @JvmStatic
     fun isShowing(): Boolean = runtimeController.isAttached
 
-    fun showAndAutoDismiss(service: AccessibilityService, durationMs: Long = DEFAULT_DURATION_MS) {
+    fun showAndAutoDismiss(
+        service: AccessibilityService,
+        durationMs: Long = DEFAULT_DURATION_MS,
+        message: String? = null
+    ) {
         activeServiceContext = service
+        val resolvedLabel = message?.takeIf { it.isNotBlank() } ?: DEFAULT_LABEL_TEXT
+        pendingLabelText = resolvedLabel
         if (Looper.myLooper() == Looper.getMainLooper()) {
+            curtainLabelView?.text = resolvedLabel
             runtimeController.showAndAutoDismiss(durationMs)
         } else {
             mainHandler.post {
+                curtainLabelView?.text = resolvedLabel
                 runtimeController.showAndAutoDismiss(durationMs)
             }
         }
@@ -140,6 +153,7 @@ object AccessibilityKickCurtain {
         val cleanupAction = Runnable {
             runtimeController.dismissImmediately()
             curtainView = null
+            curtainLabelView = null
             curtainParams = null
             attachedWindowManager = null
             activeServiceContext = null
@@ -159,6 +173,7 @@ object AccessibilityKickCurtain {
         attachedWindowManager = wm
 
         val view = curtainView ?: buildCurtainView(service).also { curtainView = it }
+        curtainLabelView?.text = pendingLabelText
         val params = curtainParams ?: WindowManager.LayoutParams(
             ViewGroup.LayoutParams.MATCH_PARENT,
             ViewGroup.LayoutParams.MATCH_PARENT,
@@ -190,6 +205,7 @@ object AccessibilityKickCurtain {
             runCatching { wm.removeViewImmediate(view) }
         }
         curtainView = null
+        curtainLabelView = null
     }
 
     private fun buildCurtainView(context: Context): FrameLayout {
@@ -231,12 +247,12 @@ object AccessibilityKickCurtain {
         })
 
         val label = TextView(context).apply {
-            text = "Accessibility Settings Locked"
+            text = pendingLabelText
             setTextColor(TEXT_COLOR)
             textSize = 14f
             typeface = Typeface.create("sans-serif-medium", Typeface.BOLD)
             setSingleLine(true)
-        }
+        }.also { curtainLabelView = it }
         pill.addView(label)
 
         scrim.addView(

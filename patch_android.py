@@ -275,7 +275,7 @@ if "BlockerAccessibilityService" not in t:
     <service
         android:name=".ProtectionWatchdogService"
         android:permission="android.permission.BIND_JOB_SERVICE"
-        android:exported="true" />
+        android:exported="false" />
     <receiver
         android:name=".AdbRelockReceiver"
         android:exported="false" />
@@ -301,7 +301,6 @@ for perm, attrs in (
     ("android.permission.CHANGE_WIFI_STATE", ""),
     ("android.permission.ACCESS_NETWORK_STATE", ""),
     ("android.permission.ACCESS_NOTIFICATION_POLICY", ""),
-    ("android.permission.EXPAND_STATUS_BAR", ""),
     ("android.permission.KILL_BACKGROUND_PROCESSES", ""),
 ):
     if perm not in t:
@@ -313,6 +312,34 @@ if extra:
     t = t.replace("<application", "\n    ".join(extra) + "\n    <application", 1)
     write(mf, t)
 
+# Manifest hygiene: strip unused EXPAND_STATUS_BAR permission, enforce allowBackup="false",
+# set internal JobService ProtectionWatchdogService exported="false", and deduplicate <queries>.
+t = read(mf)
+t = re.sub(r'\s*<uses-permission\s+android:name="android\.permission\.EXPAND_STATUS_BAR"\s*/>\s*\n?', '\n', t)
+t = re.sub(r'android:allowBackup="true"', 'android:allowBackup="false"', t)
+if 'android:allowBackup=' not in t:
+    t = re.sub(r'(<application\b)', r'\1\n      android:allowBackup="false"', t, count=1)
+t = re.sub(
+    r'(<service\s+android:name="\.ProtectionWatchdogService"[^>]*?)android:exported="true"',
+    r'\1android:exported="false"',
+    t,
+    flags=re.DOTALL,
+)
+qm = re.search(r'(<queries>)(.*?)(</queries>)', t, flags=re.DOTALL)
+if qm:
+    q_inner = qm.group(2)
+    q_entries = re.findall(r'<intent>.*?</intent>|<package\b[^>]*/>', q_inner, flags=re.DOTALL)
+    seen_q = set()
+    dedup_q = []
+    for entry in q_entries:
+        norm = re.sub(r'\s+', ' ', entry.replace(' />', '/>')).strip()
+        if norm not in seen_q:
+            seen_q.add(norm)
+            dedup_q.append("        " + re.sub(r'\n\s*', '\n        ', entry.strip()))
+    if dedup_q:
+        t = t[:qm.start()] + "<queries>\n" + "\n".join(dedup_q) + "\n    </queries>" + t[qm.end():]
+write(mf, t)
+
 t = read(mf)
 if "</queries>" in t:
     query_additions = []
@@ -320,7 +347,7 @@ if "</queries>" in t:
         if wa_pkg not in t:
             query_additions.append(f'        <package android:name="{wa_pkg}"/>')
     for scheme in ("https", "http"):
-        if f'<data android:scheme="{scheme}"/>' not in t:
+        if f'<data android:scheme="{scheme}"' not in t:
             query_additions.append(
                 f'        <intent>\n'
                 f'            <action android:name="android.intent.action.VIEW" />\n'
@@ -371,7 +398,7 @@ if "BootReceiver" not in t:
     <service
         android:name=".ProtectionWatchdogService"
         android:permission="android.permission.BIND_JOB_SERVICE"
-        android:exported="true" />""")
+        android:exported="false" />""")
 if "BlockerVpnService" not in t:
     extra_components.append("""    <service
         android:name=".BlockerVpnService"
@@ -419,7 +446,7 @@ if "ProtectionWatchdogService" not in t:
     extra_components.append("""    <service
         android:name=".ProtectionWatchdogService"
         android:permission="android.permission.BIND_JOB_SERVICE"
-        android:exported="true" />""")
+        android:exported="false" />""")
 if "AdbRelockReceiver" not in t:
     extra_components.append("""    <receiver
         android:name=".AdbRelockReceiver"
@@ -636,6 +663,106 @@ if "navigation-compose" not in g:
         g,
         count=1,
     )
+
+# Enable R8 code shrinking, resource shrinking, optimize rules & V2/V3 signing on release
+g = re.sub(r'\bminifyEnabled\s+false\b', 'minifyEnabled true', g)
+if "shrinkResources" not in g:
+    g = re.sub(
+        r'(minifyEnabled\s+true)',
+        r'\1\n            shrinkResources true',
+        g,
+        count=1,
+    )
+g = g.replace('proguard-android.txt', 'proguard-android-optimize.txt')
+if "enableV2Signing" not in g:
+    g = re.sub(
+        r"(signingConfigs\s*\{\s*debug\s*\{[^\}]*)(\})",
+        r"\1    enableV1Signing true\n            enableV2Signing true\n            enableV3Signing true\n        \2",
+        g,
+        count=1,
+        flags=re.DOTALL,
+    )
+
+# Dedicated Release Keystore Signing via keystore.properties (never falls back to debug.keystore on release)
+# Remove any misplaced pre-plugins keystore block from prior patch runs
+g = re.sub(r'^(?:import java\.util\.Properties\s*\n+)?def keystoreProps\b[\s\S]*?\n(?=\s*plugins\s*\{)', '', g, flags=re.M)
+
+if "def keystoreProps =" not in g:
+    keystore_loader = """def keystoreProps = new java.util.Properties()
+def keystorePropsFile = [
+    rootProject.file("keystore.properties"),
+    file("${rootProject.projectDir}/../../keystore.properties")
+].find { it.exists() }
+if (keystorePropsFile != null) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
+"""
+    g = re.sub(r"(^android\s*\{)", keystore_loader + r"\1", g, count=1, flags=re.M)
+
+sc_match = re.search(r"(signingConfigs\s*\{\s*debug\s*\{[^}]*\})(\s*\})", g, flags=re.DOTALL)
+if sc_match and "keyAlias keystoreProps" not in sc_match.group(0):
+    release_signing_block = """
+        release {
+            def storeFilePath = keystoreProps.getProperty("storeFile")?.trim()
+            if (storeFilePath) {
+                def resolvedStore = file(storeFilePath)
+                if (!resolvedStore.exists()) {
+                    resolvedStore = rootProject.file(storeFilePath)
+                }
+                if (!resolvedStore.exists()) {
+                    resolvedStore = file("${rootProject.projectDir}/../../${storeFilePath}")
+                }
+                storeFile resolvedStore
+            }
+            storePassword keystoreProps.getProperty("storePassword")
+            keyAlias keystoreProps.getProperty("keyAlias")
+            keyPassword keystoreProps.getProperty("keyPassword")
+            enableV1Signing true
+            enableV2Signing true
+            enableV3Signing true
+        }"""
+    g = g[:sc_match.end(1)] + release_signing_block + g[sc_match.end(1):]
+
+# Switch buildTypes.release from signingConfigs.debug to signingConfigs.release
+g = re.sub(
+    r"(buildTypes\s*\{[\s\S]*?\brelease\s*\{[\s\S]*?signingConfig\s+)signingConfigs\.debug\b",
+    r"\1signingConfigs.release",
+    g,
+    count=1,
+)
+
+# Fail-safe: refuse release packaging if keystore.properties or referenced storeFile is missing
+if "Release signing requires keystore.properties" not in g:
+    failsafe_hook = """
+gradle.taskGraph.whenReady { graph ->
+    def runningRelease = graph.allTasks.any {
+        it.project == project && it.name.contains("Release") && !it.name.contains("UnitTest") && !it.name.contains("Lint")
+    }
+    if (runningRelease) {
+        if (keystorePropsFile == null) {
+            throw new GradleException(
+                "Release signing requires keystore.properties (at repo root or project/android/keystore.properties) " +
+                "with storeFile, storePassword, keyAlias, and keyPassword. Refusing to fall back to debug.keystore."
+            )
+        }
+        def sfPath = keystoreProps.getProperty("storeFile")?.trim()
+        def sp = keystoreProps.getProperty("storePassword")?.trim()
+        def ka = keystoreProps.getProperty("keyAlias")?.trim()
+        def kp = keystoreProps.getProperty("keyPassword")?.trim()
+        if (!sfPath || !sp || !ka || !kp) {
+            throw new GradleException("keystore.properties is missing required keys (storeFile, storePassword, keyAlias, keyPassword).")
+        }
+        def resolvedSf = android.signingConfigs.release.storeFile
+        if (resolvedSf == null || !resolvedSf.exists()) {
+            throw new GradleException("Release keystore storeFile not found: ${sfPath}. Refusing to fall back to debug.keystore.")
+        }
+    }
+}
+"""
+    g = re.sub(r"(dependencies\s*\{)", failsafe_hook + "\n" + r"\1", g, count=1)
+else:
+    g = g.replace("def resolvedSf = signingConfigs.release.storeFile", "def resolvedSf = android.signingConfigs.release.storeFile")
 
 write(gr, g)
 

@@ -16,8 +16,14 @@ import java.util.Locale
 object TamperKickDispatcher {
 
     const val HOME_KICK_COOLDOWN_MS = 300L
+    const val DIRECT_SETTINGS_HOME_COOLDOWN_MS = 250L
+    const val SETTINGS_LOCK_CURTAIN_DURATION_MS = 600L
+    const val SETTINGS_VERIFY_STEP1_DELAY_MS = 160L
+    const val SETTINGS_BG_KILL_DELAY_MS = 260L
+    const val SETTINGS_VERIFY_STEP2_DELAY_MS = 380L
     const val FRESH_STRIKE_LOCK_DELAY_MS = 120L
     const val USER_PRESENT_SETTLE_DELAY_MS = 180L
+    const val USER_PRESENT_SECOND_CHECK_DELAY_MS = 450L
 
     const val EVENT_VIEW_CLICKED = 1
     const val EVENT_VIEW_FOCUSED = 8
@@ -50,6 +56,103 @@ object TamperKickDispatcher {
         val extraLaunchersLower: Set<String> = emptySet(),
         val isLauncherOverride: Boolean? = null
     )
+
+    data class DualSourceSettingsLockDecision(
+        val shouldKickAndConsumeEvent: Boolean,
+        val matchedSettingsPackage: String,
+        val shouldPerformDirectHomeNow: Boolean,
+        val shouldCallLockNow: Boolean,
+        val curtainDurationMs: Long,
+        val verifyStep1DelayMs: Long,
+        val bgKillDelayMs: Long,
+        val verifyStep2DelayMs: Long,
+        val killTargets: List<String>
+    )
+
+    /**
+     * Pure JVM-testable evaluator for the bulletproof dual-source (eventPackage OR activeRootPackage)
+     * System Settings lock gate at the top of `onAccessibilityEvent`. Never filters out event types
+     * and never requests `dpm.lockNow()` during Stages 0-3.
+     */
+    fun evaluateDualSourceSettingsLockGate(
+        isScreenInteractive: Boolean,
+        isKeyguardLocked: Boolean,
+        isProtectionActive: Boolean,
+        isSettingsLockActive: Boolean,
+        isPhoneLockoutActive: Boolean,
+        eventPackage: String?,
+        activeRootPackage: String?,
+        isEventInstallOrUpdateDialog: Boolean = false,
+        isRootInstallOrUpdateDialog: Boolean = false,
+        nowElapsedMs: Long,
+        lastDirectHomeElapsedMs: Long,
+        ownPackage: String = "com.blocker",
+        imePackagesLower: Set<String> = emptySet(),
+        discoveredSettingsPkgsLower: Set<String> = emptySet(),
+        extraLaunchersLower: Set<String> = emptySet()
+    ): DualSourceSettingsLockDecision {
+        val noOp = DualSourceSettingsLockDecision(
+            shouldKickAndConsumeEvent = false,
+            matchedSettingsPackage = "",
+            shouldPerformDirectHomeNow = false,
+            shouldCallLockNow = false,
+            curtainDurationMs = SETTINGS_LOCK_CURTAIN_DURATION_MS,
+            verifyStep1DelayMs = SETTINGS_VERIFY_STEP1_DELAY_MS,
+            bgKillDelayMs = SETTINGS_BG_KILL_DELAY_MS,
+            verifyStep2DelayMs = SETTINGS_VERIFY_STEP2_DELAY_MS,
+            killTargets = emptyList()
+        )
+        if (!isScreenInteractive || isKeyguardLocked || !isProtectionActive || !isSettingsLockActive) {
+            return noOp
+        }
+
+        val evClean = eventPackage?.trim().orEmpty()
+        val rootClean = activeRootPackage?.trim().orEmpty()
+        val evMatches = evClean.isNotEmpty() && isSettingsLockTargetPackage(
+            rawPkg = evClean,
+            ownPackage = ownPackage,
+            imePackagesLower = imePackagesLower,
+            discoveredSettingsPkgsLower = discoveredSettingsPkgsLower,
+            extraLaunchersLower = extraLaunchersLower,
+            isInstallOrUpdateDialog = isEventInstallOrUpdateDialog
+        )
+        val rootMatches = rootClean.isNotEmpty() && isSettingsLockTargetPackage(
+            rawPkg = rootClean,
+            ownPackage = ownPackage,
+            imePackagesLower = imePackagesLower,
+            discoveredSettingsPkgsLower = discoveredSettingsPkgsLower,
+            extraLaunchersLower = extraLaunchersLower,
+            isInstallOrUpdateDialog = isRootInstallOrUpdateDialog
+        )
+
+        val matchedPkg = when {
+            evMatches -> evClean
+            rootMatches -> rootClean
+            else -> return noOp
+        }
+
+        val cooldownElapsed = lastDirectHomeElapsedMs <= 0L ||
+            nowElapsedMs < lastDirectHomeElapsedMs ||
+            (nowElapsedMs - lastDirectHomeElapsedMs) >= DIRECT_SETTINGS_HOME_COOLDOWN_MS
+
+        val kills = OemPackageResolver.settingsProcessesToKill(
+            liveSettingsPkg = matchedPkg,
+            ownPackage = ownPackage,
+            dynamicSettingsLower = discoveredSettingsPkgsLower
+        )
+
+        return DualSourceSettingsLockDecision(
+            shouldKickAndConsumeEvent = true,
+            matchedSettingsPackage = matchedPkg,
+            shouldPerformDirectHomeNow = cooldownElapsed,
+            shouldCallLockNow = isPhoneLockoutActive && false, // Never lockNow from Settings Lock Gate
+            curtainDurationMs = SETTINGS_LOCK_CURTAIN_DURATION_MS,
+            verifyStep1DelayMs = SETTINGS_VERIFY_STEP1_DELAY_MS,
+            bgKillDelayMs = SETTINGS_BG_KILL_DELAY_MS,
+            verifyStep2DelayMs = SETTINGS_VERIFY_STEP2_DELAY_MS,
+            killTargets = kills
+        )
+    }
 
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     private val runtimeLock = Any()

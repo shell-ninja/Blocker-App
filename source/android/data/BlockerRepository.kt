@@ -1539,6 +1539,9 @@ class BlockerRepository(private val context: Context) {
             BlockerStore.cancelSettingUnlockTarget(appContext, canonicalKey)
             BlockerStore.prefs(appContext).edit().putBoolean(canonicalKey, true).remove("block_facebook_reels").apply()
             refreshDistractionShield()
+            if (canonicalKey == "enforce_safesearch_guard" || canonicalKey == "block_incognito_mode") {
+                com.blocker.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
+            }
         } else {
             val protActive = BlockerStore.active(appContext)
             val fActive = BlockerStore.focusActive(appContext)
@@ -1552,6 +1555,9 @@ class BlockerRepository(private val context: Context) {
                         FacebookReelsDetector.pendingFacebookVideoCheckUntilMs = 0L
                     }
                     refreshDistractionShield()
+                    if (canonicalKey == "enforce_safesearch_guard" || canonicalKey == "block_incognito_mode") {
+                        com.blocker.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
+                    }
                 } else if (target == 0L) {
                     val delayMs = BlockerStore.delayMs(appContext)
                     BlockerStore.startSettingUnlock(appContext, canonicalKey, delayMs)
@@ -1564,6 +1570,9 @@ class BlockerRepository(private val context: Context) {
                     FacebookReelsDetector.pendingFacebookVideoCheckUntilMs = 0L
                 }
                 refreshDistractionShield()
+                if (canonicalKey == "enforce_safesearch_guard" || canonicalKey == "block_incognito_mode") {
+                    com.blocker.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
+                }
             }
         }
     }

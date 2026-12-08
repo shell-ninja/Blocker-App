@@ -36,6 +36,7 @@ import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.provider.Browser
 import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
@@ -654,6 +655,16 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var pendingStrikeLockRunnable: Runnable? = null
     @Volatile
     private var pendingUserPresentCleanupRunnable: Runnable? = null
+    @Volatile
+    private var pendingUserPresentVerifyRunnable: Runnable? = null
+    @Volatile
+    private var pendingSettingsVerify1Runnable: Runnable? = null
+    @Volatile
+    private var pendingSettingsVerify2Runnable: Runnable? = null
+    @Volatile
+    private var pendingSettingsBgKillRunnable: Runnable? = null
+    @Volatile
+    private var lastDirectSettingsLockHomeElapsedMs: Long = 0L
     private var overlay: View? = null
     private var lastHit = 0L
     private val lastScan = HashMap<String, Long>()
@@ -685,6 +696,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     @Volatile private var lastIncognitoKickElapsed = 0L
     @Volatile private var lastSafeSearchSettingsKickElapsed = 0L
     private val lastBrowserUrlMap = HashMap<String, String>()
+    private val lastSafeSearchEnforcedMap = HashMap<String, Long>()
     private var previousEventPkg = ""
     private val appInfoLock = Any()
     private var appInfoCandidatePkg = ""                 // guarded by appInfoLock
@@ -1474,48 +1486,55 @@ class BlockerAccessibilityService : AccessibilityService() {
                     val settingsLockedOnUnlock = AccessibilityPenaltyController.isSettingsLockActive(this@BlockerAccessibilityService)
                     if (settingsLockedOnUnlock || pendingUnlockBanner != null) {
                         pendingUserPresentCleanupRunnable?.let { main.removeCallbacks(it) }
-                        val unlockCleanupTask = Runnable {
-                            pendingUserPresentCleanupRunnable = null
+                        pendingUserPresentVerifyRunnable?.let { main.removeCallbacks(it) }
+                        pendingUserPresentVerifyRunnable = null
+
+                        fun runUnlockSettingsCleanup(showBannerIfPending: Boolean) {
                             val pm = powerManager ?: (getSystemService(Context.POWER_SERVICE) as? PowerManager)?.also {
                                 powerManager = it
                             }
                             if (!isScreenInteractive || pm?.isInteractive == false || isDeviceKeyguardLocked()) {
-                                return@Runnable
+                                return
                             }
                             if (AccessibilityPenaltyController.isPhoneLockoutActive(this@BlockerAccessibilityService)) {
-                                return@Runnable
+                                return
                             }
                             var closedSettingsOnUnlock = false
                             if (AccessibilityPenaltyController.isSettingsLockActive(this@BlockerAccessibilityService)) {
                                 val unlockRoot = runCatching { rootInActiveWindow }.getOrNull()
                                 val (unlockRootPkg, shouldKickUnlockRoot) = try {
                                     val p = unlockRoot?.packageName?.toString().orEmpty()
-                                    val target = p.isNotEmpty() && isSettingsLockTargetPkg(p, ev = null, root = unlockRoot)
+                                    val target = p.isNotEmpty() && (
+                                        OemPackageResolver.isSettingsPackage(this@BlockerAccessibilityService, p) ||
+                                            isSettingsLockTargetPkg(p, ev = null, root = unlockRoot)
+                                        )
                                     p to target
                                 } finally {
                                     recycleNode(unlockRoot)
                                 }
                                 if (shouldKickUnlockRoot) {
-                                    val kicked = TamperKickDispatcher.dispatchKick(
+                                    AccessibilityToggleMuteOverlay.hide()
+                                    val remMs = AccessibilityPenaltyController.getSettingsLockRemainingMs(this@BlockerAccessibilityService)
+                                    val remFormatted = AccessibilityPenaltyController.formatRemainingTime(remMs)
+                                    AccessibilityKickCurtain.showAndAutoDismiss(
                                         service = this@BlockerAccessibilityService,
-                                        currentForegroundPkg = unlockRootPkg,
-                                        isConfirmationDialog = false,
-                                        imePackagesLower = cachedImePackages
+                                        durationMs = TamperKickDispatcher.SETTINGS_LOCK_CURTAIN_DURATION_MS,
+                                        message = "Settings Locked — $remFormatted remaining"
                                     )
-                                    if (kicked) {
-                                        closedSettingsOnUnlock = true
-                                        val killTargets = OemPackageResolver.settingsProcessesToKill(
-                                            liveSettingsPkg = unlockRootPkg,
-                                            ownPackage = packageName,
-                                            dynamicSettingsLower = OemPackageResolver.getSettingsPackages(this@BlockerAccessibilityService)
-                                        )
-                                        if (killTargets.isNotEmpty()) {
-                                            main.postDelayed({ closeSettingsAfterKick(killTargets) }, ScopedTamperGuard.SETTINGS_PROCESS_KILL_DELAY_MS)
-                                        }
+                                    lastDirectSettingsLockHomeElapsedMs = SystemClock.elapsedRealtime()
+                                    runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+                                    closedSettingsOnUnlock = true
+                                    val killTargets = OemPackageResolver.settingsProcessesToKill(
+                                        liveSettingsPkg = unlockRootPkg,
+                                        ownPackage = packageName,
+                                        dynamicSettingsLower = OemPackageResolver.getSettingsPackages(this@BlockerAccessibilityService)
+                                    )
+                                    if (killTargets.isNotEmpty()) {
+                                        main.postDelayed({ closeSettingsAfterKick(killTargets) }, TamperKickDispatcher.SETTINGS_BG_KILL_DELAY_MS)
                                     }
                                 }
                             }
-                            if (pendingUnlockBanner != null) {
+                            if (showBannerIfPending && pendingUnlockBanner != null) {
                                 TamperCurtainOverlay.showBriefly(
                                     context = this@BlockerAccessibilityService,
                                     title = pendingUnlockBanner.first,
@@ -1535,8 +1554,22 @@ class BlockerAccessibilityService : AccessibilityService() {
                                 }
                             }
                         }
+
+                        val unlockCleanupTask = Runnable {
+                            pendingUserPresentCleanupRunnable = null
+                            runUnlockSettingsCleanup(showBannerIfPending = true)
+                        }
                         pendingUserPresentCleanupRunnable = unlockCleanupTask
                         main.postDelayed(unlockCleanupTask, TamperKickDispatcher.USER_PRESENT_SETTLE_DELAY_MS)
+
+                        if (settingsLockedOnUnlock) {
+                            val secondVerifyTask = Runnable {
+                                pendingUserPresentVerifyRunnable = null
+                                runUnlockSettingsCleanup(showBannerIfPending = false)
+                            }
+                            pendingUserPresentVerifyRunnable = secondVerifyTask
+                            main.postDelayed(secondVerifyTask, TamperKickDispatcher.USER_PRESENT_SECOND_CHECK_DELAY_MS)
+                        }
                     }
                     tamperObserver?.evaluateNow(fromStartupOrUnlock = true)
                     runCatching {
@@ -3074,6 +3107,14 @@ class BlockerAccessibilityService : AccessibilityService() {
         pendingStrikeLockRunnable = null
         pendingUserPresentCleanupRunnable?.let { main.removeCallbacks(it) }
         pendingUserPresentCleanupRunnable = null
+        pendingUserPresentVerifyRunnable?.let { main.removeCallbacks(it) }
+        pendingUserPresentVerifyRunnable = null
+        pendingSettingsVerify1Runnable?.let { main.removeCallbacks(it) }
+        pendingSettingsVerify1Runnable = null
+        pendingSettingsVerify2Runnable?.let { main.removeCallbacks(it) }
+        pendingSettingsVerify2Runnable = null
+        pendingSettingsBgKillRunnable?.let { main.removeCallbacks(it) }
+        pendingSettingsBgKillRunnable = null
     }
 
     private fun scheduleFreshStrikeDelayedLock(outcome: AccessibilityPenaltyController.PenaltyOutcome) {
@@ -3741,11 +3782,22 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             val evPkg = ev.packageName?.toString()
+            val activeNow = ProtectionStateCache.isProtectionActiveNow(this)
+            val settingsLockActiveNow = activeNow && AccessibilityPenaltyController.isSettingsLockActive(this)
+
             var liveRootPkgCache: String? = null
-            if (AccessibilityToggleMuteOverlay.isShowing || evPkg == null) {
+            var isRootInstallerDialog = false
+            val needsRootLookup = AccessibilityToggleMuteOverlay.isShowing ||
+                evPkg == null ||
+                settingsLockActiveNow
+            if (needsRootLookup) {
                 val liveRoot = runCatching { rootInActiveWindow }.getOrNull()
                 liveRootPkgCache = try {
-                    liveRoot?.packageName?.toString()
+                    val rp = liveRoot?.packageName?.toString()
+                    if (rp != null && rp.contains("installer", ignoreCase = true)) {
+                        isRootInstallerDialog = isInstallOrUpdateDialog(ev, liveRoot)
+                    }
+                    rp
                 } finally {
                     recycleNode(liveRoot)
                 }
@@ -3759,6 +3811,35 @@ class BlockerAccessibilityService : AccessibilityService() {
                     )
                 ) {
                     AccessibilityToggleMuteOverlay.hide()
+                }
+            }
+
+            if (settingsLockActiveNow) {
+                val isEvInstallerDialog = evPkg != null &&
+                    evPkg.contains("installer", ignoreCase = true) &&
+                    isInstallOrUpdateDialog(ev, null)
+                val settingsDecision = TamperKickDispatcher.evaluateDualSourceSettingsLockGate(
+                    isScreenInteractive = interactive,
+                    isKeyguardLocked = isDeviceKeyguardLocked(),
+                    isProtectionActive = true,
+                    isSettingsLockActive = true,
+                    isPhoneLockoutActive = AccessibilityPenaltyController.isPhoneLockoutActive(this),
+                    eventPackage = evPkg,
+                    activeRootPackage = liveRootPkgCache,
+                    isEventInstallOrUpdateDialog = isEvInstallerDialog,
+                    isRootInstallOrUpdateDialog = isRootInstallerDialog,
+                    nowElapsedMs = SystemClock.elapsedRealtime(),
+                    lastDirectHomeElapsedMs = lastDirectSettingsLockHomeElapsedMs,
+                    ownPackage = packageName,
+                    imePackagesLower = cachedImePackages,
+                    discoveredSettingsPkgsLower = OemPackageResolver.getSettingsPackages(this)
+                )
+                if (settingsDecision.shouldKickAndConsumeEvent) {
+                    kickSettingsDuringPenaltyCooldown(
+                        settingsPkg = settingsDecision.matchedSettingsPackage,
+                        decision = settingsDecision
+                    )
+                    return
                 }
             }
 
@@ -3780,7 +3861,6 @@ class BlockerAccessibilityService : AccessibilityService() {
                 lastEventProcessedElapsedMs = SystemClock.elapsedRealtime()
             }
 
-            val activeNow = ProtectionStateCache.isProtectionActiveNow(this)
             if (activeNow && AccessibilityPenaltyController.isPhoneLockoutActive(this)) {
                 val relockDecision = AccessibilityPenaltyController.enforceStage4PhoneLockoutIfNeeded(
                     context = this,
@@ -3800,31 +3880,6 @@ class BlockerAccessibilityService : AccessibilityService() {
                     relockDecision == AccessibilityPenaltyController.Stage4RelockDecision.RELOCK_NOW ||
                     relockDecision == AccessibilityPenaltyController.Stage4RelockDecision.DEBOUNCED_KICK_ONLY
                 ) {
-                    return
-                }
-            }
-
-            if (activeNow &&
-                TamperKickDispatcher.isSettingsLockEventType(eventType) &&
-                !TamperKickDispatcher.shouldSkipKickForPackage(
-                    currentForegroundPkg = pkg,
-                    ownPackage = packageName,
-                    imePackagesLower = cachedImePackages,
-                    isLauncherOverride = isLauncherPkg(pkg)
-                ) &&
-                AccessibilityPenaltyController.isSettingsLockActive(this)
-            ) {
-                val pkgLower = pkg.trim().lowercase()
-                val penRoot = if (!ScopedTamperGuard.isVerifiedSettingsPackage(pkgLower)) {
-                    runCatching { rootInActiveWindow }.getOrNull()
-                } else null
-                val isSettingsTarget = try {
-                    isSettingsLockTargetPkg(pkg, ev = ev, root = penRoot)
-                } finally {
-                    if (penRoot != null) recycleNode(penRoot)
-                }
-                if (isSettingsTarget) {
-                    kickSettingsDuringPenaltyCooldown(pkg)
                     return
                 }
             }
@@ -4508,41 +4563,109 @@ class BlockerAccessibilityService : AccessibilityService() {
     @Volatile
     private var lastSettingsPenaltyBannerElapsedMs = 0L
 
-    private fun kickSettingsDuringPenaltyCooldown(settingsPkg: String) {
+    private fun kickSettingsDuringPenaltyCooldown(
+        settingsPkg: String,
+        decision: TamperKickDispatcher.DualSourceSettingsLockDecision? = null
+    ) {
         val livePkg = settingsPkg.trim()
         if (livePkg.isEmpty()) return
         val action = Runnable {
             if (!isScreenInteractive || isDeviceKeyguardLocked()) return@Runnable
+            if (!AccessibilityPenaltyController.isSettingsLockActive(this@BlockerAccessibilityService)) return@Runnable
+
             val nowEl = SystemClock.elapsedRealtime()
+            val remMs = AccessibilityPenaltyController.getSettingsLockRemainingMs(this@BlockerAccessibilityService, nowEl)
+            if (remMs <= 0L) return@Runnable
+            val remFormatted = AccessibilityPenaltyController.formatRemainingTime(remMs)
+            val lockBannerText = "Settings Locked — $remFormatted remaining"
+            val curtainDur = decision?.curtainDurationMs ?: TamperKickDispatcher.SETTINGS_LOCK_CURTAIN_DURATION_MS
+
             AccessibilityKickCurtain.showAndAutoDismiss(
                 service = this@BlockerAccessibilityService,
-                durationMs = AccessibilityKickCurtain.DEFAULT_DURATION_MS
+                durationMs = curtainDur,
+                message = lockBannerText
             )
             AccessibilityToggleMuteOverlay.hide()
-            val kickedHome = TamperKickDispatcher.dispatchKick(
-                service = this@BlockerAccessibilityService,
-                currentForegroundPkg = livePkg,
-                isConfirmationDialog = false,
-                imePackagesLower = cachedImePackages
-            )
-            if (kickedHome) {
-                val killTargets = OemPackageResolver.settingsProcessesToKill(
-                    liveSettingsPkg = livePkg,
-                    ownPackage = packageName,
-                    dynamicSettingsLower = OemPackageResolver.getSettingsPackages(this@BlockerAccessibilityService)
+
+            val canDirectHomeNow = decision?.shouldPerformDirectHomeNow ?: (
+                lastDirectSettingsLockHomeElapsedMs <= 0L ||
+                    nowEl < lastDirectSettingsLockHomeElapsedMs ||
+                    (nowEl - lastDirectSettingsLockHomeElapsedMs) >= TamperKickDispatcher.DIRECT_SETTINGS_HOME_COOLDOWN_MS
                 )
-                if (killTargets.isNotEmpty()) {
-                    main.postDelayed({ closeSettingsAfterKick(killTargets) }, ScopedTamperGuard.SETTINGS_PROCESS_KILL_DELAY_MS)
+
+            if (canDirectHomeNow) {
+                lastDirectSettingsLockHomeElapsedMs = nowEl
+                runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+            }
+
+            val killTargets = decision?.killTargets?.takeIf { it.isNotEmpty() } ?: OemPackageResolver.settingsProcessesToKill(
+                liveSettingsPkg = livePkg,
+                ownPackage = packageName,
+                dynamicSettingsLower = OemPackageResolver.getSettingsPackages(this@BlockerAccessibilityService)
+            )
+
+            fun verifyAndKickIfStillSettings() {
+                if (!isScreenInteractive || isDeviceKeyguardLocked()) return
+                if (!AccessibilityPenaltyController.isSettingsLockActive(this@BlockerAccessibilityService)) return
+                val checkRoot = runCatching { rootInActiveWindow }.getOrNull()
+                val stillSettings = try {
+                    val fg = checkRoot?.packageName?.toString()?.trim().orEmpty()
+                    fg.isNotEmpty() && (
+                        OemPackageResolver.isSettingsPackage(this@BlockerAccessibilityService, fg) ||
+                            isSettingsLockTargetPkg(fg, ev = null, root = checkRoot)
+                        )
+                } finally {
+                    recycleNode(checkRoot)
+                }
+                if (stillSettings) {
+                    val vRem = AccessibilityPenaltyController.getSettingsLockRemainingMs(this@BlockerAccessibilityService)
+                    val vMsg = "Settings Locked — ${AccessibilityPenaltyController.formatRemainingTime(vRem)} remaining"
+                    AccessibilityKickCurtain.showAndAutoDismiss(
+                        service = this@BlockerAccessibilityService,
+                        durationMs = TamperKickDispatcher.SETTINGS_LOCK_CURTAIN_DURATION_MS,
+                        message = vMsg
+                    )
+                    lastDirectSettingsLockHomeElapsedMs = SystemClock.elapsedRealtime()
+                    runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+                    if (killTargets.isNotEmpty()) {
+                        main.postDelayed({ closeSettingsAfterKick(killTargets) }, 180L)
+                    }
                 }
             }
-            val remMs = AccessibilityPenaltyController.getSettingsLockRemainingMs(this@BlockerAccessibilityService, nowEl)
-            if (remMs > 0L && (lastSettingsPenaltyBannerElapsedMs <= 0L || (nowEl - lastSettingsPenaltyBannerElapsedMs) >= 1_500L)) {
+
+            pendingSettingsVerify1Runnable?.let { main.removeCallbacks(it) }
+            pendingSettingsVerify2Runnable?.let { main.removeCallbacks(it) }
+            pendingSettingsBgKillRunnable?.let { main.removeCallbacks(it) }
+
+            val v1 = Runnable {
+                pendingSettingsVerify1Runnable = null
+                verifyAndKickIfStillSettings()
+            }
+            pendingSettingsVerify1Runnable = v1
+            main.postDelayed(v1, decision?.verifyStep1DelayMs ?: TamperKickDispatcher.SETTINGS_VERIFY_STEP1_DELAY_MS)
+
+            if (killTargets.isNotEmpty()) {
+                val killTask = Runnable {
+                    pendingSettingsBgKillRunnable = null
+                    closeSettingsAfterKick(killTargets)
+                }
+                pendingSettingsBgKillRunnable = killTask
+                main.postDelayed(killTask, decision?.bgKillDelayMs ?: TamperKickDispatcher.SETTINGS_BG_KILL_DELAY_MS)
+            }
+
+            val v2 = Runnable {
+                pendingSettingsVerify2Runnable = null
+                verifyAndKickIfStillSettings()
+            }
+            pendingSettingsVerify2Runnable = v2
+            main.postDelayed(v2, decision?.verifyStep2DelayMs ?: TamperKickDispatcher.SETTINGS_VERIFY_STEP2_DELAY_MS)
+
+            if (lastSettingsPenaltyBannerElapsedMs <= 0L || (nowEl - lastSettingsPenaltyBannerElapsedMs) >= 1_500L) {
                 lastSettingsPenaltyBannerElapsedMs = nowEl
-                val remFormatted = AccessibilityPenaltyController.formatRemainingTime(remMs)
                 TamperCurtainOverlay.showBriefly(
                     context = this@BlockerAccessibilityService,
                     title = "Settings Locked (15m Penalty)",
-                    message = "Settings Locked — $remFormatted remaining",
+                    message = lockBannerText,
                     onGoHome = { runCatching { performGlobalAction(GLOBAL_ACTION_HOME) } }
                 )
             }
@@ -5238,19 +5361,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun collapseNotificationShade() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            runCatching { performGlobalAction(15) } // GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE
-        }
-        runCatching {
-            val sbservice = getSystemService("statusbar")
-            val statusbarManager = Class.forName("android.app.StatusBarManager")
-            val collapse = statusbarManager.getMethod("collapsePanels")
-            collapse.invoke(sbservice)
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-            runCatching {
-                @Suppress("DEPRECATION")
-                sendBroadcast(Intent(Intent.ACTION_CLOSE_SYSTEM_DIALOGS))
-            }
+            runCatching { performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE) }
         }
     }
 
@@ -5609,6 +5720,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
 
         // 0. Instant event-text check (captures TYPE_VIEW_TEXT_CHANGED / announcement directly at 0ms)
+        val isTextEditEvent = ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
+            ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED
         val evPkg = ev.packageName?.toString().orEmpty()
         if (evPkg.equals(pkg, ignoreCase = true)) {
             val evCombined = buildString {
@@ -5624,7 +5737,12 @@ class BlockerAccessibilityService : AccessibilityService() {
                     append(cd)
                 }
             }.trim()
-            if (evCombined.isNotEmpty() && checkUrlText(evCombined, pkg, bypassDedup = true)) {
+            if (evCombined.isNotEmpty() && checkUrlText(
+                    text = evCombined,
+                    pkg = pkg,
+                    bypassDedup = true,
+                    allowSafeSearchRewrite = !isTextEditEvent
+                )) {
                 return true
             }
         }
@@ -5651,13 +5769,15 @@ class BlockerAccessibilityService : AccessibilityService() {
                     var matched = false
                     for (node in nodes) {
                         if (!matched) {
+                            val nodeFocusedEditable = runCatching { node.isEditable && node.isFocused }.getOrDefault(false)
+                            val allowRewrite = !isTextEditEvent && !nodeFocusedEditable
                             val t = node.safeText()
-                            if (!t.isNullOrBlank() && checkUrlText(t, pkg, bypassDedup = isUrgentEvent)) {
+                            if (!t.isNullOrBlank() && checkUrlText(t, pkg, bypassDedup = isUrgentEvent, allowSafeSearchRewrite = allowRewrite)) {
                                 matched = true
                             }
                             if (!matched) {
                                 val cd = node.safeDesc()
-                                if (!cd.isNullOrBlank() && checkUrlText(cd, pkg, bypassDedup = isUrgentEvent)) {
+                                if (!cd.isNullOrBlank() && checkUrlText(cd, pkg, bypassDedup = isUrgentEvent, allowSafeSearchRewrite = allowRewrite)) {
                                     matched = true
                                 }
                             }
@@ -5674,25 +5794,30 @@ class BlockerAccessibilityService : AccessibilityService() {
             val runFallback = isUrgentEvent || (fallbackElapsed - lastFallbackScanElapsedMs) >= 50L
             if (runFallback) {
                 lastFallbackScanElapsedMs = fallbackElapsed
-                if (scanBrowserFallbackTree(root, pkg)) return true
+                if (scanBrowserFallbackTree(root, pkg, allowUrlBarSafeSearchRewrite = !isTextEditEvent)) return true
             }
 
-            // 3. SafeSearch Settings Guard: block attempts to select "Off" or "Blur" on search settings pages
+            // 3. SafeSearch Settings & Native Browser DNS/SafeSearch Guard:
+            // Blocks attempts to select Off/Blur/Moderate, in-page SafeSearch chips, AND native browser
+            // Secure DNS / DoH / SafeSearch settings in Chrome, Edge, Brave, Samsung, Firefox, DDG, Opera.
             val isSettingsInteract = ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
                 ev.eventType == AccessibilityEvent.TYPE_VIEW_SELECTED ||
                 ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
                 ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
             val currentUrl = lastBrowserUrlMap[pkg].orEmpty()
-            if (enforceSafeSearchGuard && isSettingsInteract && currentUrl.isNotEmpty()) {
-                if (SafeSearchGuard.isSafeSearchDisableAttempt(ev, root, currentUrl)) {
+            if (enforceSafeSearchGuard && isSettingsInteract) {
+                val inPageAttempt = currentUrl.isNotEmpty() &&
+                    SafeSearchGuard.isSafeSearchDisableAttempt(ev, root, currentUrl)
+                val nativeSettingsAttempt = SafeSearchGuard.isNativeBrowserSafeSearchOrDnsSettingsOpen(ev, root, pkg)
+                if (inPageAttempt || nativeSettingsAttempt) {
                     val nowSafeElapsed = SystemClock.elapsedRealtime()
                     if (nowSafeElapsed - lastSafeSearchSettingsKickElapsed >= 500L) {
                         lastSafeSearchSettingsKickElapsed = nowSafeElapsed
                         quietUntil[pkg] = System.currentTimeMillis() + 600L
                         val reason = BlockReason(
                             BlockCategory.SAFESEARCH,
-                            "SafeSearch settings cannot be disabled",
-                            "সেফসার্চ সেটিংস বন্ধ করা যাবে না"
+                            "SafeSearch & Secure DNS settings are locked",
+                            "সেফসার্চ ও সিকিউর ডিএনএস সেটিংস লক করা আছে"
                         )
                         TamperShieldManager.showInstantShield(this)
                         performGlobalAction(GLOBAL_ACTION_BACK)
@@ -5722,7 +5847,11 @@ class BlockerAccessibilityService : AccessibilityService() {
      * - all toolbar/address/title view IDs and WebView titles/URLs,
      * - visible TextView & contentDescription text across search/page results.
      */
-    private fun scanBrowserFallbackTree(root: AccessibilityNodeInfo, pkg: String): Boolean {
+    private fun scanBrowserFallbackTree(
+        root: AccessibilityNodeInfo,
+        pkg: String,
+        allowUrlBarSafeSearchRewrite: Boolean = false
+    ): Boolean {
         val queue = java.util.ArrayDeque<AccessibilityNodeInfo>(160)
         val visited = HashSet<Int>(160)
         val visibleText = StringBuilder(2048)
@@ -5755,20 +5884,24 @@ class BlockerAccessibilityService : AccessibilityService() {
                         val desc = n.safeDesc()?.toString()?.trim().orEmpty()
 
                         if (isEditable || isAddressOrTitleId || isWebView) {
-                            if (txt.isNotEmpty() && checkUrlText(txt, pkg, bypassDedup = isEditable)) {
+                            val nodeFocusedEditable = isEditable && runCatching { n.isFocused }.getOrDefault(false)
+                            val allowRewrite = allowUrlBarSafeSearchRewrite &&
+                                !nodeFocusedEditable &&
+                                (isAddressOrTitleId || isEditable)
+                            if (txt.isNotEmpty() && checkUrlText(txt, pkg, bypassDedup = isEditable, allowSafeSearchRewrite = allowRewrite)) {
                                 return true
                             }
-                            if (desc.isNotEmpty() && checkUrlText(desc, pkg, bypassDedup = isEditable)) {
+                            if (desc.isNotEmpty() && checkUrlText(desc, pkg, bypassDedup = isEditable, allowSafeSearchRewrite = allowRewrite)) {
                                 return true
                             }
                         } else {
                             if (txt.isNotEmpty() && ('.' in txt || "://" in txt || '?' in txt)) {
-                                if (checkUrlText(txt, pkg, bypassDedup = false)) {
+                                if (checkUrlText(txt, pkg, bypassDedup = false, allowSafeSearchRewrite = false)) {
                                     return true
                                 }
                             }
                             if (desc.isNotEmpty() && ('.' in desc || "://" in desc || '?' in desc)) {
-                                if (checkUrlText(desc, pkg, bypassDedup = false)) {
+                                if (checkUrlText(desc, pkg, bypassDedup = false, allowSafeSearchRewrite = false)) {
                                     return true
                                 }
                             }
@@ -5847,7 +5980,12 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun checkUrlText(text: CharSequence, pkg: String, bypassDedup: Boolean = false): Boolean {
+    private fun checkUrlText(
+        text: CharSequence,
+        pkg: String,
+        bypassDedup: Boolean = false,
+        allowSafeSearchRewrite: Boolean = false
+    ): Boolean {
         if (MessagingAppExclusions.isExcludedMessagingApp(this, pkg)) return false
         val str = text.toString().trim()
         if (str.isEmpty()) return false
@@ -5866,28 +6004,88 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         if (enforceSafeSearchGuard) {
-            val safeSearchViolation = SafeSearchGuard.inspectSearchUrl(
+            // 1. Check decoded search query keywords BEFORE SafeSearch URL rewriting so adult searches are immediately blocked
+            val searchKeywordViolation = SafeSearchGuard.inspectSearchUrl(
                 rawUrl = str,
                 nativeMatcher = ::nativeMatchTextForSearch,
                 customKeywordHit = ::wholeWordHit,
-                whitelistShieldedCheck = ::isMatchShieldedByWhitelist
+                whitelistShieldedCheck = ::isMatchShieldedByWhitelist,
+                includeUnsafeParamCheck = false
             )
-            if (safeSearchViolation != null) {
+            if (searchKeywordViolation != null) {
                 val reason = BlockReason(
                     BlockCategory.SAFESEARCH,
-                    safeSearchViolation.englishReason,
-                    safeSearchViolation.banglaReason
+                    searchKeywordViolation.englishReason,
+                    searchKeywordViolation.banglaReason
                 )
                 TamperShieldManager.showInstantShield(this)
                 redirectBrowser(
                     pkg,
                     "sites",
                     getFearAllahHeading(),
-                    if (isBangla()) safeSearchViolation.banglaReason else safeSearchViolation.englishReason,
+                    if (isBangla()) searchKeywordViolation.banglaReason else searchKeywordViolation.englishReason,
                     getFearAllahSubheading(),
                     reason
                 )
                 return true
+            }
+
+            // 2. Block SafeSearch settings URLs across Google, Bing, DuckDuckGo, Brave, Yahoo, Yandex & Ecosia
+            if (allowSafeSearchRewrite && SafeSearchGuard.isBlockedSettingsUrl(str)) {
+                val nowSafeElapsed = SystemClock.elapsedRealtime()
+                if (nowSafeElapsed - lastSafeSearchSettingsKickElapsed >= 450L) {
+                    lastSafeSearchSettingsKickElapsed = nowSafeElapsed
+                    val reason = BlockReason(
+                        BlockCategory.SAFESEARCH,
+                        "SafeSearch settings cannot be modified",
+                        "সেফসার্চ সেটিংস পরিবর্তন করা যাবে না"
+                    )
+                    redirectBrowser(
+                        pkg,
+                        "sites",
+                        getFearAllahHeading(),
+                        if (isBangla()) reason.banglaValue else reason.triggerValue,
+                        getFearAllahSubheading(),
+                        reason
+                    )
+                }
+                return true
+            }
+
+            // 3. Enforce strict SafeSearch query params across all allowed browsers with 3,000ms per-query loop protection
+            if (allowSafeSearchRewrite) {
+                val rewrite = SafeSearchGuard.enforceStrictSafeSearchDetails(str)
+                if (rewrite != null) {
+                    val loopKey = "${pkg.lowercase()}|${rewrite.host}|${rewrite.querySignature}"
+                    val prevEnforced = lastSafeSearchEnforcedMap[loopKey] ?: 0L
+                    if (nowElapsed - prevEnforced >= 3_000L) {
+                        lastSafeSearchEnforcedMap[loopKey] = nowElapsed
+                        if (lastSafeSearchEnforcedMap.size > 64) {
+                            lastSafeSearchEnforcedMap.entries.removeIf { nowElapsed - it.value > 15_000L }
+                        }
+                        lastBrowserUrlMap[pkg] = rewrite.strictUrl
+                        val reloadIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(rewrite.strictUrl)).apply {
+                            setPackage(pkg)
+                            putExtra(Browser.EXTRA_APPLICATION_ID, pkg)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        runCatching { startActivity(reloadIntent) }
+                        if (rewrite.wasExplicitlyRelaxed) {
+                            OverlayHudManager.show(
+                                service = this,
+                                message = if (isBangla()) "সেফসার্চ চালু করা হয়েছে" else "SafeSearch Enforced",
+                                reasonId = 8101,
+                                blockReason = BlockReason(
+                                    BlockCategory.SAFESEARCH,
+                                    "Strict SafeSearch restored",
+                                    "কঠোর সেফসার্চ পুনরায় চালু হয়েছে"
+                                ),
+                                autoDismissMs = 1500L
+                            )
+                        }
+                        return true
+                    }
+                }
             }
         }
 

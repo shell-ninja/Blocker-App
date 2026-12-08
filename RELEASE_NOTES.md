@@ -6,9 +6,22 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ## v1.0.7.2 (Current Release)
 
-**Release Date:** December 5, 2026  
+**Release Date:** December 8, 2026  
 **Version:** 1.0.7.2  
-**Build:** `versionCode`: `1007370` debug / `1107370` release (`versionName`: `"1.0.7.2"`)
+**Build:** `versionCode`: `1007387` debug / `1107387` release (`versionName`: `"1.0.7.2"`)  
+**Release SHA-256:** `75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5` (**0 detections** on VirusTotal)
+
+### Final Release Highlights:
+- **Universal Unchangeable SafeSearch & Browser Policy Lock (`SafeSearchGuard`, `DeviceOwnerController`):**
+  - Enforces strict SafeSearch parameters across all allowed browsers (`Google`, `Bing`, `DuckDuckGo`, `Brave Search`, `Yahoo`, `Yandex`, `Ecosia`) with 3,000 ms per-query anti-loop protection, silent rewrites when absent, and a `"SafeSearch Enforced"` HUD when explicitly relaxed.
+  - Blocks SafeSearch settings URLs, in-page SafeSearch toggles/dropdowns, and native browser SafeSearch / Secure DNS / DNS-over-HTTPS settings screens without false-positiving on regular web articles.
+  - In Device Owner mode, locks Android 10+ Private DNS to `family.adguard-dns.com` (`DISALLOW_CONFIG_PRIVATE_DNS`) and pushes managed Chromium enterprise policies (`ForceGoogleSafeSearch`, `ForceBingSafeSearch`, `ForceYouTubeRestrict`, `DnsOverHttpsMode="off"`, `IncognitoModeAvailability`).
+- **Bulletproof Full System Settings Lock & 4-Stage Escalating Tamper Penalty (`AccessibilityPenaltyController`, `TamperKickDispatcher`):**
+  - Dual-source top-of-main-thread Settings Lock Gate inspecting both `ev.packageName` and `rootInActiveWindow?.packageName`, showing a 600 ms touch-swallow curtain with live countdown, firing direct Home redirects with two-step post-animation verification (`160 ms` / `380 ms`), background Settings termination (`260 ms`), and `ACTION_USER_PRESENT` cleanup (`180 ms` / `450 ms`).
+  - Escalates from instant lock + 15-minute Full System Settings Lock -> 3 warnings -> Stage 4 (15-minute phone lockout + 1-hour Zero-System-App Total Focus Mode) across Samsung One UI, Xiaomi HyperOS/MIUI, OPPO/OnePlus/Realme ColorOS, Vivo FuntouchOS, Transsion XOS/HiOS, Motorola, Nothing OS, and Pixel/AOSP (`OemPackageResolver`).
+- **Release Packaging, R8 Shrinking & Dedicated Keystore Signing:**
+  - Enabled R8 code and resource shrinking (`minifyEnabled true`, `shrinkResources true`) reducing `Blocker-release-1.0.7.2.apk` to 6.8 MB while keeping all services, receivers, policy engines, encrypted blocklists, and C++ JNI symbols intact.
+  - Configured dedicated release keystore signing (V2 + V3) and cleaned manifest/accessibility permissions (`0` detections on VirusTotal).
 
 ### Major Fixes & Enhancements:
 - **ANR-Free Accessibility Worker & Dedicated Priority Tamper Lane:**

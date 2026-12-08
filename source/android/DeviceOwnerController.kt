@@ -3,7 +3,9 @@ package com.blocker
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
 import android.content.Context
+import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Bundle
 import android.os.UserManager
 
 /**
@@ -16,6 +18,34 @@ object DeviceOwnerController {
     @Volatile
     var isMaxLockdownActive: Boolean = false
         private set
+
+    private val MANAGED_BROWSER_PACKAGES = listOf(
+        "com.android.chrome",
+        "com.chrome.beta",
+        "com.chrome.dev",
+        "com.chrome.canary",
+        "com.microsoft.emmx",
+        "com.microsoft.emmx.beta",
+        "com.microsoft.emmx.canary",
+        "com.sec.android.app.sbrowser",
+        "com.sec.android.app.sbrowser.beta",
+        "com.brave.browser",
+        "com.brave.browser_beta",
+        "com.vivaldi.browser",
+        "com.opera.browser",
+        "com.opera.gx",
+        "com.kiwibrowser.browser"
+    )
+
+    private fun isPackageInstalled(context: Context, pkg: String): Boolean = runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.packageManager.getPackageInfo(pkg, PackageManager.PackageInfoFlags.of(0))
+        } else {
+            @Suppress("DEPRECATION")
+            context.packageManager.getPackageInfo(pkg, 0)
+        }
+        true
+    }.getOrDefault(false)
 
     private fun dpm(context: Context): DevicePolicyManager? =
         context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
@@ -96,7 +126,54 @@ object DeviceOwnerController {
             com.blocker.data.AdultAppBlockEngine.findMatchingInstalledPackages(context)
         }.getOrDefault(emptySet())
         syncBlockedPackages(context, blockedPackages + adultMatched, suspend = true)
+        syncSafeSearchRestrictions(context, forceActive = true)
         isMaxLockdownActive = uninstallOk && userCtrlOk && timeOk
+    }
+
+    /**
+     * Tier 1 OS-level SafeSearch & Private DNS Family DoT enforcement for Device Owner.
+     * - Enforces Private DNS Family (`family.adguard-dns.com`) + `DISALLOW_CONFIG_PRIVATE_DNS` on API 29+.
+     * - Pushes managed enterprise browser policies (`ForceGoogleSafeSearch`, `ForceBingSafeSearch`,
+     *   `ForceYouTubeRestrict`, `DnsOverHttpsMode`, and `IncognitoModeAvailability`) to all installed
+     *   compatible browsers, cleanly restoring opportunistic DNS and clearing restrictions when unlocked.
+     */
+    fun syncSafeSearchRestrictions(context: Context, forceActive: Boolean? = null) {
+        if (!isDeviceOwner(context)) return
+        val dpm = dpm(context) ?: return
+        val admin = adminComponent(context)
+
+        val protectionActive = forceActive ?: ProtectionStateCache.isProtectionActiveNow(context)
+        val enforceSafeSearch = protectionActive && BlockerStore.enforceSafeSearchGuard(context)
+        val blockIncognito = protectionActive && BlockerStore.blockIncognitoMode(context)
+
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            if (enforceSafeSearch) {
+                runCatching { dpm.setGlobalPrivateDnsModeSpecifiedHost(admin, "family.adguard-dns.com") }
+                runCatching { dpm.addUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS) }
+            } else {
+                runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_PRIVATE_DNS) }
+                runCatching { dpm.setGlobalPrivateDnsModeOpportunistic(admin) }
+            }
+        }
+
+        val restrictions = Bundle().apply {
+            if (enforceSafeSearch) {
+                putBoolean("ForceGoogleSafeSearch", true)
+                putBoolean("ForceBingSafeSearch", true)
+                putInt("ForceYouTubeRestrict", 2)
+                putString("DnsOverHttpsMode", "off")
+            }
+            if (blockIncognito) {
+                putInt("IncognitoModeAvailability", 1)
+            }
+        }
+
+        for (pkg in MANAGED_BROWSER_PACKAGES) {
+            if (!isPackageInstalled(context, pkg)) continue
+            runCatching {
+                dpm.setApplicationRestrictions(admin, pkg, Bundle(restrictions))
+            }
+        }
     }
 
     /**
@@ -151,6 +228,7 @@ object DeviceOwnerController {
         runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_CONFIG_DATE_TIME) }
         runCatching { dpm.clearUserRestriction(admin, UserManager.DISALLOW_DEBUGGING_FEATURES) }
         runCatching { dpm.clearUserRestriction(admin, unknownSourcesRestriction()) }
+        syncSafeSearchRestrictions(context, forceActive = false)
 
         val adultMatched = runCatching {
             com.blocker.data.AdultAppBlockEngine.findMatchingInstalledPackages(context)

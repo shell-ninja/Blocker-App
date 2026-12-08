@@ -23,6 +23,7 @@ object AccessibilityPenaltyController {
 
     private const val PREF_NAME = "blocker_sync_state"
     private const val KEY_SETTINGS_LOCK_END_ELAPSED = "penalty_settings_lock_end_elapsed"
+    private const val KEY_SETTINGS_LOCK_END_ELAPSED_ALIAS = "settings_lock_end_elapsed_ms"
     private const val KEY_PHONE_LOCK_END_ELAPSED = "penalty_phone_lock_end_elapsed"
     private const val KEY_PENALTY_FOCUS_END_ELAPSED = "penalty_focus_lock_end_elapsed"
     private const val KEY_WARNING_COUNT = "penalty_warning_count"
@@ -106,8 +107,10 @@ object AccessibilityPenaltyController {
 
         override fun load(): PenaltyState {
             val prefs = p
+            val primaryEnd = prefs.getLong(KEY_SETTINGS_LOCK_END_ELAPSED, 0L)
+            val aliasEnd = prefs.getLong(KEY_SETTINGS_LOCK_END_ELAPSED_ALIAS, 0L)
             return PenaltyState(
-                settingsLockEndElapsedMs = prefs.getLong(KEY_SETTINGS_LOCK_END_ELAPSED, 0L),
+                settingsLockEndElapsedMs = if (primaryEnd > 0L) primaryEnd else aliasEnd,
                 phoneLockEndElapsedMs = prefs.getLong(KEY_PHONE_LOCK_END_ELAPSED, 0L),
                 penaltyFocusEndElapsedMs = prefs.getLong(KEY_PENALTY_FOCUS_END_ELAPSED, 0L),
                 warningCount = prefs.getInt(KEY_WARNING_COUNT, 0),
@@ -119,6 +122,7 @@ object AccessibilityPenaltyController {
         override fun save(state: PenaltyState) {
             p.edit()
                 .putLong(KEY_SETTINGS_LOCK_END_ELAPSED, state.settingsLockEndElapsedMs)
+                .putLong(KEY_SETTINGS_LOCK_END_ELAPSED_ALIAS, state.settingsLockEndElapsedMs)
                 .putLong(KEY_PHONE_LOCK_END_ELAPSED, state.phoneLockEndElapsedMs)
                 .putLong(KEY_PENALTY_FOCUS_END_ELAPSED, state.penaltyFocusEndElapsedMs)
                 .putInt(KEY_WARNING_COUNT, state.warningCount)
@@ -130,6 +134,7 @@ object AccessibilityPenaltyController {
         override fun clear() {
             p.edit()
                 .remove(KEY_SETTINGS_LOCK_END_ELAPSED)
+                .remove(KEY_SETTINGS_LOCK_END_ELAPSED_ALIAS)
                 .remove(KEY_PHONE_LOCK_END_ELAPSED)
                 .remove(KEY_PENALTY_FOCUS_END_ELAPSED)
                 .remove(KEY_WARNING_COUNT)
