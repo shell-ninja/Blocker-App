@@ -319,6 +319,10 @@ If you do not have the Android SDK command-line tools yet, place `commandlinetoo
 
 ### 3. Install on Device
 
+> [!NOTE]
+> **One-Time Clean Install When Upgrading to Release-Signed `v1.0.7.2`**  
+> Starting with release-signed `v1.0.7.2`, Blocker uses a dedicated release signing certificate. Users upgrading from older builds (or switching between Debug and Release APKs) must uninstall the previous `com.blocker` once after completing the unlock cooldown before installing `Blocker-release-1.0.7.2.apk`. All future release updates signed with the same release key will update in-place normally.
+
 #### Direct APK Sideloading (Phone):
 1. Copy or download the compiled APK to your Android device.
 2. Open the file to start installation.
