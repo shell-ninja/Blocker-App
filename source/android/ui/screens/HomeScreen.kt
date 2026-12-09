@@ -81,7 +81,7 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         // Delay timer / confirmation banner
         if (protection.pendingUntil > 0L || protection.guardOpenUntil > 0L) {
@@ -303,9 +303,9 @@ fun HomeScreen(
                                 else -> "Ready to Protect"
                             },
                             color = NordicColors.TextPrimary,
-                            fontSize = 18.sp,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp
+                            letterSpacing = (-0.5).sp
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         val counts by repo.builtinBlocklistCounts.collectAsState()
@@ -981,11 +981,11 @@ private fun HealthPill(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CircleShape)
             .background(bgColor)
-            .border(0.8.dp, borderColor, RoundedCornerShape(10.dp))
+            .border(0.8.dp, borderColor, CircleShape)
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {

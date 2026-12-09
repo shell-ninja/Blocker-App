@@ -182,20 +182,36 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             runCatching { context.startActivity(home) }
             return "Blocker Uninstall Protection is locked. Re-enable Accessibility first."
         }
-        if (!guardEngaged(context)) return "Deactivate this device admin app?"
-        BlockerStore.incr(context, "tamper")
-        // Signal the AccessibilityService via static flag (zero latency, same process)
+        if (!guardEngaged(context) && !ProtectionStateCache.isProtectionActiveNow(context)) {
+            return "Deactivate this device admin app?"
+        }
         BlockerAccessibilityService.pendingAdminKick = true
-        // Also write to SharedPreferences as a fallback so the poll loop picks it up
         BlockerStore.prefs(context).edit()
             .putBoolean("admin_disable_requested", true)
             .putLong("admin_disable_requested_elapsed", android.os.SystemClock.elapsedRealtime())
             .apply()
 
-        // Immediate protective lock action: curtain + Home FIRST, then panic screen-lock cleanly
+        val outcome = AccessibilityPenaltyController.onAccessibilityTamperDetected(context)
+        when (outcome) {
+            is AccessibilityPenaltyController.PenaltyOutcome.INITIAL_LOCK_15M,
+            is AccessibilityPenaltyController.PenaltyOutcome.WARNING_1_OF_3,
+            is AccessibilityPenaltyController.PenaltyOutcome.WARNING_2_OF_3,
+            is AccessibilityPenaltyController.PenaltyOutcome.WARNING_3_OF_3,
+            is AccessibilityPenaltyController.PenaltyOutcome.ACTIVATE_STRICT_FOCUS_1H -> {
+                BlockerStore.incr(context, "tamper")
+                AccessibilityPenaltyController.savePendingPostUnlockBanner(context, outcome)
+            }
+            else -> Unit
+        }
+
+        // Immediate protective exit via AccessibilityService (never raw CATEGORY_HOME intents) + panic lock
         BlockerAccessibilityService.instance?.let { service ->
-            if (ProtectionStateCache.isProtectionActiveNow(context) && !DeviceOwnerController.isDeviceOwner(context)) {
-                runCatching { AccessibilityKickCurtain.showAndAutoDismiss(service, AccessibilityKickCurtain.DEFAULT_DURATION_MS) }
+            runCatching {
+                AccessibilityKickCurtain.showAndAutoDismiss(
+                    service = service,
+                    durationMs = TamperKickDispatcher.SETTINGS_LOCK_CURTAIN_DURATION_MS,
+                    message = "Device Admin Locked"
+                )
             }
             runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
             if (Build.VERSION.SDK_INT >= 31) {
@@ -205,15 +221,15 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
             runCatching { OverlayHudManager.show(service, "Device admin deactivation is locked while Protection is active") }
         }
         runCatching { BlockerAccessibilityService.instance?.kickToHomeAndCancel() }
-        StandardModePanicLock.triggerIfAllowed(context)
-
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        if (!StandardModePanicLock.triggerIfAllowed(context)) {
+            val dpm = context.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+            val admin = ComponentName(context, BlockerDeviceAdminReceiver::class.java)
+            if (dpm?.isAdminActive(admin) == true) {
+                runCatching { dpm.lockNow() }
+            }
         }
-        runCatching { context.startActivity(homeIntent) }
 
-        return "Blocker protection is locked. Deactivating admin will be logged and requires the delay timer."
+        return "Blocker protection is locked. Deactivating admin triggers Settings lockout and requires the delay timer."
     }
 
     override fun onDisabled(context: Context, intent: Intent) {

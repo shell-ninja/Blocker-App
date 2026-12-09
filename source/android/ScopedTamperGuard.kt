@@ -367,6 +367,88 @@ object ScopedTamperGuard {
         return hasExplicitUninstallPrompt
     }
 
+    fun isDeviceAdminDeactivateConfirmation(
+        combinedLower: String,
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
+        return "deactivate this device admin" in combinedLower ||
+            "deactivate this device administrator" in combinedLower ||
+            "deactivate & uninstall" in combinedLower ||
+            "deactivate blocker" in combinedLower ||
+            "deactivate $appLabelLower" in combinedLower ||
+            "deactivate admin app" in combinedLower ||
+            "remove active admin" in combinedLower ||
+            ("deactivate" in combinedLower && ("cancel" in combinedLower || "uninstall" in combinedLower || "confirm" in combinedLower))
+    }
+
+    fun isDeviceAdminListContext(contextLower: String): Boolean =
+        "deviceadminsettings" in contextLower ||
+            "device admin app" in contextLower ||
+            "device administrators" in contextLower ||
+            "phone administrators" in contextLower
+
+    fun isBlockedDeviceAdminTap(
+        clickedTextLower: String,
+        windowContextLower: String = "",
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        val clicked = clickedTextLower.trim()
+        if (clicked.isEmpty()) return false
+        val combined = "$clicked $windowContextLower".trim()
+        val hasDeactivateAction = "deactivate this device admin" in clicked ||
+            "deactivate this device administrator" in clicked ||
+            "deactivate & uninstall" in clicked ||
+            "remove active admin" in clicked ||
+            clicked == "deactivate" ||
+            clicked == "deactivate blocker" ||
+            "নিষ্ক্রিয়" in clicked
+        if (hasDeactivateAction && mentionsSelf(combined, appLabelLower, appPkgLower)) {
+            return true
+        }
+        return isDeviceAdminListContext(windowContextLower) &&
+            mentionsSelf(clicked, appLabelLower, appPkgLower)
+    }
+
+    fun isDeviceAdminBlockerPage(
+        classNameLower: String,
+        combinedTextLower: String,
+        isDeviceAdminActive: Boolean,
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        val mentions = mentionsSelf(combinedTextLower, appLabelLower, appPkgLower)
+        if (!mentions) return false
+
+        val clsMatch = "deviceadminadd" in classNameLower ||
+            "deviceadminsettings" in classNameLower ||
+            "deviceadmin" in classNameLower
+        val textMatch = "deactivate this device admin" in combinedTextLower ||
+            "deactivate this device administrator" in combinedTextLower ||
+            "deactivate & uninstall" in combinedTextLower ||
+            "remove active admin" in combinedTextLower ||
+            "device admin app" in combinedTextLower ||
+            "device administrator" in combinedTextLower ||
+            "phone administrator" in combinedTextLower ||
+            ("erase all data" in combinedTextLower && "lock the screen" in combinedTextLower) ||
+            ("deactivate" in combinedTextLower && ("admin" in combinedTextLower || "cancel" in combinedTextLower || "uninstall" in combinedTextLower))
+
+        if (!clsMatch && !textMatch) return false
+
+        val hasDeactivateControl = "deactivate" in combinedTextLower ||
+            "deactivate & uninstall" in combinedTextLower ||
+            "remove active admin" in combinedTextLower ||
+            "নিষ্ক্রিয়" in combinedTextLower
+
+        // Allow genuine initial / recovery activation when admin is inactive and no deactivation control exists
+        if (!isDeviceAdminActive && "activate" in combinedTextLower && !hasDeactivateControl) {
+            return false
+        }
+        return true
+    }
+
     fun isFinalDestructiveTamperDialog(
         rule: TamperRule,
         combinedLower: String,
@@ -376,13 +458,7 @@ object ScopedTamperGuard {
         TamperRule.RULE_C_ACCESSIBILITY ->
             isStopAccessibilityConfirmation(combinedLower, appLabelLower)
         TamperRule.RULE_D_DEVICE_ADMIN ->
-            mentionsSelf(combinedLower, appLabelLower, appPkgLower) && (
-                "deactivate & uninstall" in combinedLower ||
-                    "deactivate this device admin" in combinedLower ||
-                    "deactivate this device administrator" in combinedLower ||
-                    "deactivate admin app" in combinedLower ||
-                    ("deactivate" in combinedLower && ("cancel" in combinedLower || "uninstall" in combinedLower || "confirm" in combinedLower))
-                )
+            isDeviceAdminDeactivateConfirmation(combinedLower, appLabelLower, appPkgLower)
         TamperRule.RULE_B_UNINSTALL, TamperRule.RULE_A_APP_INFO ->
             mentionsSelf(combinedLower, appLabelLower, appPkgLower) && (
                 "do you want to uninstall" in combinedLower ||
@@ -476,6 +552,31 @@ object ScopedTamperGuard {
             }
         }
 
+        // Rule D: Device Admin -> Blocker Lock (mirrors Accessibility Settings across Standard & Device Owner Modes)
+        if (inVerifiedSettings || systemStopPrompt) {
+            if (input.eventType == EVENT_VIEW_CLICKED &&
+                isBlockedDeviceAdminTap(
+                    clickedTextLower = clickedLower.ifEmpty { titleLower },
+                    windowContextLower = "$clsLower $titleLower $nodesLower",
+                    appLabelLower = appNameLower,
+                    appPkgLower = appPkgLower
+                ) &&
+                input.isDeviceAdminActive
+            ) {
+                return TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN)
+            }
+            if (isDeviceAdminBlockerPage(
+                    classNameLower = clsLower,
+                    combinedTextLower = combinedText,
+                    isDeviceAdminActive = input.isDeviceAdminActive,
+                    appLabelLower = appNameLower,
+                    appPkgLower = appPkgLower
+                )
+            ) {
+                return TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN)
+            }
+        }
+
         if (input.isDeviceOwnerLocked) {
             return TamperDecision.Allow
         }
@@ -500,28 +601,6 @@ object ScopedTamperGuard {
             if (hasInstallOrUpdate) {
                 return TamperDecision.Allow
             }
-        }
-
-        // Rule D: Device Admin Deactivation Lock (re-activation when !isDeviceAdminActive always allowed)
-        val isDeviceAdminSurface = "deviceadmin" in clsLower ||
-            "device admin" in combinedText ||
-            "device administrator" in combinedText ||
-            "admin app" in combinedText
-        if (isDeviceAdminSurface) {
-            if (!input.isDeviceAdminActive) {
-                return TamperDecision.Allow
-            }
-            val hasDeactivateControl = "deactivate" in combinedText ||
-                "deactivate this device admin app" in combinedText ||
-                "deactivate & uninstall" in combinedText ||
-                ("device admin" in combinedText && "remove" in combinedText) ||
-                "নিষ্ক্রিয়" in combinedText
-            val isExplicitDeactivationPrompt = hasDeactivateControl && !("activate" in combinedText && !hasDeactivateControl)
-            val clickedAdminRow = input.eventType == EVENT_VIEW_CLICKED && selfInClicked
-            if (selfInWindow && (isExplicitDeactivationPrompt || clickedAdminRow)) {
-                return TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN)
-            }
-            return TamperDecision.Allow
         }
 
         // Rule A: Blocker App Info Lock (never bypassed by filtering pause, ADB window, or grant flow)

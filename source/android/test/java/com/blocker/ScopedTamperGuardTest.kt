@@ -331,7 +331,7 @@ class ScopedTamperGuardTest {
                 nodeText = "Blocker Device admin app Deactivate this device admin app"
             )
         )
-        assertFalse(deviceAdmin.isBlocked)
+        assertEquals(TamperDecision.Block(TamperRule.RULE_D_DEVICE_ADMIN), deviceAdmin)
 
         val accessibility = ScopedTamperGuard.evaluate(
             TamperEvalInput(

@@ -18,6 +18,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -345,17 +347,17 @@ fun CyberBottomNav(
     val dockBorder = remember {
         Brush.verticalGradient(
             listOf(
-                Color(0xFFA78BFA).copy(alpha = 0.50f),
-                Color(0xFF3B2B6E).copy(alpha = 0.25f),
-                Color(0xFF05030A).copy(alpha = 0.90f)
+                Color.White.copy(alpha = 0.09f),
+                Color.White.copy(alpha = 0.04f)
             )
         )
     }
     val dockBg = remember {
         Brush.verticalGradient(
-            listOf(Color(0xFF1B1438), Color(0xFF100B24), Color(0xFF080514))
+            listOf(NordicColors.CardSurfaceHero.copy(alpha = 0.96f), NordicColors.CardSurface.copy(alpha = 0.98f))
         )
     }
+    val haptics = LocalHapticFeedback.current
 
     Box(
         modifier = modifier
@@ -401,7 +403,10 @@ fun CyberBottomNav(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { onTabSelected(tab) }
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTabSelected(tab)
+                        }
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

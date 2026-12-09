@@ -25,6 +25,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -43,12 +45,14 @@ import kotlinx.coroutines.isActive
  */
 fun Modifier.pressScaleClickable(
     enabled: Boolean = true,
+    haptic: Boolean = true,
     onClick: () -> Unit
 ): Modifier = composed {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val haptics = LocalHapticFeedback.current
     val scale by animateFloatAsState(
-        targetValue = if (isPressed && enabled) 0.96f else 1.0f,
+        targetValue = if (isPressed && enabled) 0.97f else 1.0f,
         animationSpec = spring(
             dampingRatio = Spring.DampingRatioMediumBouncy,
             stiffness = Spring.StiffnessMediumLow
@@ -64,7 +68,12 @@ fun Modifier.pressScaleClickable(
             interactionSource = interactionSource,
             indication = null,
             enabled = enabled,
-            onClick = onClick
+            onClick = {
+                if (haptic) {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                onClick()
+            }
         )
 }
 
@@ -80,6 +89,19 @@ fun PulsingHaloShield(
 ) {
     if (!isActive) {
         Box(modifier = modifier, contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .matchParentSize()
+                    .background(
+                        Brush.radialGradient(
+                            listOf(
+                                Color(0xFF64748B).copy(alpha = 0.18f),
+                                Color.Transparent
+                            )
+                        ),
+                        shape = RoundedCornerShape(16.dp)
+                    )
+            )
             content()
         }
         return
@@ -195,33 +217,27 @@ fun GlowCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val shape = RoundedCornerShape(18.dp)
+    val clickModifier = if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier
 
-    val borderColor = when {
-        active || tone == CardTone.OK -> NordicColors.AccentPrimary
-        tone == CardTone.DANGER -> NordicColors.AlertMuted
-        tone == CardTone.WARN -> Color(0xFFEBCB8B)
-        else -> NordicColors.HairlineBorder
+    val borderColor by animateColorAsState(
+        targetValue = when {
+            active || tone == CardTone.OK || tone == CardTone.ACCENT -> NordicColors.ActiveBorder
+            tone == CardTone.DANGER -> NordicColors.AlertMuted.copy(alpha = 0.55f)
+            tone == CardTone.WARN -> Color(0xFFEBCB8B).copy(alpha = 0.55f)
+            else -> NordicColors.HairlineBorder
+        },
+        animationSpec = tween(180),
+        label = "card_border"
+    )
+    val cardBrush = remember {
+        Brush.verticalGradient(listOf(NordicColors.CardSurfaceHero, NordicColors.CardSurfaceBottom))
     }
 
     Column(
         modifier = modifier
             .clip(shape)
-            .background(if (active) NordicColors.CardSurfaceHero else NordicColors.CardSurface)
-            .drawWithCache {
-                val highlightY = 1.dp.toPx()
-                val highlightStartX = 20.dp.toPx()
-                val highlightEndX = size.width - 20.dp.toPx()
-                onDrawBehind {
-                    drawLine(
-                        color = NordicColors.TopEdgeHighlight,
-                        start = Offset(highlightStartX, highlightY),
-                        end = Offset(highlightEndX, highlightY),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
-            }
+            .background(cardBrush)
             .border(1.dp, borderColor, shape)
             .then(clickModifier)
             .padding(18.dp),
@@ -257,15 +273,18 @@ fun StatusPillBadge(
         remember { mutableStateOf(1f) }
     }
 
-    val (bg, border, textClr) = when (tone) {
+    val (targetBg, targetBorder, targetText) = when (tone) {
         BadgeTone.OK -> Triple(NordicColors.AccentPrimary, NordicColors.AccentPrimary, NordicColors.OnAccentPrimary)
         BadgeTone.WARN -> Triple(Color(0x33EBCB8B), Color(0x66EBCB8B), Color(0xFFEBCB8B))
         BadgeTone.DANGER -> Triple(Color(0x33BF616A), Color(0x88BF616A), NordicColors.AlertMuted)
         BadgeTone.ACCENT -> Triple(NordicColors.AccentPrimary, NordicColors.AccentPrimary, NordicColors.OnAccentPrimary)
-        BadgeTone.IDLE -> Triple(NordicColors.CardSurface, NordicColors.HairlineBorder, NordicColors.TextSecondary)
+        BadgeTone.IDLE -> Triple(NordicColors.CardSurfaceSecondary, NordicColors.InsetBorder, NordicColors.TextSecondary)
     }
+    val bg by animateColorAsState(targetBg, tween(180), label = "pill_bg")
+    val border by animateColorAsState(targetBorder, tween(180), label = "pill_border")
+    val textClr by animateColorAsState(targetText, tween(180), label = "pill_text")
 
-    val shape = RoundedCornerShape(12.dp)
+    val shape = CircleShape
     val padH = if (small) 8.dp else 12.dp
     val padV = if (small) 3.dp else 5.dp
     val fontSz = if (small) 10.5.sp else 11.5.sp
@@ -668,7 +687,8 @@ fun LockBar(
                             style = TextStyle(
                                 color = NordicColors.TextSecondary,
                                 fontSize = 12.sp,
-                                fontWeight = FontWeight.Medium
+                                fontWeight = FontWeight.Medium,
+                                fontFeatureSettings = "tnum"
                             )
                         )
                         Spacer(modifier = Modifier.width(4.dp))
@@ -742,38 +762,46 @@ fun SectionHeader(
         if (!kicker.isNullOrEmpty()) {
             Text(
                 text = kicker.uppercase(),
-                color = Color(0xFFA78BFA),
+                color = Color.White.copy(alpha = 0.48f),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = 1.1.sp
+                letterSpacing = 1.2.sp
             )
             Spacer(modifier = Modifier.height(2.dp))
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = NordicColors.AccentPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
+                Box(
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(NordicColors.AccentPrimary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = NordicColors.AccentPrimary,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
                 Spacer(modifier = Modifier.width(8.dp))
             }
             Text(
                 text = title,
-                color = Color(0xFFF5F3FF),
+                color = NordicColors.TextPrimary,
                 fontSize = 16.sp,
                 fontWeight = FontWeight.SemiBold,
-                letterSpacing = (-0.2).sp
+                letterSpacing = (-0.5).sp
             )
         }
         if (subtitle != null) {
             Spacer(modifier = Modifier.height(3.dp))
             Text(
                 text = subtitle,
-                color = Color(0xFF9E94C4),
+                color = NordicColors.TextSecondary,
                 fontSize = 12.5.sp,
-                lineHeight = 16.5.sp
+                lineHeight = 20.sp
             )
         }
     }

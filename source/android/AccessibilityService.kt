@@ -4204,32 +4204,49 @@ class BlockerAccessibilityService : AccessibilityService() {
                         textSnapshot = "$quickContextLower $clickedLower",
                         adminActive = adminActive
                     )
-                if (!quickGrantSafe && (isStopTap || ScopedTamperGuard.isBlockedAccessibilityTap(
+                    val isA11yTap = !quickGrantSafe && (isStopTap || ScopedTamperGuard.isBlockedAccessibilityTap(
                         clickedTextLower = clickedLower,
                         windowContextLower = quickContextLower,
                         appLabelLower = appNameLower,
                         appPkgLower = packageName.lowercase()
                     ))
-                ) {
-                    val isDetailTap = "use blocker" in clickedLower || "use $appNameLower" in clickedLower ||
-                        "toggleaccessibilityservice" in rootClsLower || "toggleaccessibilityservice" in evClsLower ||
-                        "accessibilitydetails" in rootClsLower || "accessibilitydetails" in evClsLower ||
-                        "togglefeaturepreferencefragment" in rootClsLower || "togglefeaturepreferencefragment" in evClsLower
-                    val isSubTap = isDetailTap || "downloaded" in clickedLower || "installed services" in clickedLower ||
-                        "accessibilityservices" in quickContextLower || "installedservices" in quickContextLower
-                    val liveClickPkg = when {
-                        isSettingsLockTargetPkg(evPkg, ev = ev, root = rootNow) -> evPkg
-                        rootPkg.isNotEmpty() && isSettingsLockTargetPkg(rootPkg, ev = ev, root = rootNow) -> rootPkg
-                        else -> rootPkg.ifEmpty { evPkg }
-                    }
-                    kickFromAccessibilityHard(
-                        settingsPkg = liveClickPkg,
-                        isStopDialog = isStopTap,
-                        isBlockerDetailPage = isDetailTap,
-                        isSubPage = isSubTap
+                    val isAdminTap = !quickGrantSafe && adminActive && ScopedTamperGuard.isBlockedDeviceAdminTap(
+                        clickedTextLower = clickedLower,
+                        windowContextLower = quickContextLower,
+                        appLabelLower = appNameLower,
+                        appPkgLower = packageName.lowercase()
                     )
-                    return true
-                }
+                    val isAdminStopTap = isAdminTap && (
+                        ScopedTamperGuard.isDeviceAdminDeactivateConfirmation(clickedLower, appNameLower, packageName.lowercase()) ||
+                            ScopedTamperGuard.isDeviceAdminDeactivateConfirmation(quickContextLower, appNameLower, packageName.lowercase())
+                        )
+                    if (isA11yTap || isAdminTap) {
+                        val isDetailTap = if (isAdminTap) {
+                            "deviceadminadd" in rootClsLower || "deviceadminadd" in evClsLower ||
+                                "deactivate" in clickedLower || "device admin" in quickContextLower
+                        } else {
+                            "use blocker" in clickedLower || "use $appNameLower" in clickedLower ||
+                                "toggleaccessibilityservice" in rootClsLower || "toggleaccessibilityservice" in evClsLower ||
+                                "accessibilitydetails" in rootClsLower || "accessibilitydetails" in evClsLower ||
+                                "togglefeaturepreferencefragment" in rootClsLower || "togglefeaturepreferencefragment" in evClsLower
+                        }
+                        val isSubTap = isAdminTap || isDetailTap || "downloaded" in clickedLower ||
+                            "installed services" in clickedLower || "accessibilityservices" in quickContextLower ||
+                            "installedservices" in quickContextLower
+                        val liveClickPkg = when {
+                            isSettingsLockTargetPkg(evPkg, ev = ev, root = rootNow) -> evPkg
+                            rootPkg.isNotEmpty() && isSettingsLockTargetPkg(rootPkg, ev = ev, root = rootNow) -> rootPkg
+                            else -> rootPkg.ifEmpty { evPkg }
+                        }
+                        kickFromAccessibilityHard(
+                            settingsPkg = liveClickPkg,
+                            isStopDialog = isStopTap || isAdminStopTap,
+                            isBlockerDetailPage = isDetailTap,
+                            isSubPage = isSubTap,
+                            curtainLabel = if (isAdminTap) "Device Admin Locked" else null
+                        )
+                        return true
+                    }
             }
 
             val rootText = collectPriorityWindowText(rootNow, maxNodes = 220)
@@ -4265,19 +4282,34 @@ class BlockerAccessibilityService : AccessibilityService() {
                 )
             )
             if (decision is ScopedTamperGuard.TamperDecision.Block) {
-                if (decision.rule == ScopedTamperGuard.TamperRule.RULE_C_ACCESSIBILITY) {
+                if (decision.rule == ScopedTamperGuard.TamperRule.RULE_C_ACCESSIBILITY ||
+                    decision.rule == ScopedTamperGuard.TamperRule.RULE_D_DEVICE_ADMIN
+                ) {
                     val combinedLower = combinedForGrant.lowercase()
-                    val isStopDialog = ScopedTamperGuard.isStopAccessibilityConfirmation(
-                        combinedLower = combinedLower,
-                        appLabelLower = appNameLower
-                    )
-                    val isDetail = "use blocker" in combinedLower || "use $appNameLower" in combinedLower ||
-                        "ব্লকার ব্যবহার" in combinedLower ||
-                        "toggleaccessibilityservice" in rootClsLower || "toggleaccessibilityservice" in evClsLower ||
-                        "accessibilitydetails" in rootClsLower || "accessibilitydetails" in evClsLower ||
-                        "togglefeaturepreferencefragment" in rootClsLower || "togglefeaturepreferencefragment" in evClsLower ||
-                        "accessibilityservicewarning" in rootClsLower || "accessibilityservicewarning" in evClsLower
-                    val isSubPage = isDetail || "downloaded apps" in combinedLower || "downloaded services" in combinedLower ||
+                    val isAdminRule = decision.rule == ScopedTamperGuard.TamperRule.RULE_D_DEVICE_ADMIN
+                    val isStopDialog = if (isAdminRule) {
+                        ScopedTamperGuard.isDeviceAdminDeactivateConfirmation(
+                            combinedLower = combinedLower,
+                            appLabelLower = appNameLower,
+                            appPkgLower = packageName.lowercase()
+                        )
+                    } else {
+                        ScopedTamperGuard.isStopAccessibilityConfirmation(
+                            combinedLower = combinedLower,
+                            appLabelLower = appNameLower
+                        )
+                    }
+                    val isDetail = if (isAdminRule) {
+                        true
+                    } else {
+                        "use blocker" in combinedLower || "use $appNameLower" in combinedLower ||
+                            "ব্লকার ব্যবহার" in combinedLower ||
+                            "toggleaccessibilityservice" in rootClsLower || "toggleaccessibilityservice" in evClsLower ||
+                            "accessibilitydetails" in rootClsLower || "accessibilitydetails" in evClsLower ||
+                            "togglefeaturepreferencefragment" in rootClsLower || "togglefeaturepreferencefragment" in evClsLower ||
+                            "accessibilityservicewarning" in rootClsLower || "accessibilityservicewarning" in evClsLower
+                    }
+                    val isSubPage = isAdminRule || isDetail || "downloaded apps" in combinedLower || "downloaded services" in combinedLower ||
                         "installed services" in combinedLower || ("installed apps" in combinedLower && "accessibility" in combinedLower) ||
                         "installedservices" in rootClsLower || "installedservices" in evClsLower ||
                         "accessibilityshortcut" in rootClsLower || "accessibilityshortcut" in evClsLower ||
@@ -4292,7 +4324,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                         settingsPkg = liveDecisionPkg,
                         isStopDialog = isStopDialog,
                         isBlockerDetailPage = isDetail,
-                        isSubPage = isSubPage
+                        isSubPage = isSubPage,
+                        curtainLabel = if (isAdminRule) "Device Admin Locked" else null
                     )
                     return true
                 }
@@ -4681,7 +4714,8 @@ class BlockerAccessibilityService : AccessibilityService() {
         settingsPkg: String = "",
         isStopDialog: Boolean = false,
         isBlockerDetailPage: Boolean = false,
-        isSubPage: Boolean = isBlockerDetailPage
+        isSubPage: Boolean = isBlockerDetailPage,
+        curtainLabel: String? = null
     ) {
         val action = Runnable {
             if (!isScreenInteractive || isDeviceKeyguardLocked()) return@Runnable
@@ -4694,6 +4728,12 @@ class BlockerAccessibilityService : AccessibilityService() {
                     recycleNode(liveRoot)
                 }
             }
+            val remBefore = AccessibilityPenaltyController.getSettingsLockRemainingMs(this@BlockerAccessibilityService, nowEl)
+            val resolvedCurtainMsg = when {
+                remBefore > 0L -> "Settings Locked — ${AccessibilityPenaltyController.formatRemainingTime(remBefore)} remaining"
+                !curtainLabel.isNullOrBlank() -> curtainLabel
+                else -> "Accessibility Settings Locked"
+            }
             val nextTs = ScopedTamperGuard.executeAccessibilitySettingsKick(
                 isStopDialog = isStopDialog,
                 isSubPage = isBlockerDetailPage || isSubPage,
@@ -4704,7 +4744,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                 showCurtain = {
                     AccessibilityKickCurtain.showAndAutoDismiss(
                         service = this@BlockerAccessibilityService,
-                        durationMs = AccessibilityKickCurtain.DEFAULT_DURATION_MS
+                        durationMs = TamperKickDispatcher.SETTINGS_LOCK_CURTAIN_DURATION_MS,
+                        message = resolvedCurtainMsg
                     )
                 },
                 clickStopDialogCancel = {
@@ -4751,9 +4792,48 @@ class BlockerAccessibilityService : AccessibilityService() {
                         }
                         else -> Unit
                     }
+
+                    // Mirror launch-animation verification checks (160ms / 380ms) & background reset (260ms)
+                    val verifyTargets = OemPackageResolver.settingsProcessesToKill(
+                        liveSettingsPkg = kickTarget,
+                        ownPackage = packageName,
+                        dynamicSettingsLower = OemPackageResolver.getSettingsPackages(this@BlockerAccessibilityService)
+                    )
+                    fun verifyNotStillInSettings() {
+                        if (!isScreenInteractive || isDeviceKeyguardLocked()) return
+                        if (!ProtectionStateCache.isProtectionActiveNow(this@BlockerAccessibilityService)) return
+                        val checkRoot = runCatching { rootInActiveWindow }.getOrNull()
+                        val stillInSettings = try {
+                            val fg = checkRoot?.packageName?.toString()?.trim().orEmpty()
+                            fg.isNotEmpty() && isSettingsLockTargetPkg(fg, ev = null, root = checkRoot)
+                        } finally {
+                            recycleNode(checkRoot)
+                        }
+                        if (stillInSettings) {
+                            lastDirectSettingsLockHomeElapsedMs = SystemClock.elapsedRealtime()
+                            runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+                            if (verifyTargets.isNotEmpty()) {
+                                main.postDelayed({ closeSettingsAfterKick(verifyTargets) }, 180L)
+                            }
+                        }
+                    }
+                    pendingSettingsVerify1Runnable?.let { main.removeCallbacks(it) }
+                    pendingSettingsVerify2Runnable?.let { main.removeCallbacks(it) }
+                    pendingSettingsVerify1Runnable = Runnable {
+                        pendingSettingsVerify1Runnable = null
+                        verifyNotStillInSettings()
+                    }.also { main.postDelayed(it, TamperKickDispatcher.SETTINGS_VERIFY_STEP1_DELAY_MS) }
+                    pendingSettingsVerify2Runnable = Runnable {
+                        pendingSettingsVerify2Runnable = null
+                        verifyNotStillInSettings()
+                    }.also { main.postDelayed(it, TamperKickDispatcher.SETTINGS_VERIFY_STEP2_DELAY_MS) }
                 },
-                scheduleBackgroundKill = { delayMs, pkgsToKill ->
-                    main.postDelayed({ closeSettingsAfterKick(pkgsToKill) }, delayMs)
+                scheduleBackgroundKill = { _, pkgsToKill ->
+                    pendingSettingsBgKillRunnable?.let { main.removeCallbacks(it) }
+                    pendingSettingsBgKillRunnable = Runnable {
+                        pendingSettingsBgKillRunnable = null
+                        closeSettingsAfterKick(pkgsToKill)
+                    }.also { main.postDelayed(it, TamperKickDispatcher.SETTINGS_BG_KILL_DELAY_MS) }
                 }
             )
             lastA11yKickElapsedMs = nextTs
