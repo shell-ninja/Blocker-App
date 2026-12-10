@@ -142,8 +142,11 @@ object OemPackageResolver {
         "com.android.dialer",
         "com.google.android.dialer",
         "com.samsung.android.dialer",
+        "com.transsion.dialer",
+        "com.sh.smart.caller",
         "com.oplus.dialer",
         "com.coloros.dialer",
+        "com.miui.dialer",
         "com.vivo.dialer"
     )
 
@@ -156,6 +159,9 @@ object OemPackageResolver {
 
     @Volatile private var cachedEmergencyPackages: Set<String> = emptySet()
     @Volatile private var lastEmergencyQueryMs: Long = 0L
+
+    @Volatile private var cachedDialerPackages: Set<String> = emptySet()
+    @Volatile private var lastDialerQueryMs: Long = 0L
 
     @Volatile private var receiverRegistered = false
     private val perPackageHomeProbeCache = ConcurrentHashMap<String, Boolean>()
@@ -189,12 +195,14 @@ object OemPackageResolver {
         lastHomeQueryMs = 0L
         lastSettingsQueryMs = 0L
         lastEmergencyQueryMs = 0L
+        lastDialerQueryMs = 0L
     }
 
     fun refreshAll(context: Context) {
         refreshHomePackages(context)
         refreshSettingsPackages(context)
         refreshEmergencyPackages(context)
+        refreshDialerPackages(context)
     }
 
     private fun queryIntentPackages(pm: PackageManager, intent: Intent, flags: Int): List<String> {
@@ -426,6 +434,51 @@ object OemPackageResolver {
         lastEmergencyQueryMs = SystemClock.elapsedRealtime()
         return discovered
     }
+
+    fun refreshDialerPackages(context: Context): Set<String> {
+        val pm = context.packageManager
+        val discovered = buildSet {
+            addAll(queryIntentPackages(pm, Intent(Intent.ACTION_DIAL), PackageManager.MATCH_DEFAULT_ONLY))
+            addAll(queryIntentPackages(pm, Intent(Intent.ACTION_DIAL), PackageManager.MATCH_ALL))
+            val defaultDialer = runCatching {
+                val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+                tm?.defaultDialerPackage?.trim()?.lowercase(Locale.ROOT)
+            }.getOrNull()
+            if (!defaultDialer.isNullOrEmpty()) add(defaultDialer)
+        }
+        cachedDialerPackages = discovered
+        lastDialerQueryMs = SystemClock.elapsedRealtime()
+        return discovered
+    }
+
+    fun getDialerPackages(context: Context): Set<String> {
+        val now = SystemClock.elapsedRealtime()
+        val cached = cachedDialerPackages
+        if (lastDialerQueryMs > 0L && (now - lastDialerQueryMs) < CACHE_TTL_MS) {
+            return cached
+        }
+        return refreshDialerPackages(context)
+    }
+
+    fun isDialerPackagePure(
+        rawPkg: String?,
+        dynamicDialersLower: Set<String> = emptySet()
+    ): Boolean {
+        val pkg = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (pkg.isEmpty()) return false
+        return pkg in DIALER_APP_PACKAGES ||
+            pkg in dynamicDialersLower ||
+            pkg.endsWith(".dialer") ||
+            pkg == "com.sh.smart.caller"
+    }
+
+    fun isDialerPackage(context: Context, rawPkg: String?): Boolean =
+        isDialerPackagePure(rawPkg, getDialerPackages(context))
+
+    fun getDefaultDialerPackage(context: Context): String? = runCatching {
+        val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
+        tm?.defaultDialerPackage?.trim()?.takeIf { it.isNotEmpty() }
+    }.getOrNull()
 
     fun getEmergencyDialerPackages(context: Context): Set<String> {
         val now = SystemClock.elapsedRealtime()

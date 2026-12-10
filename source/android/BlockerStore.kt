@@ -640,12 +640,12 @@ object BlockerStore {
         val current = prefs(c).getLong("pending_focus_unlock", 0L)
         if (getTimerRemainingMs(c, "pending_focus_unlock", current) > 0L) return
         val projected = MonotonicClockGuard.startTimer(c, "pending_focus_unlock", durationMs)
-        prefs(c).edit().putLong("pending_focus_unlock", projected).apply()
+        prefs(c).edit().putLong("pending_focus_unlock", projected).commit()
         updateIntegrityHmac(c)
     }
     fun cancelPendingFocusUnlock(c: Context) {
         MonotonicClockGuard.cancelTimer(c, "pending_focus_unlock")
-        prefs(c).edit().remove("pending_focus_unlock").apply()
+        prefs(c).edit().remove("pending_focus_unlock").commit()
         updateIntegrityHmac(c)
     }
 
@@ -892,8 +892,9 @@ object BlockerStore {
     private fun inWindow(start: Int, end: Int, now: Int): Boolean =
         if (start == end) false else if (start < end) now in start until end else now >= start || now < end
 
-    fun scheduleIsActiveNow(s: FocusSchedule, c: Context? = null): Boolean = s.isRunningAt()
-    fun anyScheduleActiveNow(c: Context) = schedules(c).any { it.isRunningAt() }
+    fun scheduleIsActiveNow(s: FocusSchedule, c: Context? = null): Boolean =
+        s.isRunningAt() && (c == null || !FocusStopController.isScheduleSkippedNow(c, s.id))
+    fun anyScheduleActiveNow(c: Context) = schedules(c).any { scheduleIsActiveNow(it, c) }
 
     // ---- Prayer Time (Salah) Focus Mode: 5 daily prayers + Friday Jumu'ah override ----
     fun prayerSlots(c: Context): List<PrayerSlot> = runCatching {
@@ -1003,19 +1004,24 @@ object BlockerStore {
     }
 
     fun startQuickFocusTimer(c: Context, durationMs: Long): Long {
+        FocusStopController.reconcileIfExpired(c)
+        if (focusActive(c) || focusRemainingMs(c) > 0L) {
+            return focusUntil(c)
+        }
         val projected = MonotonicClockGuard.startTimer(c, "focus_until", durationMs)
-        prefs(c).edit().putLong("focus_until", projected).apply()
+        prefs(c).edit().putLong("focus_until", projected).commit()
         updateIntegrityHmac(c)
         return projected
     }
 
     fun clearQuickFocusTimer(c: Context) {
         MonotonicClockGuard.cancelTimer(c, "focus_until")
-        prefs(c).edit().putLong("focus_until", 0L).apply()
+        prefs(c).edit().putLong("focus_until", 0L).commit()
         updateIntegrityHmac(c)
     }
 
     fun focusActive(c: Context): Boolean {
+        FocusStopController.reconcileIfExpired(c)
         val fUntil = focusUntil(c)
         val manualActive = fUntil > 0L && getTimerRemainingMs(c, "focus_until", fUntil, 30L * DAY_MS) > 0L
         val schedActive = anyScheduleActiveNow(c)
@@ -1024,10 +1030,11 @@ object BlockerStore {
     }
 
     fun focusRemainingMs(c: Context): Long = runCatching {
+        FocusStopController.reconcileIfExpired(c)
         val fUntil = focusUntil(c)
         val untilMs = if (fUntil > 0L) getTimerRemainingMs(c, "focus_until", fUntil, 30L * DAY_MS) else 0L
         val schedMs = schedules(c)
-            .filter { it.isRunningAt() }
+            .filter { scheduleIsActiveNow(it, c) }
             .map { it.getRemainingMillisNow() }
             .maxOrNull() ?: 0L
         val prayerMs = prayerRemainingMs(c)
@@ -1036,7 +1043,7 @@ object BlockerStore {
 
     /** Returns the union of allowed apps configured for all schedules currently active. */
     fun scheduleAllowedApps(c: Context): Set<String> {
-        val active = schedules(c).filter { it.isRunningAt() }
+        val active = schedules(c).filter { scheduleIsActiveNow(it, c) }
         val set = mutableSetOf<String>()
         for (s in active) {
             set.addAll(s.allowedPackages)
@@ -1090,6 +1097,7 @@ object BlockerStore {
     fun studyBreakMinutes(c: Context): Int = prefs(c).getInt("study_break_minutes", 5)
 
     fun startStudy(c: Context, focusMinutes: Int, breakMinutes: Int, totalRounds: Int) {
+        StudyModeEmergencyState.resetOnStudyStart()
         val fm = focusMinutes.coerceIn(1, 180)
         val bm = breakMinutes.coerceIn(0, 60)
         val rounds = totalRounds.coerceIn(1, 12)
@@ -1111,6 +1119,7 @@ object BlockerStore {
     }
 
     fun endStudySession(c: Context) {
+        StudyModeEmergencyState.resetOnStudyEnd()
         MonotonicClockGuard.cancelTimer(c, "study_until")
         prefs(c).edit()
             .putBoolean("study_active", false)
@@ -1390,9 +1399,11 @@ object BlockerStore {
             .apply()
     }
 
-    fun blockIncognitoMode(c: Context): Boolean = prefs(c).getBoolean("block_incognito_mode", true)
-    fun setBlockIncognitoMode(c: Context, enabled: Boolean) =
-        prefs(c).edit().putBoolean("block_incognito_mode", enabled).apply()
+    // Incognito/Private browsing blocking is removed; ignore any legacy persisted preference safely.
+    @Suppress("UNUSED_PARAMETER")
+    fun blockIncognitoMode(c: Context): Boolean = false
+    @Suppress("UNUSED_PARAMETER")
+    fun setBlockIncognitoMode(c: Context, enabled: Boolean) = Unit
 
     fun enforceSafeSearchGuard(c: Context): Boolean = prefs(c).getBoolean("enforce_safesearch_guard", true)
     fun setEnforceSafeSearchGuard(c: Context, enabled: Boolean) =

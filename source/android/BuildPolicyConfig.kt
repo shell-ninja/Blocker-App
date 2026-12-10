@@ -24,7 +24,13 @@ object BuildPolicyConfig {
     const val RELEASE_STAGE4_TOTAL_FOCUS_DURATION_MS = 60L * 60_000L // 1 hour
     const val DEBUG_STAGE4_TOTAL_FOCUS_DURATION_MS = 60_000L         // 1 minute
 
+    const val RELEASE_FOCUS_SCHEDULE_LOCK_DURATION_MS = 24L * 60L * 60_000L // 24 hours
+    const val DEBUG_FOCUS_SCHEDULE_LOCK_DURATION_MS = DEBUG_UNLOCK_COOLDOWN_MS // 5 seconds
+
     fun isFullStrictnessEnabled(): Boolean = true
+
+    fun focusScheduleLockDurationMs(isDebug: Boolean = BuildConfig.DEBUG): Long =
+        if (isDebug) DEBUG_FOCUS_SCHEDULE_LOCK_DURATION_MS else RELEASE_FOCUS_SCHEDULE_LOCK_DURATION_MS
 
     fun unlockCooldownMs(isDebug: Boolean = BuildConfig.DEBUG): Long =
         if (isDebug) DEBUG_UNLOCK_COOLDOWN_MS else RELEASE_UNLOCK_COOLDOWN_MS

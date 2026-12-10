@@ -143,8 +143,24 @@ class BlockerAccessibilityService : AccessibilityService() {
                 "com.duckduckgo.mobile.android:id/address_bar"
             ),
             "com.ecosia.android" to listOf("com.ecosia.android:id/url_bar", "com.ecosia.android:id/search_box_text"),
-            "com.vivaldi.browser" to listOf("com.vivaldi.browser:id/url_bar", "com.vivaldi.browser:id/omnibox_text"),
-            "com.vivaldi.browser.snapshot" to listOf("com.vivaldi.browser.snapshot:id/url_bar"),
+            // Chrome Dev/Chromium & Firefox Focus
+            "org.chromium.chrome" to listOf("org.chromium.chrome:id/url_bar", "org.chromium.chrome:id/search_box_text"),
+            "org.mozilla.focus" to listOf("org.mozilla.focus:id/mozac_browser_toolbar_url_view", "org.mozilla.focus:id/urlView"),
+            // Vivaldi
+            "com.vivaldi.browser" to listOf(
+                "com.vivaldi.browser:id/url_bar",
+                "com.vivaldi.browser:id/omnibox_text",
+                "com.vivaldi.browser:id/url_field",
+                "com.vivaldi.browser:id/location_bar_edit_text",
+                "com.vivaldi.browser:id/search_box_text"
+            ),
+            "com.vivaldi.browser.snapshot" to listOf(
+                "com.vivaldi.browser.snapshot:id/url_bar",
+                "com.vivaldi.browser.snapshot:id/omnibox_text",
+                "com.vivaldi.browser.snapshot:id/url_field",
+                "com.vivaldi.browser.snapshot:id/location_bar_edit_text",
+                "com.vivaldi.browser.snapshot:id/search_box_text"
+            ),
             "com.kiwibrowser.browser" to listOf("com.kiwibrowser.browser:id/url_bar", "com.kiwibrowser.browser:id/search_box_text"),
             // Tor & Spin
             "org.torproject.torbrowser" to listOf("org.torproject.torbrowser:id/mozac_browser_toolbar_url_view", "org.torproject.torbrowser:id/url_bar_title"),
@@ -691,7 +707,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     @Volatile private var lastBlockerExitElapsed = 0L
     @Volatile private var lastFbPlayerEscapeElapsed = 0L
     private val lastFacebookBackMs = java.util.concurrent.atomic.AtomicLong(0L)
-    @Volatile private var blockIncognitoMode = true
+    @Volatile private var blockIncognitoMode = false
     @Volatile private var enforceSafeSearchGuard = true
     @Volatile private var lastIncognitoKickElapsed = 0L
     @Volatile private var lastSafeSearchSettingsKickElapsed = 0L
@@ -3208,8 +3224,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
             }
             "block_incognito_mode" -> {
-                blockIncognitoMode = BlockerStore.blockIncognitoMode(this)
-                com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+                blockIncognitoMode = false
             }
             "enforce_safesearch_guard" -> {
                 enforceSafeSearchGuard = BlockerStore.enforceSafeSearchGuard(this)
@@ -3252,7 +3267,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         blockInstaReels = BlockerStore.granularToggle(this, "block_insta_reels")
         blockInstaSearch = BlockerStore.granularToggle(this, "block_insta_search")
         blockYtShorts = BlockerStore.granularToggle(this, "block_yt_shorts")
-        blockIncognitoMode = BlockerStore.blockIncognitoMode(this)
+        blockIncognitoMode = false
         enforceSafeSearchGuard = BlockerStore.enforceSafeSearchGuard(this)
         appLimits = BlockerStore.appLimits(this)
         isProtectionActive = BlockerStore.active(this)
@@ -3783,13 +3798,15 @@ class BlockerAccessibilityService : AccessibilityService() {
 
             val evPkg = ev.packageName?.toString()
             val activeNow = ProtectionStateCache.isProtectionActiveNow(this)
+            val studyActiveNow = BlockerStore.studyActive(this)
             val settingsLockActiveNow = activeNow && AccessibilityPenaltyController.isSettingsLockActive(this)
 
             var liveRootPkgCache: String? = null
             var isRootInstallerDialog = false
             val needsRootLookup = AccessibilityToggleMuteOverlay.isShowing ||
                 evPkg == null ||
-                settingsLockActiveNow
+                settingsLockActiveNow ||
+                studyActiveNow
             if (needsRootLookup) {
                 val liveRoot = runCatching { rootInActiveWindow }.getOrNull()
                 liveRootPkgCache = try {
@@ -3800,6 +3817,39 @@ class BlockerAccessibilityService : AccessibilityService() {
                     rp
                 } finally {
                     recycleNode(liveRoot)
+                }
+            }
+            if (studyActiveNow) {
+                val studyCheckPkg = liveRootPkgCache?.takeIf { it.isNotBlank() } ?: evPkg.orEmpty()
+                if (studyCheckPkg.isNotBlank()) {
+                    val evClsLower = ev.className?.toString()?.lowercase().orEmpty()
+                    val isRecentsUi = evClsLower.contains("recents") || evClsLower.contains("overview")
+                    val isSystemUiNonRecents = (studyCheckPkg == "com.android.systemui" && !isRecentsUi)
+                    val isIme = isImePkg(studyCheckPkg)
+                    val inCallNow = OemPackageResolver.isVoiceCallInProgressNow(this)
+                    val isEmergencyUi = OemPackageResolver.isEmergencyOrActiveCallPackage(this, studyCheckPkg)
+                    val isDialer = OemPackageResolver.isDialerPackage(this, studyCheckPkg)
+                    val studyDecision = StudyModeEmergencyState.evaluateStudyForeground(
+                        rawPkg = studyCheckPkg,
+                        ownPackage = packageName,
+                        isSystemUiOrIme = isSystemUiNonRecents || isIme || studyCheckPkg == "android",
+                        isEmergencyOrCallUi = isEmergencyUi,
+                        isDialerApp = isDialer,
+                        isVoiceCallInProgress = inCallNow
+                    )
+                    if (studyDecision == StudyModeEmergencyState.StudyForegroundDecision.ALLOW_SELF) {
+                        // Staying inside Blocker Study Mode: reset emergency phone access when call isn't active
+                    } else if (studyDecision == StudyModeEmergencyState.StudyForegroundDecision.BLOCK_AND_BRING_BLOCKER_TO_FRONT) {
+                        val isSettingsGrant = isSettingsPkg(studyCheckPkg) && PermissionFlowTracker.isGrantWindowActive()
+                        if (!isSettingsGrant) {
+                            val nowStudyEl = SystemClock.elapsedRealtime()
+                            if ((nowStudyEl - lastStudyResumeElapsedMs) >= StudyModeEmergencyState.STUDY_RESUME_COOLDOWN_MS) {
+                                lastStudyResumeElapsedMs = nowStudyEl
+                                bringBlockerToForeground()
+                            }
+                            return
+                        }
+                    }
                 }
             }
             if (AccessibilityToggleMuteOverlay.isShowing) {
@@ -4997,7 +5047,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) {
                 val isExemptFromContentThrottle = browserPkg != null ||
                     isBrowserForScanning(pkg) ||
-                    pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES ||
+                    BrowserRegistry.isDefaultApprovedPackage(pkg) ||
                     pkg == "com.facebook.katana" || pkg == "com.facebook.lite" ||
                     pkg == "com.instagram.android" || pkg == "com.instagram.lite" ||
                     pkg == "com.google.android.youtube" ||
@@ -5109,15 +5159,9 @@ class BlockerAccessibilityService : AccessibilityService() {
                 return
             }
 
-            // --- 0MS ZERO-LATENCY BROWSER GATEKEEPER: Instant URL + Keyword + Fallback check ---
+            // --- 0MS ZERO-LATENCY BROWSER GATEKEEPER: Instant URL + Keyword + SafeSearch check ---
             var browserAlreadyChecked = false
             if (!isFilteringPaused && protectionActiveNow) {
-                val incogPkg = if (pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES) pkg else browserPkg
-                if (blockIncognitoMode && incogPkg != null && incogPkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES &&
-                    ev.eventType != AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED
-                ) {
-                    if (checkIncognitoFast(incogPkg)) return
-                }
                 if (browserPkg != null) {
                     browserAlreadyChecked = true
                     if (checkBrowserFast(browserPkg, ev)) return
@@ -5390,11 +5434,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 return
             }
             !isFilteringPaused && !browserAlreadyChecked && browserPkg != null -> {
-                if (blockIncognitoMode && browserPkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES && checkIncognitoFast(browserPkg)) return
                 if (checkBrowserFast(browserPkg, ev)) return
-            }
-            !isFilteringPaused && pkg in IncognitoDetector.RECOGNIZED_BROWSER_PACKAGES -> {
-                if (blockIncognitoMode && checkIncognitoFast(pkg)) return
             }
             isSettingsPkg(pkg) -> {
                 startSettingsPoll()   // start continuous 200-ms guard whenever we enter settings
@@ -5425,18 +5465,24 @@ class BlockerAccessibilityService : AccessibilityService() {
 }
 
     fun bringBlockerToForeground() {
-        try {
-            val intent = packageManager.getLaunchIntentForPackage(packageName)
-            if (intent != null) {
-                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                startActivity(intent)
+        runCatching {
+            val resumeIntent = Intent(this, MainActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                )
+                putExtra("resume_study_mode", true)
             }
-        } catch (_: Exception) {}
+            startActivity(resumeIntent)
+        }
     }
 
     // ---------- Study mode (Aggressive Pomodoro Phone Lockout) ----------
 
     private var lastStudyRedirect = 0L
+    @Volatile
+    private var lastStudyResumeElapsedMs = 0L
     private var lastShadeDismiss = 0L
 
     private fun collapseNotificationShade() {
@@ -5446,48 +5492,56 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun studyBlocks(ev: AccessibilityEvent, pkg: String): Boolean {
-        // Line 1 Guard: Never block exempt packages
-        if (SystemExemptions.isNeverBlockPackage(this, pkg)) return false
+        val inCallNow = OemPackageResolver.isVoiceCallInProgressNow(this)
+        val isEmergencyUi = OemPackageResolver.isEmergencyOrActiveCallPackage(this, pkg)
+        val isDialer = OemPackageResolver.isDialerPackage(this, pkg)
+        val isIme = pkg in imePackages() || isImePkg(pkg)
+        val decision = StudyModeEmergencyState.evaluateStudyForeground(
+            rawPkg = pkg,
+            ownPackage = packageName,
+            isSystemUiOrIme = pkg == "com.android.systemui" || pkg == "android" || isIme,
+            isEmergencyOrCallUi = isEmergencyUi,
+            isDialerApp = isDialer,
+            isVoiceCallInProgress = inCallNow
+        )
 
-        // 1. If inside Blocker itself, never block! Let the user view and use the Pomodoro timer uninterrupted.
-        if (pkg == packageName) return false
-
-        // 2. Emergency phone calls and soft keyboards must always work.
-        if (pkg in EMERGENCY_CALL_PKGS) return false
-        if (pkg in imePackages()) return false
-        if (pkg == "android") return false
-
-        val now = System.currentTimeMillis()
-
-        // 3. SystemUI handling (Notification shade, Quick Settings tiles for Wi-Fi / Mobile Data):
-        // Automatically collapse the notification panel so Wi-Fi, Mobile Data, and alerts are shielded.
-        // Navigation bar touches are preserved so in-app buttons continue to function.
-        if (pkg == "com.android.systemui" || isEssentialSystemOrNavigationPackage(pkg, labelOf(pkg))) {
-            val cls = ev.className?.toString().orEmpty()
-            val label = labelOf(pkg).lowercase()
-            val isNavBar = cls.contains("NavigationBar", ignoreCase = true) || cls.contains("Navigation", ignoreCase = true) ||
-                label.contains("navigation") || label.contains("gesture")
-            if (!isNavBar) {
-                if (pkg == "com.android.systemui" && now - lastShadeDismiss >= 400L) {
-                    lastShadeDismiss = now
-                    collapseNotificationShade()
-                }
-            }
+        if (decision == StudyModeEmergencyState.StudyForegroundDecision.ALLOW_SELF ||
+            decision == StudyModeEmergencyState.StudyForegroundDecision.ALLOW_EMERGENCY_OR_CALL_UI ||
+            decision == StudyModeEmergencyState.StudyForegroundDecision.ALLOW_EMERGENCY_PHONE
+        ) {
             return false
         }
 
-        // 4. Home launcher:
-        // Redirect smoothly back to Blocker's Pomodoro timer without looping.
+        val now = System.currentTimeMillis()
+        val nowEl = SystemClock.elapsedRealtime()
+
+        // 3. SystemUI handling (Notification shade collapses cleanly without blocking nav gestures)
+        if (decision == StudyModeEmergencyState.StudyForegroundDecision.ALLOW_SYSTEM_UI_OR_IME) {
+            val cls = ev.className?.toString().orEmpty()
+            val isRecentsUi = cls.contains("Recents", ignoreCase = true) || cls.contains("Overview", ignoreCase = true)
+            if (!isRecentsUi) {
+                val label = labelOf(pkg).lowercase()
+                val isNavBar = cls.contains("NavigationBar", ignoreCase = true) || cls.contains("Navigation", ignoreCase = true) ||
+                    label.contains("navigation") || label.contains("gesture")
+                if (!isNavBar && pkg == "com.android.systemui" && now - lastShadeDismiss >= 400L) {
+                    lastShadeDismiss = now
+                    collapseNotificationShade()
+                }
+                return false
+            }
+        }
+
+        // 4. Home launcher / Recents: return cleanly to Blocker's Study Mode screen (400 ms cooldown)
         if (isLauncherPkg(pkg)) {
-            if (now - lastStudyRedirect >= 800L) {
-                lastStudyRedirect = now
+            if (nowEl - lastStudyResumeElapsedMs >= StudyModeEmergencyState.STUDY_RESUME_COOLDOWN_MS) {
+                lastStudyResumeElapsedMs = nowEl
                 bringBlockerToForeground()
             }
             return true
         }
 
         // 4b. Allow legitimate permission granting screens (specifically DND settings for Study Mode)
-        if (isSettingsPkg(pkg)) {
+        if (isSettingsPkg(pkg) && PermissionFlowTracker.isGrantWindowActive()) {
             val root = rootInActiveWindow ?: ev.source
             val cls = root?.className?.toString().orEmpty().ifEmpty { ev.className?.toString().orEmpty() }
             val sb = StringBuilder()
@@ -5499,30 +5553,26 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
         }
 
-        // 5. Unauthorized apps, Settings, Browsers, and Games:
-        // Immediately kick off the screen back to Home, bring Blocker back to front, and show study lockout dialog.
-        if (SystemExemptions.isNeverBlockPackage(this, pkg)) return false
-        SystemExemptions.lastFocusHomeKickElapsedMs = SystemClock.elapsedRealtime()
-
-        if (now - lastStudyRedirect >= 600L) {
-            lastStudyRedirect = now
+        // 5. All other unauthorized apps, Contacts, Messages, Settings, Browsers -> back to Blocker Study Mode
+        SystemExemptions.lastFocusHomeKickElapsedMs = nowEl
+        if (nowEl - lastStudyResumeElapsedMs >= StudyModeEmergencyState.STUDY_RESUME_COOLDOWN_MS) {
+            lastStudyResumeElapsedMs = nowEl
             BlockerStore.incr(this, "study")
-            performGlobalAction(GLOBAL_ACTION_HOME)
-            main.postDelayed({ bringBlockerToForeground() }, 180)
-            val isBreak = BlockerStore.studyIsBreak(this)
-            val cur = BlockerStore.studyCurrentRound(this)
-            val tot = BlockerStore.studyTotalRounds(this)
-            val phase = if (isBreak) (if (isBangla()) "বিরতির সময়" else "Break Time") else (if (isBangla()) "রাউন্ড $cur / $tot" else "Round $cur of $tot")
-            showOverlay(
-                if (isBangla()) "স্টাডি মোড সক্রিয়" else "Study Mode Active",
-                formatStudyModeBody(phase, studyLeftText()),
-                4000,
-                if (isBangla()) "আপনার অধ্যয়নে মনোযোগী থাকুন" else "Stay dedicated to your session",
-                if (isBangla()) "পড়াশোনায় ফিরুন" else "Back to Study"
-            )
-        } else {
-            performGlobalAction(GLOBAL_ACTION_HOME)
-            main.postDelayed({ bringBlockerToForeground() }, 180)
+            bringBlockerToForeground()
+            if (now - lastStudyRedirect >= 1_200L) {
+                lastStudyRedirect = now
+                val isBreak = BlockerStore.studyIsBreak(this)
+                val cur = BlockerStore.studyCurrentRound(this)
+                val tot = BlockerStore.studyTotalRounds(this)
+                val phase = if (isBreak) (if (isBangla()) "বিরতির সময়" else "Break Time") else (if (isBangla()) "রাউন্ড $cur / $tot" else "Round $cur of $tot")
+                showOverlay(
+                    if (isBangla()) "স্টাডি মোড সক্রিয়" else "Study Mode Active",
+                    formatStudyModeBody(phase, studyLeftText()),
+                    3500,
+                    if (isBangla()) "আপনার অধ্যয়নে মনোযোগী থাকুন" else "Stay dedicated to your session",
+                    if (isBangla()) "পড়াশোনায় ফিরুন" else "Back to Study"
+                )
+            }
         }
         return true
     }
@@ -5695,42 +5745,8 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var lastBrowserBlockPkg: String = ""
     private val reusableCharBuffer = CharArray(4096)
 
-    private fun checkIncognitoFast(pkg: String): Boolean {
-        if (!blockIncognitoMode) return false
-        val nowElapsed = SystemClock.elapsedRealtime()
-        if (nowElapsed - lastIncognitoKickElapsed < 400L) return false
-
-        val root = runCatching { rootInActiveWindow }.getOrNull()
-        val wins = runCatching { windows }.getOrNull()
-        val screenHeight = resources.displayMetrics.heightPixels
-        val isIncognito = try {
-            IncognitoDetector.isActiveIncognitoSession(root, wins, pkg, screenHeight)
-        } finally {
-            recycleNode(root)
-        }
-        if (!isIncognito) return false
-
-        lastIncognitoKickElapsed = nowElapsed
-        quietUntil[pkg] = System.currentTimeMillis() + 500L
-        val reason = BlockReason(
-            BlockCategory.INCOGNITO,
-            "Incognito / Private Browsing",
-            "ইনকগনিটো / প্রাইভেট ব্রাউজিং"
-        )
-        TamperShieldManager.showInstantShield(this)
-        performGlobalAction(GLOBAL_ACTION_BACK)
-        BlockerStore.incr(this, "nsfw")
-        showOverlay(
-            getFearAllahHeading(),
-            if (isBangla()) "সুরক্ষা মোড সক্রিয় থাকাকালীন ইনকগনিটো ও প্রাইভেট ট্যাব নিষিদ্ধ।" else "Incognito and Private browsing tabs are blocked while Protection Mode is active.",
-            5000,
-            getFearAllahSubheading(),
-            getAstaghfirullahButton(),
-            reason
-        )
-        main.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 90L)
-        return true
-    }
+    @Suppress("UNUSED_PARAMETER")
+    private fun checkIncognitoFast(pkg: String): Boolean = false
 
     private fun nativeMatchTextForSearch(query: String): String? {
         if (query.isBlank()) return null
@@ -5878,26 +5894,52 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             // 3. SafeSearch Settings & Native Browser DNS/SafeSearch Guard:
-            // Blocks attempts to select Off/Blur/Moderate, in-page SafeSearch chips, AND native browser
-            // Secure DNS / DoH / SafeSearch settings in Chrome, Edge, Brave, Samsung, Firefox, DDG, Opera.
+            // Blocks attempts to select Off/Blur/Moderate, in-page SafeSearch pickers (even in Vivaldi/Firefox
+            // when the URL bar does not expose `/safesearch`), AND native browser Secure DNS / SafeSearch UI.
             val isSettingsInteract = ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
                 ev.eventType == AccessibilityEvent.TYPE_VIEW_SELECTED ||
                 ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
                 ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
-            val currentUrl = lastBrowserUrlMap[pkg].orEmpty()
+            val extractedUrl = extractAddressBarTextFromRoot(root, pkg)
+            val currentUrl = extractedUrl.ifEmpty { lastBrowserUrlMap[pkg].orEmpty() }
+            if (currentUrl.isNotEmpty()) {
+                lastBrowserUrlMap[pkg] = currentUrl
+            }
             if (enforceSafeSearchGuard && isSettingsInteract) {
-                val inPageAttempt = currentUrl.isNotEmpty() &&
-                    SafeSearchGuard.isSafeSearchDisableAttempt(ev, root, currentUrl)
+                val inPageAction = SafeSearchGuard.evaluateInPageSafeSearchAction(ev, root, currentUrl)
                 val nativeSettingsAttempt = SafeSearchGuard.isNativeBrowserSafeSearchOrDnsSettingsOpen(ev, root, pkg)
-                if (inPageAttempt || nativeSettingsAttempt) {
+                val isSearchResultsUrl = currentUrl.isNotEmpty() && SafeSearchGuard.parseSearchEngineUrl(currentUrl) != null
+
+                if (inPageAction == InPageSafeSearchAction.ENFORCE_STRICT_SEARCH_URL && isSearchResultsUrl) {
+                    val rewrite = SafeSearchGuard.enforceStrictSafeSearchDetails(currentUrl)
+                    if (rewrite != null) {
+                        if (enforceSafeSearchRewriteWithCooldown(pkg, rewrite, SystemClock.elapsedRealtime())) {
+                            return true
+                        }
+                        // Within 3-second cooldown while strict search URL reloads; wait calmly without kicking
+                        return false
+                    }
+                    // Cookie override forced "SafeSearch is off" while URL bar omitted relaxed params or hadn't settled;
+                    // allow recent reload settle before falling back to back-kick
+                    val parsed = SafeSearchGuard.parseSearchEngineUrl(currentUrl)
+                    val queryMatch = parsed != null && recentStrictEnforceActive(pkg, parsed.host, SystemClock.elapsedRealtime())
+                    if (queryMatch) {
+                        return false
+                    }
+                }
+
+                if (nativeSettingsAttempt ||
+                    inPageAction == InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS ||
+                    inPageAction == InPageSafeSearchAction.ENFORCE_STRICT_SEARCH_URL
+                ) {
                     val nowSafeElapsed = SystemClock.elapsedRealtime()
-                    if (nowSafeElapsed - lastSafeSearchSettingsKickElapsed >= 500L) {
+                    if (nowSafeElapsed - lastSafeSearchSettingsKickElapsed >= 450L) {
                         lastSafeSearchSettingsKickElapsed = nowSafeElapsed
                         quietUntil[pkg] = System.currentTimeMillis() + 600L
                         val reason = BlockReason(
                             BlockCategory.SAFESEARCH,
-                            "SafeSearch & Secure DNS settings are locked",
-                            "সেফসার্চ ও সিকিউর ডিএনএস সেটিংস লক করা আছে"
+                            "SafeSearch Is Locked",
+                            "সেফসার্চ লক করা আছে"
                         )
                         TamperShieldManager.showInstantShield(this)
                         performGlobalAction(GLOBAL_ACTION_BACK)
@@ -5910,7 +5952,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                             getAstaghfirullahButton(),
                             reason
                         )
-                        main.postDelayed({ performGlobalAction(GLOBAL_ACTION_BACK) }, 80L)
+                        main.postDelayed({ verifyAndCloseSafeSearchIfStillOpen(pkg) }, 140L)
                         return true
                     }
                 }
@@ -5919,6 +5961,96 @@ class BlockerAccessibilityService : AccessibilityService() {
             recycleNode(root)
         }
         return false
+    }
+
+    private fun extractAddressBarTextFromRoot(root: AccessibilityNodeInfo, pkg: String): String {
+        val lowerPkg = pkg.lowercase()
+        val candidateIds = LinkedHashSet<String>(16).apply {
+            BROWSER_URL_IDS_LOWER[lowerPkg]?.let { addAll(it) }
+            for (shortId in GENERIC_URL_BAR_SHORT_IDS) {
+                add("$pkg:id/$shortId")
+            }
+        }
+        for (id in candidateIds) {
+            val nodes = runCatching { root.findAccessibilityNodeInfosByViewId(id) }.getOrNull() ?: continue
+            var found = ""
+            for (node in nodes) {
+                if (found.isEmpty()) {
+                    val t = node.safeText()?.toString()?.trim().orEmpty()
+                    if ('.' in t || "://" in t) {
+                        found = t
+                    } else {
+                        val cd = node.safeDesc()?.toString()?.trim().orEmpty()
+                        if ('.' in cd || "://" in cd) {
+                            found = cd
+                        }
+                    }
+                }
+                recycleNode(node)
+            }
+            if (found.isNotEmpty()) return found
+        }
+        return ""
+    }
+
+    private fun recentStrictEnforceActive(pkg: String, host: String, nowElapsed: Long): Boolean {
+        val prefix = "${pkg.lowercase()}|$host|"
+        return lastSafeSearchEnforcedMap.any { (k, ts) -> k.startsWith(prefix) && (nowElapsed - ts) < 3_000L }
+    }
+
+    private fun enforceSafeSearchRewriteWithCooldown(
+        pkg: String,
+        rewrite: StrictSearchRewrite,
+        nowElapsed: Long
+    ): Boolean {
+        val loopKey = "${pkg.lowercase()}|${rewrite.host}|${rewrite.querySignature}"
+        val prevEnforced = lastSafeSearchEnforcedMap[loopKey] ?: 0L
+        if (nowElapsed - prevEnforced < 3_000L) {
+            return false
+        }
+        lastSafeSearchEnforcedMap[loopKey] = nowElapsed
+        if (lastSafeSearchEnforcedMap.size > 64) {
+            lastSafeSearchEnforcedMap.entries.removeIf { nowElapsed - it.value > 15_000L }
+        }
+        lastBrowserUrlMap[pkg] = rewrite.strictUrl
+        val reloadIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(rewrite.strictUrl)).apply {
+            setPackage(pkg)
+            putExtra(Browser.EXTRA_APPLICATION_ID, pkg)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        runCatching { startActivity(reloadIntent) }
+        if (rewrite.wasExplicitlyRelaxed) {
+            OverlayHudManager.show(
+                service = this,
+                message = if (isBangla()) "সেফসার্চ চালু করা হয়েছে" else "SafeSearch Enforced",
+                reasonId = 8101,
+                blockReason = BlockReason(
+                    BlockCategory.SAFESEARCH,
+                    "Strict SafeSearch restored",
+                    "কঠোর সেফসার্চ পুনরায় চালু হয়েছে"
+                ),
+                autoDismissMs = 1500L
+            )
+        }
+        return true
+    }
+
+    private fun verifyAndCloseSafeSearchIfStillOpen(pkg: String) {
+        if (!enforceSafeSearchGuard || !isProtectionActiveNow()) return
+        val r = runCatching { rootInActiveWindow }.getOrNull() ?: return
+        try {
+            val activePkg = r.packageName?.toString().orEmpty()
+            if (!activePkg.equals(pkg, ignoreCase = true)) return
+            val currentUrl = extractAddressBarTextFromRoot(r, pkg).ifEmpty { lastBrowserUrlMap[pkg].orEmpty() }
+            val stillOpen = (currentUrl.isNotEmpty() && SafeSearchGuard.isBlockedSettingsUrl(currentUrl)) ||
+                SafeSearchGuard.evaluateInPageSafeSearchAction(null, r, currentUrl) == InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS ||
+                SafeSearchGuard.isNativeBrowserSafeSearchOrDnsSettingsOpen(null, r, pkg)
+            if (stillOpen) {
+                performGlobalAction(GLOBAL_ACTION_BACK)
+            }
+        } finally {
+            recycleNode(r)
+        }
     }
 
     /**
@@ -6135,36 +6267,8 @@ class BlockerAccessibilityService : AccessibilityService() {
             // 3. Enforce strict SafeSearch query params across all allowed browsers with 3,000ms per-query loop protection
             if (allowSafeSearchRewrite) {
                 val rewrite = SafeSearchGuard.enforceStrictSafeSearchDetails(str)
-                if (rewrite != null) {
-                    val loopKey = "${pkg.lowercase()}|${rewrite.host}|${rewrite.querySignature}"
-                    val prevEnforced = lastSafeSearchEnforcedMap[loopKey] ?: 0L
-                    if (nowElapsed - prevEnforced >= 3_000L) {
-                        lastSafeSearchEnforcedMap[loopKey] = nowElapsed
-                        if (lastSafeSearchEnforcedMap.size > 64) {
-                            lastSafeSearchEnforcedMap.entries.removeIf { nowElapsed - it.value > 15_000L }
-                        }
-                        lastBrowserUrlMap[pkg] = rewrite.strictUrl
-                        val reloadIntent = Intent(Intent.ACTION_VIEW, android.net.Uri.parse(rewrite.strictUrl)).apply {
-                            setPackage(pkg)
-                            putExtra(Browser.EXTRA_APPLICATION_ID, pkg)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        runCatching { startActivity(reloadIntent) }
-                        if (rewrite.wasExplicitlyRelaxed) {
-                            OverlayHudManager.show(
-                                service = this,
-                                message = if (isBangla()) "সেফসার্চ চালু করা হয়েছে" else "SafeSearch Enforced",
-                                reasonId = 8101,
-                                blockReason = BlockReason(
-                                    BlockCategory.SAFESEARCH,
-                                    "Strict SafeSearch restored",
-                                    "কঠোর সেফসার্চ পুনরায় চালু হয়েছে"
-                                ),
-                                autoDismissMs = 1500L
-                            )
-                        }
-                        return true
-                    }
+                if (rewrite != null && enforceSafeSearchRewriteWithCooldown(pkg, rewrite, nowElapsed)) {
+                    return true
                 }
             }
         }

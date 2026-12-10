@@ -57,9 +57,15 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
   - Added `OverlayBackdropBlur` (`takeScreenshot`-backed real frosted-glass backdrop blur) for floating blocking modals and status pills across Android 11+ devices (including Infinix XOS).
   - Expanded `bl_k.enc` to **226** encrypted adult keywords with false-positive filtering.
 - **Universal Unchangeable SafeSearch & Browser Policy Lock (`SafeSearchGuard` & `DeviceOwnerController`):**
-  - Enforces strict SafeSearch parameters across **every allowed browser** (`Google`, `Bing`, `DuckDuckGo`, `Brave Search`, `Yahoo`, `Yandex`, and `Ecosia`) with per-query anti-loop protection, silent enforcement when parameters are absent, and a live `"SafeSearch Enforced"` HUD when parameters are explicitly disabled or relaxed.
-  - Blocks SafeSearch settings URLs, in-page SafeSearch toggles/dropdowns, and native browser SafeSearch / Secure DNS / DNS-over-HTTPS settings screens in Chrome, Edge, Brave, Samsung Internet, Firefox, DuckDuckGo, and Opera without false-positiving on regular articles.
-  - In **Device Owner** mode, locks Android 10+ Private DNS to `family.adguard-dns.com` (`DISALLOW_CONFIG_PRIVATE_DNS`) and pushes managed Chromium enterprise policies (`ForceGoogleSafeSearch`, `ForceBingSafeSearch`, `ForceYouTubeRestrict`, `DnsOverHttpsMode="off"`, `IncognitoModeAvailability`) across compatible browsers.
+  - Enforces strict SafeSearch parameters across **every allowed browser** (`Google`, `Bing`, `DuckDuckGo`, `Brave Search`, `Yahoo`, `Yandex`, `Ecosia`, and `Qwant`) with per-query anti-loop protection, silent enforcement when parameters are absent, and a live `"SafeSearch Enforced"` HUD when parameters are explicitly disabled or relaxed.
+  - Blocks SafeSearch settings URLs (including `Startpage` and `Qwant`), in-page SafeSearch Filter/Blur/Off pickers and `"SafeSearch is off"` banners (including in `Vivaldi`, `Brave`, `Opera`, `Firefox`, `Chrome`, `Edge`, `Samsung Internet`, and `DuckDuckGo`), and native browser SafeSearch / Secure DNS settings screens without false-positiving on regular articles.
+  - Allows Private / Incognito browsing across all browsers (fixing fresh Firefox onboarding) while keeping URL, keyword, and SafeSearch filtering active inside both normal and Private tabs.
+  - In **Device Owner** mode, locks Android 10+ Private DNS to `family.adguard-dns.com` (`DISALLOW_CONFIG_PRIVATE_DNS`) and pushes managed enterprise policies (`ForceGoogleSafeSearch`, `ForceBingSafeSearch`, `ForceYouTubeRestrict`, `DnsOverHttpsMode="off"`) across compatible browsers including `Vivaldi`.
+- **Focus Multi-Schedule, On-Demand 24h Cooldown & Auto-Stop (`FocusScheduleLockController` & `FocusStopController`):**
+  - Supports creating and running multiple independent Focus Schedules while enforcing an on-demand monotonic **24-hour** (`5s` Debug) cooldown per schedule only when editing, pausing, or deleting.
+  - Auto-terminates Focus Mode synchronously when `"Stop Focus Mode"` completes its wait timer and skips only the currently matching schedule window until its end time without affecting future occurrences or Stage 4 Penalty Focus.
+- **Hardened Study Mode (`StudyModeEmergencyState`):**
+  - Allows the Phone app only when launched from Study Mode's **Emergency Call** button (or during an active voice call), locks Blocker to the foreground, and requires a continuous **5-second press-and-hold** (`HoldToEndStudyButton`) to exit.
 - **Escalating 4-Stage Tamper Penalty, Bulletproof Full Settings Lock & Stage 4 Total Focus (`AccessibilityPenaltyController` & `TamperKickDispatcher`):**
   - Accessibility tamper attempts trigger Stage 0 immediate screen lock + a **15-minute Full System Settings Lock**, followed by **3 escalating warnings**, and finally **Stage 4 (15-minute Phone Lockout + 1-hour Zero-System-App Total Focus Mode)** across Samsung One UI, Xiaomi HyperOS/MIUI, OPPO/OnePlus/Realme ColorOS, Vivo FuntouchOS, Transsion XOS/HiOS, Motorola, Nothing OS, and Pixel/AOSP (`OemPackageResolver`).
   - Dual-source top-of-main-thread Settings Lock Gate checks both `ev.packageName` and `rootInActiveWindow?.packageName`, shows a 600 ms touch-swallow curtain with live remaining countdown, fires direct Home redirects with two-step post-animation verification (160 ms / 380 ms) plus background Settings termination, and cleans up unlocked Settings on `ACTION_USER_PRESENT`.
@@ -190,7 +196,7 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
     <td align="center" width="33%">
       <img src="ScreenShots/Screenshot_20261208-174948.jpg" width="220" alt="Web Security Studio and SafeSearch" /><br/>
       <b>Web Security Studio</b><br/>
-      <sub>Native C++ engine status, Incognito &amp; SafeSearch Query Guard toggles, and custom domain/keyword rules.</sub>
+      <sub>Native C++ engine status, SafeSearch &amp; Query Guard toggle, and custom domain/keyword rules.</sub>
     </td>
   </tr>
   <tr>

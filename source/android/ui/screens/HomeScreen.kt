@@ -72,7 +72,6 @@ fun HomeScreen(
         if (distraction.blockFbReels) shieldCount++
         if (distraction.blockInstaReels) shieldCount++
         if (distraction.blockYtShorts) shieldCount++
-        if (distraction.blockIncognitoMode) shieldCount++
         if (distraction.enforceSafeSearchGuard) shieldCount++
         builtinCounts.first + builtinCounts.second + blockedAppsCount + domains.size + keywords.size + shieldCount
     }

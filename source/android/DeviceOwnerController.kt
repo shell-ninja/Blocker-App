@@ -19,21 +19,41 @@ object DeviceOwnerController {
     var isMaxLockdownActive: Boolean = false
         private set
 
-    private val MANAGED_BROWSER_PACKAGES = listOf(
+    val MANAGED_BROWSER_PACKAGES = listOf(
+        // Chrome
         "com.android.chrome",
         "com.chrome.beta",
         "com.chrome.dev",
         "com.chrome.canary",
+        "org.chromium.chrome",
+        // Microsoft Edge
         "com.microsoft.emmx",
         "com.microsoft.emmx.beta",
         "com.microsoft.emmx.canary",
+        // Samsung Internet
         "com.sec.android.app.sbrowser",
         "com.sec.android.app.sbrowser.beta",
+        // Brave
         "com.brave.browser",
         "com.brave.browser_beta",
+        "com.brave.browser_nightly",
+        // Vivaldi
         "com.vivaldi.browser",
+        "com.vivaldi.browser.snapshot",
+        // Opera
         "com.opera.browser",
+        "com.opera.browser.beta",
         "com.opera.gx",
+        "com.opera.mini.native",
+        "com.opera.mini.native.beta",
+        "com.opera.touch",
+        // Firefox
+        "org.mozilla.firefox",
+        "org.mozilla.firefox_beta",
+        "org.mozilla.fenix",
+        // DuckDuckGo / Ecosia / Kiwi
+        "com.duckduckgo.mobile.android",
+        "com.ecosia.android",
         "com.kiwibrowser.browser"
     )
 
@@ -130,12 +150,22 @@ object DeviceOwnerController {
         isMaxLockdownActive = uninstallOk && userCtrlOk && timeOk
     }
 
+    fun buildManagedBrowserRestrictionsMap(enforceSafeSearch: Boolean): Map<String, Any> {
+        if (!enforceSafeSearch) return emptyMap()
+        return linkedMapOf(
+            "ForceGoogleSafeSearch" to true,
+            "ForceBingSafeSearch" to true,
+            "ForceYouTubeRestrict" to 2,
+            "DnsOverHttpsMode" to "off"
+        )
+    }
+
     /**
      * Tier 1 OS-level SafeSearch & Private DNS Family DoT enforcement for Device Owner.
      * - Enforces Private DNS Family (`family.adguard-dns.com`) + `DISALLOW_CONFIG_PRIVATE_DNS` on API 29+.
      * - Pushes managed enterprise browser policies (`ForceGoogleSafeSearch`, `ForceBingSafeSearch`,
-     *   `ForceYouTubeRestrict`, `DnsOverHttpsMode`, and `IncognitoModeAvailability`) to all installed
-     *   compatible browsers, cleanly restoring opportunistic DNS and clearing restrictions when unlocked.
+     *   `ForceYouTubeRestrict`, and `DnsOverHttpsMode`) to all installed compatible browsers without
+     *   restricting Incognito / Private browsing tabs, restoring opportunistic DNS when unlocked.
      */
     fun syncSafeSearchRestrictions(context: Context, forceActive: Boolean? = null) {
         if (!isDeviceOwner(context)) return
@@ -144,7 +174,6 @@ object DeviceOwnerController {
 
         val protectionActive = forceActive ?: ProtectionStateCache.isProtectionActiveNow(context)
         val enforceSafeSearch = protectionActive && BlockerStore.enforceSafeSearchGuard(context)
-        val blockIncognito = protectionActive && BlockerStore.blockIncognitoMode(context)
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             if (enforceSafeSearch) {
@@ -156,15 +185,14 @@ object DeviceOwnerController {
             }
         }
 
+        val policyMap = buildManagedBrowserRestrictionsMap(enforceSafeSearch)
         val restrictions = Bundle().apply {
-            if (enforceSafeSearch) {
-                putBoolean("ForceGoogleSafeSearch", true)
-                putBoolean("ForceBingSafeSearch", true)
-                putInt("ForceYouTubeRestrict", 2)
-                putString("DnsOverHttpsMode", "off")
-            }
-            if (blockIncognito) {
-                putInt("IncognitoModeAvailability", 1)
+            for ((key, value) in policyMap) {
+                when (value) {
+                    is Boolean -> putBoolean(key, value)
+                    is Int -> putInt(key, value)
+                    is String -> putString(key, value)
+                }
             }
         }
 

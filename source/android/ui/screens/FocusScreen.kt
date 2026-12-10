@@ -3,12 +3,18 @@ package com.blocker.ui.screens
 import android.app.TimePickerDialog
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.SystemClock
+import androidx.activity.compose.BackHandler
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,7 +37,10 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.ui.text.TextStyle
@@ -46,7 +55,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.blocker.BlockerStore
 import com.blocker.FocusSchedule
+import com.blocker.FocusScheduleLockController
+import com.blocker.OemPackageResolver
 import com.blocker.PrayerSlot
+import com.blocker.StudyModeEmergencyState
 import com.blocker.data.AppItem
 import com.blocker.data.BlockerRepository
 import com.blocker.data.FocusState
@@ -125,23 +137,64 @@ private fun formatStartsIn(millis: Long): String {
     }
 }
 
+private fun formatScheduleCooldownRemaining(millis: Long): String {
+    val totalSec = ((millis + 999L) / 1000L).coerceAtLeast(1L)
+    val h = totalSec / 3600L
+    val m = (totalSec % 3600L) / 60L
+    val s = totalSec % 60L
+    return when {
+        h > 0L -> "${h}h ${m}m"
+        m > 0L -> "${m}m ${s}s"
+        else -> "${s}s"
+    }
+}
+
 private fun formatClockTime(epochMs: Long): String {
     return SimpleDateFormat("hh:mm a", Locale.US).format(Date(epochMs))
 }
 
 private fun openEmergencyDialer(context: Context) {
+    StudyModeEmergencyState.onEmergencyCallButtonTapped()
+    val pm = context.packageManager
+    // Attempt native Emergency Dialer first ONLY when resolvable & exported (restricted on many Android 12-15 OEMs)
     try {
-        val intent = Intent(Intent.ACTION_DIAL).apply {
+        val emergIntent = Intent("com.android.phone.EmergencyDialer.DIAL").apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK
         }
-        context.startActivity(intent)
+        val resolved = pm.resolveActivity(emergIntent, PackageManager.MATCH_DEFAULT_ONLY)
+        val ai = resolved?.activityInfo
+        if (ai != null && ai.exported) {
+            emergIntent.setClassName(ai.packageName, ai.name)
+            context.startActivity(emergIntent)
+            return
+        }
+    } catch (_: Throwable) {}
+    // Fallback cleanly to ACTION_DIAL targeting the resolved default dialer (no CALL_PHONE permission needed)
+    try {
+        val defaultDialer = OemPackageResolver.getDefaultDialerPackage(context)
+        val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+            if (!defaultDialer.isNullOrBlank()) {
+                setPackage(defaultDialer)
+            }
+        }
+        if (dialIntent.resolveActivity(pm) != null) {
+            context.startActivity(dialIntent)
+            return
+        }
+        val genericDialIntent = Intent(Intent.ACTION_DIAL).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK
+        }
+        context.startActivity(genericDialIntent)
     } catch (_: Throwable) {
         try {
             val emergencyIntent = Intent("android.intent.action.EMERGENCY_ASSISTANCE").apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK
             }
             context.startActivity(emergencyIntent)
-        } catch (_: Throwable) {}
+        } catch (_: Throwable) {
+            StudyModeEmergencyState.onReturnedToBlocker(isVoiceCallInProgress = false)
+        }
     }
 }
 
@@ -212,11 +265,48 @@ fun FocusScreen(
         }
     }
     val isManualActive = focus.active && focus.focusUntil > System.currentTimeMillis()
-    val activeSchedule = focus.schedules.firstOrNull { it.isRunningAt() }
+    val activeSchedule = focus.schedules.firstOrNull { BlockerStore.scheduleIsActiveNow(it, context) }
     val jumuahEnabled = remember(focus.prayerSlots) { focus.prayerSlots.any { it.id == "JUMUAH" && it.isEnabled } }
     val activePrayer = focus.prayerSlots.firstOrNull { it.isRunningAt(nowDt, jumuahEnabled) }
     val isFocusRunningNow = isManualActive || activeSchedule != null || activePrayer != null
     val isFocusCurrentlyLocked = isFocusRunningNow || study.active
+    var livePendingScheduleRemainings by remember(focus.scheduleUnlockStatuses) {
+        mutableStateOf(
+            focus.scheduleUnlockStatuses
+                .filterValues { it.state == FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING }
+                .mapValues { it.value.remainingMs }
+        )
+    }
+    LaunchedEffect(focus.scheduleUnlockStatuses) {
+        val pendingIds = focus.scheduleUnlockStatuses
+            .filterValues { it.state == FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING }
+            .keys
+        if (pendingIds.isEmpty()) {
+            livePendingScheduleRemainings = emptyMap()
+            return@LaunchedEffect
+        }
+        while (isActive) {
+            val nextMap = mutableMapOf<String, Long>()
+            var transitionedToUnlocked = false
+            for (schedId in pendingIds) {
+                val st = FocusScheduleLockController.getScheduleStatus(context, schedId)
+                if (st.state == FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING) {
+                    nextMap[schedId] = st.remainingMs
+                } else {
+                    transitionedToUnlocked = true
+                }
+            }
+            livePendingScheduleRemainings = nextMap
+            if (transitionedToUnlocked) {
+                repo.refreshFocusAndStudy()
+                break
+            }
+            delay(250L)
+        }
+    }
+
+    // Consume Back presses while Study Mode is active so user stays inside Study Mode
+    BackHandler(enabled = study.active) {}
 
     Column(
         modifier = modifier
@@ -425,7 +515,8 @@ fun FocusScreen(
                             jumuahEnabled = jumuahEnabled,
                             onStopFocus = { repo.requestEndQuickFocus() },
                             onCancelUnlock = { repo.cancelFocusUnlock() },
-                            onManagePrayer = { selectedTab = 2 }
+                            onManagePrayer = { selectedTab = 2 },
+                            onStopWaitExpired = { repo.endQuickFocus() }
                         )
                     } else {
                         // Focus Mode Inactive
@@ -798,7 +889,7 @@ fun FocusScreen(
                             Spacer(modifier = Modifier.height(14.dp))
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 focus.schedules.forEach { s ->
-                                    val isActiveNow = s.isRunningAt()
+                                    val isActiveNow = BlockerStore.scheduleIsActiveNow(s, context)
                                     Box(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -890,9 +981,115 @@ fun FocusScreen(
 
                                             Spacer(modifier = Modifier.height(12.dp))
 
-                                            val schedPendingUntil = focus.pendingScheduleUnlocks[s.id] ?: 0L
-                                            val hasSchedPending = schedPendingUntil > 0L
-                                            val action = focus.pendingScheduleActions[s.id] ?: "delete"
+                                            val lockStatus = focus.scheduleUnlockStatuses[s.id]
+                                                ?: FocusScheduleLockController.ScheduleUnlockStatus(
+                                                    state = FocusScheduleLockController.ScheduleLockState.PROTECTED,
+                                                    remainingMs = 0L,
+                                                    unlockReadyElapsedMs = 0L
+                                                )
+                                            val isPendingUnlock = lockStatus.state == FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING
+                                            val isUnlockedForChange = lockStatus.state == FocusScheduleLockController.ScheduleLockState.UNLOCKED_FOR_CHANGE
+                                            val pendingRemMs = livePendingScheduleRemainings[s.id] ?: lockStatus.remainingMs
+                                            val blockActionsWhileActiveUnlocked = isUnlockedForChange && isActiveNow
+
+                                            if (isPendingUnlock) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(CyberWarnSoft)
+                                                        .border(1.dp, CyberWarnBorder, RoundedCornerShape(8.dp))
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = CyberIcons.Lock,
+                                                            contentDescription = null,
+                                                            tint = CyberWarn,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text(
+                                                            text = "Change unlocks in ${formatScheduleCooldownRemaining(pendingRemMs)}",
+                                                            color = CyberWarn,
+                                                            fontSize = 11.5.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    Text(
+                                                        text = "Cancel",
+                                                        color = NordicColors.TextPrimary,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.Bold,
+                                                        modifier = Modifier
+                                                            .clip(RoundedCornerShape(6.dp))
+                                                            .background(NordicColors.CardSurfaceSecondary)
+                                                            .clickable { repo.cancelScheduleUnlock(s.id) }
+                                                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.height(10.dp))
+                                            } else if (isUnlockedForChange) {
+                                                val activeRemStr = if (isActiveNow) formatHms(s.getRemainingMillisNow() / 1000L) else ""
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .clip(RoundedCornerShape(8.dp))
+                                                        .background(if (isActiveNow) CyberWarnSoft else CyberOkSoft)
+                                                        .border(1.dp, if (isActiveNow) CyberWarnBorder else CyberOkBorder, RoundedCornerShape(8.dp))
+                                                        .padding(horizontal = 10.dp, vertical = 6.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.SpaceBetween
+                                                ) {
+                                                    Row(
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        modifier = Modifier.weight(1f).padding(end = 6.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = if (isActiveNow) CyberIcons.Clock else CyberIcons.LockOpen,
+                                                            contentDescription = null,
+                                                            tint = if (isActiveNow) CyberWarn else CyberOk,
+                                                            modifier = Modifier.size(14.dp)
+                                                        )
+                                                        Spacer(modifier = Modifier.width(6.dp))
+                                                        Text(
+                                                            text = if (isActiveNow) {
+                                                                "Unlocked after session ends ($activeRemStr)"
+                                                            } else {
+                                                                "Unlocked — Ready to edit, pause, or remove"
+                                                            },
+                                                            color = if (isActiveNow) CyberWarn else CyberOk,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold,
+                                                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                    }
+                                                    IconButton(
+                                                        onClick = { repo.cancelScheduleUnlock(s.id) },
+                                                        modifier = Modifier.size(22.dp)
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = CyberIcons.Close,
+                                                            contentDescription = "Lock again",
+                                                            tint = NordicColors.TextSecondary,
+                                                            modifier = Modifier.size(13.dp)
+                                                        )
+                                                    }
+                                                }
+                                                Spacer(modifier = Modifier.height(10.dp))
+                                            }
 
                                             // Row 4: Allowed Apps Chip (Left) + Action Controls (Right)
                                             Row(
@@ -913,64 +1110,63 @@ fun FocusScreen(
 
                                                 Spacer(modifier = Modifier.weight(1f))
 
-                                                if (hasSchedPending) {
-                                                    val actionLabel = if (action == "delete") "Deleting" else "Disabling"
-                                                    LiveCountdownBadge(
-                                                        targetEpochMs = schedPendingUntil,
-                                                        prefix = "$actionLabel in ",
-                                                        tone = BadgeTone.WARN,
-                                                        small = true
-                                                    )
-                                                    Spacer(modifier = Modifier.width(4.dp))
-                                                    IconButton(
-                                                        onClick = { repo.cancelScheduleUnlock(s.id) },
-                                                        modifier = Modifier.size(32.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = CyberIcons.Close,
-                                                            contentDescription = "Abort",
-                                                            tint = NordicColors.AlertMuted,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                } else {
-                                                    IconButton(
-                                                        onClick = {
-                                                            editingSchedule = s
-                                                            scheduleFormLabel = s.label
-                                                            scheduleFormStartMin = s.startMin
-                                                            scheduleFormEndMin = s.endMin
-                                                            scheduleFormDays = s.daysOfWeek
-                                                            scheduleFormAllowedApps = s.allowedPackages
-                                                            showAddOrEditSchedule = true
-                                                        },
-                                                        modifier = Modifier.size(32.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = CyberIcons.Edit,
-                                                            contentDescription = "Edit",
-                                                            tint = NordicColors.TextSecondary,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(2.dp))
-                                                    IconButton(
-                                                        onClick = { repo.requestDeleteSchedule(s.id) },
-                                                        modifier = Modifier.size(32.dp)
-                                                    ) {
-                                                        Icon(
-                                                            imageVector = CyberIcons.Delete,
-                                                            contentDescription = "Delete",
-                                                            tint = NordicColors.AlertMuted,
-                                                            modifier = Modifier.size(16.dp)
-                                                        )
-                                                    }
-                                                    Spacer(modifier = Modifier.width(6.dp))
-                                                    NordicSwitch(
-                                                        checked = s.enabled,
-                                                        onCheckedChange = { repo.requestToggleScheduleEnabled(s.id, it) }
+                                                val controlsEnabled = !isPendingUnlock && !blockActionsWhileActiveUnlocked
+                                                IconButton(
+                                                    enabled = controlsEnabled,
+                                                    onClick = {
+                                                        if (isUnlockedForChange) {
+                                                            if (!isActiveNow) {
+                                                                editingSchedule = s
+                                                                scheduleFormLabel = s.label
+                                                                scheduleFormStartMin = s.startMin
+                                                                scheduleFormEndMin = s.endMin
+                                                                scheduleFormDays = s.daysOfWeek
+                                                                scheduleFormAllowedApps = s.allowedPackages
+                                                                showAddOrEditSchedule = true
+                                                            }
+                                                        } else if (!isPendingUnlock) {
+                                                            repo.requestUnlockScheduleForChange(s.id)
+                                                        }
+                                                    },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = CyberIcons.Edit,
+                                                        contentDescription = "Edit",
+                                                        tint = NordicColors.TextSecondary.copy(
+                                                            alpha = if (controlsEnabled) 1f else 0.35f
+                                                        ),
+                                                        modifier = Modifier.size(16.dp)
                                                     )
                                                 }
+                                                Spacer(modifier = Modifier.width(2.dp))
+                                                IconButton(
+                                                    enabled = controlsEnabled,
+                                                    onClick = {
+                                                        if (controlsEnabled) repo.requestDeleteSchedule(s.id)
+                                                    },
+                                                    modifier = Modifier.size(32.dp)
+                                                ) {
+                                                    Icon(
+                                                        imageVector = CyberIcons.Delete,
+                                                        contentDescription = "Delete",
+                                                        tint = NordicColors.AlertMuted.copy(
+                                                            alpha = if (controlsEnabled) 1f else 0.35f
+                                                        ),
+                                                        modifier = Modifier.size(16.dp)
+                                                    )
+                                                }
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                val switchEnabled = if (s.enabled) controlsEnabled else true
+                                                NordicSwitch(
+                                                    checked = s.enabled,
+                                                    enabled = switchEnabled,
+                                                    onCheckedChange = { wantEnabled ->
+                                                        if (switchEnabled) {
+                                                            repo.requestToggleScheduleEnabled(s.id, wantEnabled)
+                                                        }
+                                                    }
+                                                )
                                             }
                                         }
                                     }
@@ -1447,11 +1643,8 @@ fun FocusScreen(
                                         modifier = Modifier.weight(1f)
                                     )
                                 }
-                                Btn(
-                                    label = "End Session",
-                                    icon = CyberIcons.Stop,
-                                    onClick = { repo.endStudySession() },
-                                    kind = BtnKind.SECONDARY,
+                                HoldToEndStudyButton(
+                                    onEndConfirmed = { repo.endStudySession() },
                                     modifier = Modifier.weight(1f)
                                 )
                             }
@@ -2342,6 +2535,118 @@ fun ScheduleAppPickerDialog(
 }
 
 @Composable
+private fun HoldToEndStudyButton(
+    onEndConfirmed: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalHapticFeedback.current
+    val holdDurationMs = StudyModeEmergencyState.HOLD_TO_END_STUDY_DURATION_MS
+    var isHolding by remember { mutableStateOf(false) }
+    var holdStartElapsedMs by remember { mutableLongStateOf(0L) }
+    var holdElapsedMs by remember { mutableLongStateOf(0L) }
+    var lastHapticSec by remember { mutableIntStateOf(-1) }
+    val currentOnEndConfirmed by rememberUpdatedState(onEndConfirmed)
+
+    LaunchedEffect(isHolding, holdStartElapsedMs) {
+        if (!isHolding) {
+            holdElapsedMs = 0L
+            lastHapticSec = -1
+            return@LaunchedEffect
+        }
+        while (isHolding) {
+            val now = SystemClock.elapsedRealtime()
+            val elapsed = (now - holdStartElapsedMs).coerceAtLeast(0L)
+            holdElapsedMs = elapsed
+            val secTick = (elapsed / 1000L).toInt()
+            if (secTick != lastHapticSec && elapsed < holdDurationMs) {
+                lastHapticSec = secTick
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+            if (StudyModeEmergencyState.didCompleteEndStudyHold(elapsed)) {
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                isHolding = false
+                holdElapsedMs = 0L
+                currentOnEndConfirmed()
+                break
+            }
+            delay(16L)
+        }
+    }
+
+    val progress = StudyModeEmergencyState.holdProgressFraction(holdElapsedMs)
+    val remainingSec = ((holdDurationMs - holdElapsedMs + 999L) / 1000L).coerceIn(1L, 5L)
+    val label = if (isHolding) "Hold ${remainingSec}s..." else "Hold 5s to End Study Mode"
+    val borderColor = if (isHolding) {
+        NordicColors.AlertDanger.copy(alpha = 0.72f)
+    } else {
+        NordicColors.HairlineBorder
+    }
+
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(NordicColors.CardSurfaceSecondary)
+            .border(1.dp, borderColor, RoundedCornerShape(14.dp))
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown(requireUnconsumed = false)
+                    holdStartElapsedMs = SystemClock.elapsedRealtime()
+                    holdElapsedMs = 0L
+                    isHolding = true
+                    try {
+                        waitForUpOrCancellation()
+                    } finally {
+                        isHolding = false
+                        holdElapsedMs = 0L
+                    }
+                }
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        if (progress > 0f) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .fillMaxWidth(progress)
+                    .align(Alignment.CenterStart)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color(0xFF9F1239).copy(alpha = 0.78f),
+                                NordicColors.AlertDanger.copy(alpha = 0.88f)
+                            )
+                        )
+                    )
+            )
+        }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center,
+            modifier = Modifier.padding(horizontal = 12.dp)
+        ) {
+            Icon(
+                imageVector = CyberIcons.Stop,
+                contentDescription = null,
+                tint = if (isHolding) NordicColors.OnAccentPrimary else NordicColors.AlertMuted,
+                modifier = Modifier.size(16.dp)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(
+                text = label,
+                color = if (isHolding) NordicColors.OnAccentPrimary else NordicColors.TextPrimary,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun FocusStatusHeroCard(
     focus: FocusState,
     isManualActive: Boolean,
@@ -2350,7 +2655,8 @@ private fun FocusStatusHeroCard(
     jumuahEnabled: Boolean,
     onStopFocus: () -> Unit,
     onCancelUnlock: () -> Unit,
-    onManagePrayer: () -> Unit
+    onManagePrayer: () -> Unit,
+    onStopWaitExpired: () -> Unit
 ) {
     val context = LocalContext.current
     var manualRemMs by remember(focus.focusUntil, isManualActive) {
@@ -2361,7 +2667,7 @@ private fun FocusStatusHeroCard(
     }
     var pendingUnlockRemMs by remember(focus.pendingUnlockUntil) {
         mutableLongStateOf(
-            if (focus.pendingUnlockUntil > 0L) com.blocker.MonotonicClockGuard.getRemainingMs(context, "pending_focus_unlock")
+            if (focus.pendingUnlockUntil > 0L) com.blocker.FocusStopController.getStopWaitRemainingMs(context)
             else 0L
         )
     }
@@ -2371,9 +2677,14 @@ private fun FocusStatusHeroCard(
                 manualRemMs = com.blocker.BlockerStore.getTimerRemainingMs(context, "focus_until", focus.focusUntil, 30L * com.blocker.BlockerStore.DAY_MS)
             }
             if (focus.pendingUnlockUntil > 0L) {
-                pendingUnlockRemMs = com.blocker.MonotonicClockGuard.getRemainingMs(context, "pending_focus_unlock")
+                val rem = com.blocker.FocusStopController.getStopWaitRemainingMs(context)
+                pendingUnlockRemMs = rem
+                if (rem <= 0L) {
+                    onStopWaitExpired()
+                    break
+                }
             }
-            delay(1000L)
+            delay(250L)
         }
     }
     val nowDt = LocalDateTime.now()
@@ -2460,7 +2771,7 @@ private fun FocusStatusHeroCard(
             val hasPendingUnlock = focus.pendingUnlockUntil > 0L
             val unlockRemMs = pendingUnlockRemMs.coerceAtLeast(0L)
             if (hasPendingUnlock) {
-                val totalSec = unlockRemMs / 1000L
+                val totalSec = ((unlockRemMs + 999L) / 1000L).coerceAtLeast(1L)
                 val unlockTimeStr = formatHms(totalSec)
                 Spacer(modifier = Modifier.height(14.dp))
                 StatusPillBadge(

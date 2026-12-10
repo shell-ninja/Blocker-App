@@ -20,6 +20,12 @@ data class StrictSearchRewrite(
     val wasExplicitlyRelaxed: Boolean
 )
 
+enum class InPageSafeSearchAction {
+    NONE,
+    BLOCK_PICKER_OR_SETTINGS,
+    ENFORCE_STRICT_SEARCH_URL
+}
+
 /**
  * Local Stage-0 SafeSearch & search query guard for major search engines.
  * Inspects SafeSearch-off URL parameters, search settings pages, and decoded search queries.
@@ -67,7 +73,7 @@ object SafeSearchGuard {
     }
 
     enum class SearchEngine {
-        GOOGLE, BING, DUCKDUCKGO, YAHOO, BRAVE, YANDEX, ECOSIA
+        GOOGLE, BING, DUCKDUCKGO, YAHOO, BRAVE, YANDEX, ECOSIA, QWANT, STARTPAGE
     }
 
     data class ParsedSearchUrl(
@@ -84,6 +90,8 @@ object SafeSearchGuard {
             SearchEngine.YAHOO -> pathLower.contains("/preferences")
             SearchEngine.YANDEX -> pathLower.contains("/tune") || pathLower.contains("/settings")
             SearchEngine.ECOSIA -> pathLower.contains("/settings")
+            SearchEngine.QWANT -> pathLower.contains("/settings")
+            SearchEngine.STARTPAGE -> pathLower.contains("/do/settings") || pathLower.contains("/settings")
         }
     }
 
@@ -93,6 +101,8 @@ object SafeSearchGuard {
         host == "search.yahoo.com" || host.endsWith(".search.yahoo.com") -> SearchEngine.YAHOO
         host == "search.brave.com" -> SearchEngine.BRAVE
         host == "ecosia.org" || host.endsWith(".ecosia.org") -> SearchEngine.ECOSIA
+        host == "qwant.com" || host.endsWith(".qwant.com") -> SearchEngine.QWANT
+        host == "startpage.com" || host.endsWith(".startpage.com") -> SearchEngine.STARTPAGE
         GOOGLE_HOST_REGEX.matches(host) -> SearchEngine.GOOGLE
         YANDEX_HOST_REGEX.matches(host) -> SearchEngine.YANDEX
         else -> null
@@ -146,6 +156,8 @@ object SafeSearchGuard {
             SearchEngine.YAHOO -> "vm" to "r"
             SearchEngine.YANDEX -> "family" to "yes"
             SearchEngine.ECOSIA -> "safesearch" to "2"
+            SearchEngine.QWANT -> "s" to "2"
+            SearchEngine.STARTPAGE -> return null
         }
 
         var hasStrictExact = false
@@ -234,6 +246,7 @@ object SafeSearchGuard {
                     parsed.engine == SearchEngine.YANDEX && k == "family" && (v == "0" || v == "no") -> "family=$v"
                     parsed.engine == SearchEngine.YANDEX && k == "fyandex" && v == "0" -> "fyandex=0"
                     parsed.engine == SearchEngine.ECOSIA && k == "safesearch" && (v == "0" || v == "1" || v == "off" || v == "moderate") -> "safesearch=$v"
+                    parsed.engine == SearchEngine.QWANT && k == "s" && (v == "0" || v == "1" || v == "off" || v == "moderate") -> "s=$v"
                     else -> null
                 }
                 if (unsafeParam != null) {
@@ -279,124 +292,211 @@ object SafeSearchGuard {
 
     /**
      * 3(b) Detects attempts to disable SafeSearch (settings URLs, selecting Off/Blur/Moderate,
-     * or interacting with in-page SafeSearch chips/dropdowns) across search engines.
+     * in-page SafeSearch Filter/Blur/Off or Strict/Moderate/Off pickers, or "SafeSearch is off" banners)
+     * across Vivaldi, Brave, Opera, Firefox, Chrome, Edge, Samsung, and DDG — even when the browser
+     * URL bar does not expose `/safesearch`.
      */
-    fun isSafeSearchDisableAttempt(
+    fun evaluateInPageSafeSearchAction(
         ev: AccessibilityEvent?,
         root: AccessibilityNodeInfo?,
         currentUrl: String
-    ): Boolean {
-        val parsed = parseSearchEngineUrl(currentUrl) ?: return false
-        val onSettingsPage = parsed.isSettingsPage()
+    ): InPageSafeSearchAction {
+        val parsed = if (currentUrl.isNotBlank()) parseSearchEngineUrl(currentUrl) else null
+        if (parsed?.isSettingsPage() == true) {
+            return InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS
+        }
 
-        // 1. User directly tapped/selected a SafeSearch chip/dropdown or "Off"/"Blur"/"Moderate" option
-        if (ev?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED || ev?.eventType == AccessibilityEvent.TYPE_VIEW_SELECTED) {
-            val evCombined = ((ev.text.joinToString(" ")) + " " + (ev.contentDescription ?: "")).trim().lowercase()
+        val isInteractive = ev?.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED ||
+            ev?.eventType == AccessibilityEvent.TYPE_VIEW_SELECTED
+        var clickedLabel = ""
+        var clickedViewId = ""
+        if (isInteractive && ev != null) {
+            val evText = ((ev.text.joinToString(" ")) + " " + (ev.contentDescription ?: "")).trim()
             val src = ev.source
-            val srcId = src?.safeViewId()?.lowercase().orEmpty()
-            if (isSafeSearchInteractiveMatch(evCombined, srcId, onSettingsPage)) {
-                src?.safeRecycle()
-                return true
-            }
-            if (src != null) {
-                try {
-                    val srcTxt = ((src.safeText()?.toString().orEmpty()) + " " + (src.safeDesc()?.toString().orEmpty())).trim().lowercase()
-                    if (isSafeSearchInteractiveMatch(srcTxt, srcId, onSettingsPage)) return true
-                    val childCount = src.safeChildCount()
-                    for (i in 0 until minOf(childCount, 8)) {
+            clickedViewId = src?.safeViewId()?.lowercase().orEmpty()
+            clickedLabel = if (evText.isNotEmpty()) {
+                evText
+            } else if (src != null) {
+                buildString {
+                    src.safeText()?.let { append(it).append(' ') }
+                    src.safeDesc()?.let { append(it).append(' ') }
+                    val cc = src.safeChildCount()
+                    for (i in 0 until minOf(cc, 6)) {
                         val c = src.safeGetChild(i) ?: continue
                         try {
-                            val cid = c.safeViewId()?.lowercase().orEmpty()
-                            val ct = ((c.safeText()?.toString().orEmpty()) + " " + (c.safeDesc()?.toString().orEmpty())).trim().lowercase()
-                            if (isSafeSearchInteractiveMatch(ct, cid, onSettingsPage)) return true
+                            c.safeText()?.let { append(it).append(' ') }
+                            c.safeDesc()?.let { append(it).append(' ') }
                         } finally {
                             c.safeRecycle()
                         }
                     }
-                } finally {
-                    src.safeRecycle()
-                }
-            }
+                }.trim()
+            } else ""
+            src?.safeRecycle()
         }
 
-        if (!onSettingsPage) {
-            // Check if an in-page SafeSearch filter menu/dialog (Filter / Blur / Off or Strict / Moderate / Off) is open
-            if (root != null) {
-                var sawSafeSearchHeader = false
-                var sawFilterOrStrict = false
-                var sawOffOrBlurOrModerate = false
-                val queue = ArrayDeque<AccessibilityNodeInfo>(64)
-                val visited = HashSet<Int>(64)
-                queue.add(root)
-                visited.add(System.identityHashCode(root))
-                var count = 0
-                while (queue.isNotEmpty() && count < 64) {
+        val shortLabels = ArrayList<String>(64)
+        var hasLongArticleBody = false
+        if (root != null) {
+            val queue = ArrayDeque<AccessibilityNodeInfo>(160)
+            val visited = HashSet<Int>(160)
+            queue.add(root)
+            visited.add(System.identityHashCode(root))
+            var count = 0
+            try {
+                while (queue.isNotEmpty() && count < 160) {
                     val n = queue.removeFirst()
                     count++
-                    val txt = ((n.safeText()?.toString().orEmpty()) + " " + (n.safeDesc()?.toString().orEmpty())).trim().lowercase()
-                    if (txt.length in 2..48) {
-                        if (txt.contains("safesearch") || txt.contains("safe search")) sawSafeSearchHeader = true
-                        if (txt == "filter" || txt == "strict" || txt == "explicit results filter") sawFilterOrStrict = true
-                        if (txt == "off" || txt == "blur" || txt == "moderate") sawOffOrBlurOrModerate = true
+                    val txt = n.safeText()?.toString()?.trim().orEmpty()
+                    val desc = n.safeDesc()?.toString()?.trim().orEmpty()
+                    if ((txt.length > 150 && ('.' in txt || ", " in txt)) ||
+                        (desc.length > 150 && ('.' in desc || ", " in desc))) {
+                        hasLongArticleBody = true
                     }
-                    if (sawSafeSearchHeader && sawFilterOrStrict && sawOffOrBlurOrModerate) {
-                        while (queue.isNotEmpty()) {
-                            val rem = queue.removeFirst()
-                            if (rem !== root) rem.safeRecycle()
-                        }
-                        if (n !== root) n.safeRecycle()
-                        return true
-                    }
+                    if (txt.isNotEmpty() && txt.length <= 85) shortLabels.add(txt)
+                    if (desc.isNotEmpty() && desc != txt && desc.length <= 85) shortLabels.add(desc)
                     val childCount = n.safeChildCount()
                     for (i in 0 until childCount) {
-                        if (count + queue.size >= 64) break
+                        if (count + queue.size >= 160) break
                         val c = n.safeGetChild(i) ?: continue
                         if (visited.add(System.identityHashCode(c))) queue.add(c) else c.safeRecycle()
                     }
                     if (n !== root) n.safeRecycle()
                 }
-            }
-            return false
-        }
-
-        // 2. On explicit settings pages, also block immediately if an "Off"/"Blur"/"Moderate" control is active
-        if (root != null) {
-            val queue = ArrayDeque<AccessibilityNodeInfo>(80)
-            val visited = HashSet<Int>(80)
-            queue.add(root)
-            visited.add(System.identityHashCode(root))
-            var visitedCount = 0
-            while (queue.isNotEmpty() && visitedCount < 80) {
-                val n = queue.removeFirst()
-                visitedCount++
-                val isSelectedOrChecked = n.safeIsChecked() || n.safeIsSelected()
-                if (isSelectedOrChecked) {
-                    val txt = ((n.safeText()?.toString().orEmpty()) + " " + (n.safeDesc()?.toString().orEmpty())).trim().lowercase()
-                    if (txt == "off" || txt == "turn off" || txt == "safesearch off" || txt == "blur" || txt == "moderate") {
-                        while (queue.isNotEmpty()) {
-                            val rem = queue.removeFirst()
-                            if (rem !== root) rem.safeRecycle()
-                        }
-                        if (n !== root) n.safeRecycle()
-                        return true
-                    }
+            } finally {
+                while (queue.isNotEmpty()) {
+                    val rem = queue.removeFirst()
+                    if (rem !== root) rem.safeRecycle()
                 }
-                val childCount = n.safeChildCount()
-                for (i in 0 until childCount) {
-                    if (visitedCount + queue.size >= 80) break
-                    val c = n.safeGetChild(i) ?: continue
-                    if (visited.add(System.identityHashCode(c))) {
-                        queue.add(c)
-                    } else {
-                        c.safeRecycle()
-                    }
-                }
-                if (n !== root) n.safeRecycle()
             }
         }
 
-        return false
+        return evaluateInPageSafeSearchLabels(
+            currentUrl = currentUrl,
+            isInteractiveEvent = isInteractive,
+            clickedLabel = clickedLabel,
+            clickedViewId = clickedViewId,
+            visibleLabels = shortLabels,
+            hasLongArticleBody = hasLongArticleBody
+        )
     }
+
+    /**
+     * Pure-JVM testable SafeSearch UI & picker evaluator with strict article false-positive protection.
+     */
+    fun evaluateInPageSafeSearchLabels(
+        currentUrl: String,
+        isInteractiveEvent: Boolean = false,
+        clickedLabel: String = "",
+        clickedViewId: String = "",
+        visibleLabels: List<String> = emptyList(),
+        hasLongArticleBody: Boolean = false
+    ): InPageSafeSearchAction {
+        val parsed = if (currentUrl.isNotBlank()) parseSearchEngineUrl(currentUrl) else null
+        if (parsed?.isSettingsPage() == true) {
+            return InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS
+        }
+
+        val urlTrimmed = currentUrl.trim()
+        val hasHttpUrl = urlTrimmed.startsWith("http://", true) ||
+            urlTrimmed.startsWith("https://", true) ||
+            ('.' in urlTrimmed && !urlTrimmed.contains(' '))
+        val isLikelyNonSearchWebArticle = hasHttpUrl && parsed == null && hasLongArticleBody
+
+        var sawSafeSearchHeader = false
+        var sawFilterOption = false
+        var sawStrictOption = false
+        var sawBlurOption = false
+        var sawModerateOption = false
+        var sawOffOption = false
+        var sawExplicitOffBanner = false
+
+        for (raw in visibleLabels) {
+            val l = raw.trim().lowercase()
+            if (l.isEmpty() || l.length > 85) continue
+            val wordCount = l.split(' ').count { it.isNotEmpty() }
+
+            if ((l.contains("safesearch") || l.contains("safe search")) && wordCount <= 7) {
+                sawSafeSearchHeader = true
+            }
+            if (l == "safesearch is off" || l == "safe search is off" ||
+                l == "safesearch: off" || l == "safe search: off" ||
+                l == "safesearch off" || l == "safe search off" ||
+                l == "safesearch: blur" || l == "safe search: blur" ||
+                l == "safesearch: moderate" || l == "safe search: moderate" ||
+                l == "safesearch blur" || l == "safe search blur" ||
+                l.startsWith("safesearch is off ") || l.startsWith("safe search is off ")
+            ) {
+                sawExplicitOffBanner = true
+            }
+            if (l == "filter" || l == "explicit results filter" || l.startsWith("filter explicit")) {
+                sawFilterOption = true
+            }
+            if (l == "strict" || l.startsWith("strict:") || l == "strict filtering") {
+                sawStrictOption = true
+            }
+            if (l == "blur" || l.startsWith("blur explicit")) {
+                sawBlurOption = true
+            }
+            if (l == "moderate" || l.startsWith("moderate:")) {
+                sawModerateOption = true
+            }
+            if (l == "off" || l == "turn off" || l == "safesearch off" || l == "safe search off") {
+                sawOffOption = true
+            }
+        }
+
+        if (isLikelyNonSearchWebArticle) {
+            return InPageSafeSearchAction.NONE
+        }
+
+        if (isInteractiveEvent) {
+            val cid = clickedViewId.lowercase()
+            val cl = clickedLabel.trim().lowercase()
+            if ("safesearch" in cid || "safe_search" in cid) {
+                return InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS
+            }
+            if (cl.isNotEmpty() && cl.length <= 70) {
+                if (cl == "safesearch" || cl == "safe search" ||
+                    cl.startsWith("safesearch:") || cl.startsWith("safe search:") ||
+                    cl.startsWith("safesearch ") && (cl.contains("filter") || cl.contains("off") || cl.contains("blur") || cl.contains("moderate")) ||
+                    cl.startsWith("safe search ") && (cl.contains("filter") || cl.contains("off") || cl.contains("blur") || cl.contains("moderate")) ||
+                    cl == "manage safesearch" || cl == "change safesearch" ||
+                    cl == "turn off safesearch" || cl == "turn off safe search" ||
+                    cl == "blur explicit images" || cl == "filter explicit results"
+                ) {
+                    return InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS
+                }
+                if ((sawSafeSearchHeader && (sawFilterOption || sawStrictOption || parsed != null)) &&
+                    isUnsafeSafeSearchOptionLabel(cl)
+                ) {
+                    return InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS
+                }
+            }
+        }
+
+        val pickerOpen = sawSafeSearchHeader && (
+            (sawFilterOption && (sawBlurOption || sawOffOption)) ||
+                (sawStrictOption && (sawModerateOption || sawOffOption)) ||
+                (sawBlurOption && sawOffOption) ||
+                (sawModerateOption && sawOffOption)
+            )
+        if (pickerOpen) {
+            return InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS
+        }
+
+        if (sawExplicitOffBanner) {
+            return InPageSafeSearchAction.ENFORCE_STRICT_SEARCH_URL
+        }
+
+        return InPageSafeSearchAction.NONE
+    }
+
+    fun isSafeSearchDisableAttempt(
+        ev: AccessibilityEvent?,
+        root: AccessibilityNodeInfo?,
+        currentUrl: String
+    ): Boolean = evaluateInPageSafeSearchAction(ev, root, currentUrl) != InPageSafeSearchAction.NONE
 
     /**
      * Detects native browser SafeSearch / Secure DNS / Private DNS / DNS-over-HTTPS Settings UI
@@ -547,18 +647,6 @@ object SafeSearchGuard {
             }
         }
         return sawDnsOrSafeSearchSetting && sawToggleOrProviderContext
-    }
-
-    private fun isSafeSearchInteractiveMatch(label: String, viewId: String, onSettingsPage: Boolean): Boolean {
-        if ("safesearch" in viewId || "safe_search" in viewId) return true
-        if (label.isEmpty() || label.length > 60) return false
-        if (label == "safesearch" || label == "safe search" ||
-            label.contains("safesearch:") || label.contains("safe search:") ||
-            label.contains("safesearch off") || label.contains("safe search off") ||
-            label.contains("safesearch blur") || label.contains("blur explicit")) {
-            return true
-        }
-        return onSettingsPage && isUnsafeSafeSearchOptionLabel(label)
     }
 
     private fun isUnsafeSafeSearchOptionLabel(t: String): Boolean {

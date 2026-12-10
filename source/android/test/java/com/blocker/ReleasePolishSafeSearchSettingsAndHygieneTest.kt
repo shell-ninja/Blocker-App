@@ -30,7 +30,8 @@ class ReleasePolishSafeSearchSettingsAndHygieneTest {
             "https://search.brave.com/search?q=cats" to ("safesearch=strict" to SearchEngine.BRAVE),
             "https://search.yahoo.com/search?p=cats" to ("vm=r" to SearchEngine.YAHOO),
             "https://yandex.com/search/?text=cats" to ("family=yes" to SearchEngine.YANDEX),
-            "https://www.ecosia.org/search?q=cats" to ("safesearch=2" to SearchEngine.ECOSIA)
+            "https://www.ecosia.org/search?q=cats" to ("safesearch=2" to SearchEngine.ECOSIA),
+            "https://www.qwant.com/?q=cats" to ("s=2" to SearchEngine.QWANT)
         )
         for ((url, expected) in casesMissing) {
             val details = SafeSearchGuard.enforceStrictSafeSearchDetails(url)
@@ -82,7 +83,9 @@ class ReleasePolishSafeSearchSettingsAndHygieneTest {
             "https://search.brave.com/settings",
             "https://search.yahoo.com/preferences",
             "https://yandex.com/tune/search",
-            "https://www.ecosia.org/settings"
+            "https://www.ecosia.org/settings",
+            "https://www.qwant.com/settings",
+            "https://www.startpage.com/do/settings"
         )
         for (url in blockedSettings) {
             assertTrue("Expected SafeSearch settings URL block for $url", SafeSearchGuard.isBlockedSettingsUrl(url))
@@ -236,5 +239,117 @@ class ReleasePolishSafeSearchSettingsAndHygieneTest {
         assertTrue(proguard.contains("com.blocker.BlockerVpnService"))
         assertTrue(proguard.contains("com.blocker.NativeBlockerBridge"))
         assertTrue(proguard.contains("enum com.blocker.BlockCategory"))
+    }
+
+    @Test
+    fun incognitoAndPrivateBrowsing_alwaysAllowedAcrossFirefoxBraveOperaAndVivaldi() {
+        val browsers = listOf(
+            "org.mozilla.firefox",
+            "org.mozilla.fenix",
+            "org.mozilla.firefox_beta",
+            "com.brave.browser",
+            "com.opera.browser",
+            "com.vivaldi.browser",
+            "com.vivaldi.browser.snapshot",
+            "com.android.chrome"
+        )
+        for (pkg in browsers) {
+            assertFalse(
+                "Incognito / Private browsing must be allowed for $pkg",
+                IncognitoDetector.isActiveIncognitoSession(null, emptyList(), pkg, 2400)
+            )
+        }
+        val blocklistScreenSrc = resolveAppFile("src/main/java/com/blocker/ui/screens/BlocklistScreen.kt").readText()
+        assertFalse(blocklistScreenSrc.contains("Incognito & Private Tab Blocker"))
+    }
+
+    @Test
+    fun vivaldiSafeSearchPickersAndOffBannersBlocked_withoutArticleFalsePositives() {
+        // 1. Google Filter / Blur / Off picker sheet open in Vivaldi (even if URL bar did not change to /safesearch) -> BLOCK
+        assertEquals(
+            InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS,
+            SafeSearchGuard.evaluateInPageSafeSearchLabels(
+                currentUrl = "https://www.google.com/search?q=nature",
+                visibleLabels = listOf("SafeSearch", "Filter", "Blur", "Off")
+            )
+        )
+        assertEquals(
+            InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS,
+            SafeSearchGuard.evaluateInPageSafeSearchLabels(
+                currentUrl = "",
+                visibleLabels = listOf("SafeSearch", "Filter", "Blur", "Off")
+            )
+        )
+
+        // 2. Tapping "SafeSearch", "SafeSearch: Filter", "Manage SafeSearch", or "Off" inside SafeSearch context -> BLOCK
+        assertEquals(
+            InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS,
+            SafeSearchGuard.evaluateInPageSafeSearchLabels(
+                currentUrl = "https://www.google.com/search?q=nature",
+                isInteractiveEvent = true,
+                clickedLabel = "SafeSearch: Filter",
+                visibleLabels = listOf("SafeSearch", "All", "Images")
+            )
+        )
+        assertEquals(
+            InPageSafeSearchAction.BLOCK_PICKER_OR_SETTINGS,
+            SafeSearchGuard.evaluateInPageSafeSearchLabels(
+                currentUrl = "https://www.google.com/search?q=nature",
+                isInteractiveEvent = true,
+                clickedLabel = "Manage SafeSearch",
+                visibleLabels = listOf("SafeSearch")
+            )
+        )
+
+        // 3. Explicit "SafeSearch is off" / "SafeSearch: Blur" banner -> ENFORCE_STRICT_SEARCH_URL + rewrite to safe=active
+        assertEquals(
+            InPageSafeSearchAction.ENFORCE_STRICT_SEARCH_URL,
+            SafeSearchGuard.evaluateInPageSafeSearchLabels(
+                currentUrl = "https://www.google.com/search?q=nature",
+                visibleLabels = listOf("SafeSearch is off", "All", "Images")
+            )
+        )
+        assertEquals(
+            "https://www.google.com/search?q=nature&safe=active",
+            SafeSearchGuard.enforceStrictSafeSearchUrl("https://www.google.com/search?q=nature&safe=off")
+        )
+        assertTrue(SafeSearchGuard.isBlockedSettingsUrl("https://www.google.com/safesearch"))
+
+        // 4. Normal article on Wikipedia/blog discussing SafeSearch -> ZERO false positives
+        assertEquals(
+            InPageSafeSearchAction.NONE,
+            SafeSearchGuard.evaluateInPageSafeSearchLabels(
+                currentUrl = "https://en.wikipedia.org/wiki/SafeSearch",
+                visibleLabels = listOf("SafeSearch", "History", "Wikipedia"),
+                hasLongArticleBody = true
+            )
+        )
+
+        // 5. Verify Vivaldi URL bar IDs and approved browser packages are configured
+        assertTrue(BrowserRegistry.isDefaultApprovedPackage("com.vivaldi.browser"))
+        assertTrue(BrowserRegistry.isDefaultApprovedPackage("com.vivaldi.browser.snapshot"))
+        val serviceSrc = resolveAppFile("src/main/java/com/blocker/AccessibilityService.kt").readText()
+        assertTrue(serviceSrc.contains("com.vivaldi.browser:id/url_bar"))
+        assertTrue(serviceSrc.contains("com.vivaldi.browser.snapshot:id/url_bar"))
+    }
+
+    @Test
+    fun deviceOwnerBrowserPolicies_enforceSafeSearchForVivaldiWithoutIncognitoRestriction() {
+        assertTrue(DeviceOwnerController.MANAGED_BROWSER_PACKAGES.contains("com.vivaldi.browser"))
+        assertTrue(DeviceOwnerController.MANAGED_BROWSER_PACKAGES.contains("com.vivaldi.browser.snapshot"))
+        assertTrue(DeviceOwnerController.MANAGED_BROWSER_PACKAGES.contains("com.brave.browser"))
+        assertTrue(DeviceOwnerController.MANAGED_BROWSER_PACKAGES.contains("com.opera.browser"))
+        assertTrue(DeviceOwnerController.MANAGED_BROWSER_PACKAGES.contains("org.mozilla.firefox"))
+
+        val policies = DeviceOwnerController.buildManagedBrowserRestrictionsMap(enforceSafeSearch = true)
+        assertEquals(true, policies["ForceGoogleSafeSearch"])
+        assertEquals(true, policies["ForceBingSafeSearch"])
+        assertEquals(2, policies["ForceYouTubeRestrict"])
+        assertEquals("off", policies["DnsOverHttpsMode"])
+        assertFalse(
+            "IncognitoModeAvailability must never be pushed to managed browsers",
+            policies.containsKey("IncognitoModeAvailability")
+        )
+        assertTrue(DeviceOwnerController.buildManagedBrowserRestrictionsMap(enforceSafeSearch = false).isEmpty())
     }
 }

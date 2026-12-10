@@ -157,7 +157,9 @@ class MainActivity : ComponentActivity() {
     private lateinit var repo: BlockerRepository
 
     private fun isLeavingForAllowedSystemFlow(): Boolean =
-        PermissionFlowTracker.isLaunchingPermissionIntent || PermissionFlowTracker.isGrantWindowActive()
+        PermissionFlowTracker.isLaunchingPermissionIntent ||
+            PermissionFlowTracker.isGrantWindowActive() ||
+            (BlockerStore.studyActive(this) && StudyModeEmergencyState.isPhoneAllowedNow())
 
     private fun enforceRecentsExclusion() {
         val shouldExclude = ProtectionStateCache.isProtectionActiveNow(this)
@@ -209,8 +211,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         BlockerStore.autoClampStuckTimers(this)
+        FocusStopController.reconcileIfExpired(this)
         PermissionAutoReturnMonitor.handleHostActivityResumed(this)
         enforceRecentsExclusion()
+        if (BlockerStore.studyActive(this)) {
+            requestedTab = "focus"
+            StudyModeEmergencyState.onReturnedToBlocker(OemPackageResolver.isVoiceCallInProgressNow(this))
+        }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
         if (nm?.isNotificationPolicyAccessGranted == true) {
             PermissionFlowTracker.lastDndPermissionRequestMs = 0L
@@ -233,6 +240,8 @@ class MainActivity : ComponentActivity() {
         val tab = intent?.getStringExtra("tab")
         if (tab != null) {
             requestedTab = tab
+        } else if (intent?.getBooleanExtra("resume_study_mode", false) == true || BlockerStore.studyActive(this)) {
+            requestedTab = "focus"
         }
         PermissionAutoReturnMonitor.handleAutoReturnIntent(intent)
         if (::repo.isInitialized) {
@@ -242,7 +251,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!isLeavingForAllowedSystemFlow() &&
+        if (!BlockerStore.studyActive(this) &&
+            !isLeavingForAllowedSystemFlow() &&
             ProtectionStateCache.isProtectionActiveNow(this)
         ) {
             enforceRecentsExclusion()
@@ -253,6 +263,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         if (!isChangingConfigurations &&
+            !BlockerStore.studyActive(this) &&
             !isLeavingForAllowedSystemFlow() &&
             ProtectionStateCache.isProtectionActiveNow(this)
         ) {
@@ -265,6 +276,7 @@ class MainActivity : ComponentActivity() {
         super.onStop()
         enforceRecentsExclusion()
         if (!isChangingConfigurations &&
+            !BlockerStore.studyActive(this) &&
             !isLeavingForAllowedSystemFlow() &&
             ProtectionStateCache.isProtectionActiveNow(this)
         ) {
@@ -274,6 +286,9 @@ class MainActivity : ComponentActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
+        if (BlockerStore.studyActive(this)) {
+            return
+        }
         val isActivated = ProtectionStateCache.isProtectionActiveNow(this)
         if (!isActivated || PermissionFlowTracker.isOnPermissionSetupScreen) {
             moveTaskToBack(true)

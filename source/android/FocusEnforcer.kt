@@ -111,6 +111,9 @@ object FocusEnforcer {
         service: AccessibilityService,
         event: AccessibilityEvent?
     ): Boolean {
+        if (FocusStopController.reconcileIfExpired(service)) {
+            RuleSnapshotHolder.syncFromStore(service)
+        }
         val isPenaltyFocusActive = AccessibilityPenaltyController.isStrictPenaltyFocusActive(service)
 
         // Line 1 Guard: Never block core exempt packages
@@ -170,7 +173,9 @@ object FocusEnforcer {
         val snapshot = RuleSnapshotHolder.getFreshSnapshot(service)
 
         val isManualFocus = snapshot.isManualFocusRunningNow(nowEpochMs)
-        val activeSchedule = snapshot.schedules.firstOrNull { it.enabled && it.isRunningAt(nowDateTime) }
+        val activeSchedule = snapshot.schedules.firstOrNull {
+            it.enabled && !FocusStopController.isScheduleSkippedNow(service, it.id) && it.isRunningAt(nowDateTime)
+        }
         val hasJumuah = snapshot.prayerSlots.any { it.id == "JUMUAH" && it.isEnabled }
         val activePrayer = snapshot.prayerSlots.firstOrNull { it.isRunningAt(nowDateTime, hasJumuah) }
 
@@ -276,7 +281,9 @@ object FocusEnforcer {
         val snapshot = RuleSnapshotHolder.getFreshSnapshot(context)
 
         val isManualFocus = snapshot.isManualFocusRunningNow(nowEpochMs)
-        val activeSchedule = snapshot.schedules.firstOrNull { it.enabled && it.isRunningAt(nowDateTime) }
+        val activeSchedule = snapshot.schedules.firstOrNull {
+            it.enabled && !FocusStopController.isScheduleSkippedNow(context, it.id) && it.isRunningAt(nowDateTime)
+        }
         val hasJumuah = snapshot.prayerSlots.any { it.id == "JUMUAH" && it.isEnabled }
         val activePrayer = snapshot.prayerSlots.firstOrNull { it.isRunningAt(nowDateTime, hasJumuah) }
 

@@ -53,6 +53,12 @@
 -keep class com.blocker.MonotonicClockGuard$* { *; }
 -keep class com.blocker.OemPackageResolver { *; }
 -keep class com.blocker.BuildPolicyConfig { *; }
+-keep class com.blocker.FocusScheduleLockController { *; }
+-keep class com.blocker.FocusScheduleLockController$* { *; }
+-keep class com.blocker.FocusStopController { *; }
+-keep class com.blocker.FocusStopController$* { *; }
+-keep class com.blocker.StudyModeEmergencyState { *; }
+-keep enum com.blocker.StudyModeEmergencyState$StudyForegroundDecision { *; }
 -keep class com.blocker.DebuggingUnlockGate { *; }
 -keep enum com.blocker.DebuggingUnlockMode { *; }
 -keep class com.blocker.DebuggingEnforcementController { *; }
