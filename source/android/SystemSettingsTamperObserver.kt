@@ -19,12 +19,10 @@ class SystemSettingsTamperObserver(
 
     companion object {
         fun isUsbDebuggingOn(context: Context): Boolean =
-            runCatching { Settings.Global.getInt(context.contentResolver, Settings.Global.ADB_ENABLED, 0) == 1 }
-                .getOrDefault(false)
+            DebuggingEnforcementController.isUsbDebuggingOn(context)
 
         fun isWirelessDebuggingOn(context: Context): Boolean =
-            runCatching { Settings.Global.getInt(context.contentResolver, "adb_wifi_enabled", 0) == 1 }
-                .getOrDefault(false)
+            DebuggingEnforcementController.isWirelessDebuggingOn(context)
     }
 
     private var registered = false
@@ -64,55 +62,23 @@ class SystemSettingsTamperObserver(
     }
 
     fun evaluateNow(fromStartupOrUnlock: Boolean = false, fromObserverChange: Boolean = false) {
-        if (!TamperGuardPolicy.isDebuggingOrTimeLockActive(appContext)) {
-            TamperCurtainOverlay.dismissAdbLockdownShield(appContext)
-            BlockerAccessibilityService.stopAutoDisableAdbFlow()
+        if (!TamperGuardPolicy.isDebuggingLockActive(appContext)) {
+            DebuggingEnforcementController.clearGateAndLockDeveloperOptions(appContext, kickHomeIfInDevOptions = false)
             return
         }
 
-        val usbDebugOn = isUsbDebuggingOn(appContext)
-        val wifiDebugOn = isWirelessDebuggingOn(appContext)
-
-        if (!usbDebugOn && !wifiDebugOn) {
-            TamperCurtainOverlay.dismissAdbLockdownShield(appContext)
+        if (!DebuggingEnforcementController.isAnyDebuggingOn(appContext)) {
+            DebuggingEnforcementController.onDebuggingFlagObservedChanged(appContext)
             BlockerAccessibilityService.instance?.onDebuggingDisabledObserved()
             return
         }
 
-        // Tier 1: Instant silent disable via WRITE_SECURE_SETTINGS if granted
-        if (TamperGuardPolicy.hasWriteSecureSettings(appContext)) {
-            TamperGuardPolicy.enforceAdbOffViaSecureSettings(appContext, forceWrite = true)
-            if (!isUsbDebuggingOn(appContext) && !isWirelessDebuggingOn(appContext)) {
-                TamperCurtainOverlay.dismissAdbLockdownShield(appContext)
-                if (!fromStartupOrUnlock && fromObserverChange) {
-                    BlockerStore.incr(appContext, "tamper")
-                    BlockerAccessibilityService.instance?.onSecureSettingsAdbBlocked()
-                }
-                return
-            }
+        if (fromObserverChange && !fromStartupOrUnlock) {
+            BlockerStore.incr(appContext, "tamper")
         }
-
-        // Tier 2: Automatic Accessibility switch-off for standard phones without WRITE_SECURE_SETTINGS.
-        // STRICT ISOLATION: Never interrupt or hijack an active Uninstall / App Info / Device Admin /
-        // Accessibility Details tamper guard.
-        TamperCurtainOverlay.dismissAdbLockdownShield(appContext)
-        val svc = BlockerAccessibilityService.instance
-        if (svc != null) {
-            if (svc.isProtectedSelfTamperContextNow()) {
-                return
-            }
-            if (fromObserverChange && !fromStartupOrUnlock) {
-                BlockerStore.incr(appContext, "tamper")
-            }
-            BlockerAccessibilityService.startAutoDisableAdbFlow(
-                context = appContext,
-                forceImmediate = fromObserverChange || fromStartupOrUnlock
-            )
-            return
-        }
-
-        TamperCurtainOverlay.showAdbLockdownShield(appContext) {
-            BlockerAccessibilityService.startAutoDisableAdbFlow(appContext, forceImmediate = true)
-        }
+        DebuggingEnforcementController.enforceDebuggingShutdown(
+            context = appContext,
+            forceAutoDisableRetry = fromObserverChange || fromStartupOrUnlock
+        )
     }
 }

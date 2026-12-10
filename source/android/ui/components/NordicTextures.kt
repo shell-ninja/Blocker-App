@@ -89,7 +89,7 @@ fun RoyalObsidianBackground(
             .drawWithCache {
                 val dstSize = IntSize(size.width.toInt(), size.height.toInt())
                 onDrawBehind {
-                    drawRect(Color(0xFF070512))
+                    drawRect(Color(0xFF08080C))
                     if (bgBitmap != null) {
                         drawImage(
                             image = bgBitmap,
@@ -117,7 +117,7 @@ fun NordicTexturedScaffold(
     )
 }
 
-fun Modifier.nordicBackgroundTexture(): Modifier = this.background(Color(0xFF070512))
+fun Modifier.nordicBackgroundTexture(): Modifier = this.background(Color(0xFF08080C))
 
 /**
  * Flagship Hero Card with high-contrast geometric & botanical crest watermark artwork
@@ -239,43 +239,35 @@ fun NordicFoliageHeroCard(
 @Composable
 fun Elevated3DCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(22.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
+    active: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
-    val beveledRim = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFFA78BFA).copy(alpha = 0.50f),
-                Color(0xFF3B2B6E).copy(alpha = 0.30f),
-                Color(0xFF1A1233)
-            )
-        )
-    }
+    val clickModifier = if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier
     val surfaceGradient = remember {
         Brush.verticalGradient(
             listOf(
-                Color(0xFF1D153B),
-                Color(0xFF120D26),
-                Color(0xFF0B0818)
+                Color(0xFF151520),
+                Color(0xFF101017)
             )
         )
     }
+    val borderClr = if (active) NordicColors.ActiveBorder else NordicColors.HairlineBorder
 
     Column(
         modifier = modifier
             .graphicsLayer {
-                this.shadowElevation = 14.dp.toPx()
+                this.shadowElevation = 10.dp.toPx()
                 this.shape = shape
                 this.clip = false
-                this.spotShadowColor = Color(0xFF7C3AED).copy(alpha = 0.45f)
+                this.spotShadowColor = Color(0xFF7C3AED).copy(alpha = 0.25f)
                 this.ambientShadowColor = Color.Black.copy(alpha = 0.35f)
             }
             .clip(shape)
             .background(surfaceGradient)
-            .border(1.dp, beveledRim, shape)
+            .border(1.dp, borderClr, shape)
             .then(clickModifier)
             .padding(contentPadding),
         content = content
@@ -284,8 +276,8 @@ fun Elevated3DCard(
 
 /**
  * Tactile 3D Hero Card:
- * Flagship executive card with hardware elevation, radial amethyst top highlight,
- * deep gradient surface, and 1.2dp 3D beveled rim border.
+ * Flagship executive card with 22.dp radius, radial amethyst top highlight,
+ * 3-tier dark gradient surface (#151520 -> #101017), and 1.dp hairline rim.
  */
 @Composable
 fun Hero3DCard(
@@ -295,22 +287,21 @@ fun Hero3DCard(
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val clickModifier = if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier
     val beveledRim = remember {
         Brush.verticalGradient(
             listOf(
-                Color(0xFFC4B5FD).copy(alpha = 0.80f),
-                Color(0xFF4C3596).copy(alpha = 0.40f),
-                Color(0xFF05030A).copy(alpha = 0.95f)
+                Color(0xFF8B5CF6).copy(alpha = 0.42f),
+                Color.White.copy(alpha = 0.08f)
             )
         )
     }
     val surfaceGradient = remember {
         Brush.verticalGradient(
             listOf(
-                Color(0xFF221747),
-                Color(0xFF160F33),
-                Color(0xFF0D081F)
+                Color(0xFF171625),
+                Color(0xFF12121A),
+                Color(0xFF0E0E15)
             )
         )
     }
@@ -355,20 +346,11 @@ fun Recessed3DWell(
     contentPadding: PaddingValues = PaddingValues(12.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
-    val wellBorder = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF030208),
-                Color(0xFF2A1F4D).copy(alpha = 0.65f)
-            )
-        )
-    }
-
     Box(
         modifier = modifier
             .clip(shape)
-            .background(Color(0xFF080512))
-            .border(1.dp, wellBorder, shape)
+            .background(NordicColors.CardSurfaceSecondary)
+            .border(1.dp, NordicColors.InsetBorder, shape)
             .padding(contentPadding),
         content = content
     )
@@ -465,56 +447,32 @@ fun RaisedSquirclePedestal(
     modifier: Modifier = Modifier,
     size: androidx.compose.ui.unit.Dp = 42.dp,
     shape: RoundedCornerShape = RoundedCornerShape(12.dp),
+    accentTint: Color = NordicColors.AccentPrimary,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val pedestalGrad = remember {
-        Brush.verticalGradient(
-            listOf(Color(0xFF281D52), Color(0xFF140E2B))
-        )
-    }
-    val pedestalBorder = remember {
-        Brush.verticalGradient(
-            listOf(Color(0xFF7C3AED), Color(0xFF1E133E))
-        )
-    }
-
     Box(
         modifier = modifier
             .size(size)
-            .graphicsLayer {
-                this.shadowElevation = 6.dp.toPx()
-                this.shape = shape
-                this.spotShadowColor = Color(0xFF6D28D9)
-            }
             .clip(shape)
-            .background(pedestalGrad)
-            .border(1.dp, pedestalBorder, shape),
+            .background(accentTint.copy(alpha = 0.12f))
+            .border(1.dp, accentTint.copy(alpha = 0.24f), shape),
         contentAlignment = Alignment.Center,
         content = content
     )
 }
 
 /**
- * Soft gradient hairline divider inside multi-row cards.
+ * Crisp 0.5dp subtle hairline divider inside grouped settings cards.
  */
 @Composable
 fun SoftGradientHairlineDivider(
     modifier: Modifier = Modifier
 ) {
-    val dividerBrush = remember {
-        Brush.horizontalGradient(
-            listOf(
-                Color.Transparent,
-                Color(0xFF3B2B6E).copy(alpha = 0.65f),
-                Color.Transparent
-            )
-        )
-    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(1.dp)
-            .background(dividerBrush)
+            .height(0.5.dp)
+            .background(Color.White.copy(alpha = 0.06f))
     )
 }
 

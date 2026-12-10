@@ -160,6 +160,17 @@ object MonotonicClockGuard {
         getRemainingMs(c, timerId).coerceAtLeast(0L)
     }
 
+    fun computeSameBootRemainingMs(
+        durationMs: Long,
+        accumulatedBeforeRebootMs: Long,
+        startedElapsedRealtimeMs: Long,
+        nowElapsedRealtimeMs: Long
+    ): Long {
+        val sinceStart = (nowElapsedRealtimeMs - startedElapsedRealtimeMs).coerceAtLeast(0L)
+        val totalElapsed = accumulatedBeforeRebootMs + sinceStart
+        return (durationMs - totalElapsed).coerceAtLeast(0L)
+    }
+
     /**
      * Returns remaining milliseconds using SystemClock.elapsedRealtime() on the current boot,
      * and validates AUTO_TIME + reboot integrity if a reboot occurred.
@@ -180,8 +191,12 @@ object MonotonicClockGuard {
                 saveRecord(c, timerId, rec.copy(tamperedThisBoot = true))
                 prefs(c).edit().putBoolean(FLAG_AUTO_TIME_TAMPERED, true).apply()
             }
-            val elapsed = rec.accumulatedElapsedBeforeRebootMs + sinceStart
-            return (rec.durationMs - elapsed).coerceAtLeast(0L)
+            return computeSameBootRemainingMs(
+                durationMs = rec.durationMs,
+                accumulatedBeforeRebootMs = rec.accumulatedElapsedBeforeRebootMs,
+                startedElapsedRealtimeMs = rec.startedElapsedRealtimeMs,
+                nowElapsedRealtimeMs = nowElapsed
+            )
         }
 
         // Case B: Reboot occurred (BOOT_COUNT changed or elapsedRealtime reset)
@@ -236,7 +251,7 @@ object MonotonicClockGuard {
      * Persists hardware elapsed progress across normal uptime & shutdown without trusting
      * forward manual jumps in System.currentTimeMillis().
      */
-    fun checkpointAll(c: Context, fromShutdown: Boolean = false) = synchronized(lock) {
+    fun checkpointAll(c: Context, fromShutdown: Boolean = false): Unit = synchronized(lock) {
         val nowElapsed = SystemClock.elapsedRealtime()
         if (!fromShutdown && nowElapsed - lastCheckpointElapsedMs < 55_000L) {
             return
@@ -283,6 +298,8 @@ object MonotonicClockGuard {
             }
         }
         if (mutated) editor.apply()
+        runCatching { AccessibilityPenaltyController.reconcile(c, nowElapsed) }
+        Unit
     }
 
     fun onSystemTimeOrAutoTimeChanged(c: Context) = synchronized(lock) {
@@ -317,11 +334,13 @@ object MonotonicClockGuard {
         checkpointAll(c, fromShutdown = true)
     }
 
-    fun onBootCompleted(c: Context) = synchronized(lock) {
+    fun onBootCompleted(c: Context): Unit = synchronized(lock) {
         val keys = prefs(c).all.keys.filter { it.startsWith(KEY_PREFIX) }
         for (k in keys) {
             getRemainingMs(c, k.removePrefix(KEY_PREFIX))
         }
+        runCatching { AccessibilityPenaltyController.reconcile(c) }
+        Unit
     }
 
     fun clampAllToMax(c: Context, maxAllowedMs: Long) = synchronized(lock) {
@@ -331,7 +350,13 @@ object MonotonicClockGuard {
         for ((k, raw) in p.all) {
             if (!k.startsWith(KEY_PREFIX)) continue
             val timerId = k.removePrefix(KEY_PREFIX)
-            if (timerId == "focus_until" || timerId == "study_until" || timerId.startsWith("open_")) continue
+            if (timerId == "focus_until" ||
+                timerId == "study_until" ||
+                timerId == "filtering_pause_10m" ||
+                timerId == "adb_setup_window_15m" ||
+                timerId.startsWith("adb_setup_window") ||
+                timerId.startsWith("open_")
+            ) continue
             val rec = TimerRecord.fromJson(raw as? String) ?: continue
             val rem = getRemainingMs(c, timerId)
             if (rem > maxAllowedMs) {

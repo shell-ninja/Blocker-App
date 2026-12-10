@@ -36,6 +36,7 @@ object CyberIcons {
     val Bank: ImageVector = Icons.Rounded.AccountBalance
     val Movie: ImageVector = Icons.Rounded.Movie
     val ChevronRight: ImageVector = Icons.Rounded.ChevronRight
+    val ArrowBack: ImageVector = Icons.Rounded.ArrowBack
     val ExpandMore: ImageVector = Icons.Rounded.ExpandMore
     val ExpandLess: ImageVector = Icons.Rounded.ExpandLess
     val Book: ImageVector = Icons.Rounded.MenuBook

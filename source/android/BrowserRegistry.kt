@@ -138,6 +138,16 @@ object BrowserRegistry {
     fun isDefaultApprovedPackage(pkg: String): Boolean =
         pkg.trim().lowercase() in DEFAULT_APPROVED_BROWSER_PACKAGES
 
+    fun isWebApkPackage(pkg: String): Boolean {
+        val lower = pkg.trim().lowercase()
+        return lower.startsWith("org.chromium.webapk.") ||
+            lower.startsWith("com.sec.android.app.sbrowser.webapk.") ||
+            lower.startsWith("com.chrome.beta.webapk.") ||
+            lower.startsWith("com.chrome.dev.webapk.") ||
+            lower.startsWith("com.chrome.canary.webapk.") ||
+            ".webapk." in lower
+    }
+
     fun getInstalledBrowserPackagesLower(context: Context, forceRefresh: Boolean = false): Set<String> {
         ensureCache(context, forceRefresh)
         return cachedBrowsersLower
@@ -170,7 +180,7 @@ object BrowserRegistry {
 
     fun isDisallowedBrowser(context: Context, pkg: String): Boolean {
         if (pkg.isBlank() || pkg == context.packageName) return false
-        if (!BlockerStore.isInitialSetupActivated(context)) return false
+        if (!ProtectionStateCache.isProtectionActiveNow(context)) return false
         if (!BlockerStore.active(context)) return false
         if (!BlockerStore.enforceBrowserWhitelist(context)) return false
         if (SystemExemptions.isNeverBlockPackage(context, pkg)) return false

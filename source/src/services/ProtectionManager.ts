@@ -42,7 +42,16 @@ export interface PersistState {
   defaultAppsSeeded?: boolean;
 }
 /** Keywords this app used to ship. They are filtered out of every list, whatever an older saved state still holds. */
-export const RETIRED_KEYWORDS = new Set(['usb debugging', 'oem unlocking', 'oem unlock', 'bare']);
+export const RETIRED_KEYWORDS = new Set([
+  'usb debugging',
+  'wireless debugging',
+  'wireless adb',
+  'usb debug',
+  'wireless debug',
+  'oem unlocking',
+  'oem unlock',
+  'bare',
+]);
 const isRetired = (k: string) => RETIRED_KEYWORDS.has(k.trim().toLowerCase());
 /** Blocked out of the box (added once; removing them later goes through the normal delay timer). */
 export const DEFAULT_BLOCKED_APPS = ['com.streamdev.aiostreamer', 'org.xbmc.kodi'];

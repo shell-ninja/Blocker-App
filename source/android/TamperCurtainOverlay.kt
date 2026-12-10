@@ -1,6 +1,8 @@
 package com.blocker
 
 import android.Manifest
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -26,8 +28,251 @@ import android.widget.TextView
  */
 object TamperGuardPolicy {
 
+    const val ADB_SETUP_TIMER_ID = "adb_setup_window_15m"
+    const val ADB_PRE_DO_DURATION_MS = DebuggingUnlockGate.SETUP_DURATION_5M_MS
+    const val ADB_SETUP_DURATION_MS = DebuggingUnlockGate.CHALLENGE_DURATION_15M_MS
+    private const val PREF_ADB_SETUP_ANCHOR = "adb_setup_window_anchor_ms"
+    private const val PREF_ADB_SETUP_MODE = "adb_setup_window_mode"
+    private const val ADB_RELOCK_ALARM_REQUEST_CODE = 9415
+
+    private fun adbPrefs(context: Context) =
+        context.applicationContext.getSharedPreferences("blocker_adb_setup_window", Context.MODE_PRIVATE)
+
     @Volatile
     var lastTamperHomeKickElapsedMs: Long = 0L
+
+    private fun hasProtectionOrSessionLock(context: Context): Boolean {
+        if (ProtectionStateCache.isProtectionActiveNow(context)) return true
+        if (BlockerStore.focusActive(context)) return true
+        if (BlockerStore.studyActive(context)) return true
+        if (BlockerStore.anyPrayerActiveNow(context)) return true
+        if (hasActiveUnlockTimer(context)) return true
+        return false
+    }
+
+    private fun getStoredModeInternal(context: Context): DebuggingUnlockMode {
+        val appCtx = context.applicationContext
+        val raw = adbPrefs(appCtx).getString(PREF_ADB_SETUP_MODE, null)
+        val parsed = DebuggingUnlockGate.parseMode(raw)
+        if (parsed != DebuggingUnlockMode.NONE) return parsed
+        val anchor = adbPrefs(appCtx).getLong(PREF_ADB_SETUP_ANCHOR, 0L)
+        return if (anchor > 0L) {
+            // Backwards-compatible inference if an active timer predated explicit mode persistence
+            if (DeviceOwnerController.isDeviceOwner(appCtx)) DebuggingUnlockMode.DO_CHALLENGE_15M
+            else DebuggingUnlockMode.PRE_DO_SETUP_5M
+        } else {
+            DebuggingUnlockMode.NONE
+        }
+    }
+
+    /**
+     * Immediately clears any active 5-minute pre-Device-Owner setup window state without re-entering
+     * DeviceOwnerController.applyMaxLockdown. Returns true if a pre-DO setup window was terminated.
+     */
+    fun closePreDoSetupWindowStateOnly(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        if (!DeviceOwnerController.isDeviceOwner(appCtx)) return false
+        if (getStoredModeInternal(appCtx) != DebuggingUnlockMode.PRE_DO_SETUP_5M) return false
+        cancelAdbRelockAlarm(appCtx)
+        MonotonicClockGuard.cancelTimer(appCtx, ADB_SETUP_TIMER_ID)
+        adbPrefs(appCtx).edit()
+            .putLong(PREF_ADB_SETUP_ANCHOR, 0L)
+            .putString(PREF_ADB_SETUP_MODE, DebuggingUnlockMode.NONE.name)
+            .commit()
+        ProtectionStateCache.setAdbSetupDeadline(appCtx, 0L, DebuggingUnlockMode.NONE)
+        return true
+    }
+
+    /**
+     * Detects transition to Device Owner while a 5-min pre-DO setup window was active,
+     * immediately closes that setup window, and re-applies DISALLOW_DEBUGGING_FEATURES.
+     */
+    fun enforceDeviceOwnerTransitionLockdown(context: Context): Boolean {
+        val appCtx = context.applicationContext
+        val closed = closePreDoSetupWindowStateOnly(appCtx)
+        if (closed) {
+            DebuggingEnforcementController.enforceOnDeviceOwnerProvisioned(appCtx)
+            BlockerAccessibilityService.instance?.reEvaluateDebuggingLockdown()
+        }
+        return closed
+    }
+
+    /**
+     * Starts a direct 5-minute monotonic debugging window before Device Owner is enabled
+     * (no typing challenge). Automatically closes if Device Owner is active.
+     */
+    fun startPreDeviceOwnerSetupWindow(context: Context): Long {
+        val appCtx = context.applicationContext
+        if (DeviceOwnerController.isDeviceOwner(appCtx)) {
+            enforceDeviceOwnerTransitionLockdown(appCtx)
+            return 0L
+        }
+        val projectedWallMs = MonotonicClockGuard.startTimer(appCtx, ADB_SETUP_TIMER_ID, ADB_PRE_DO_DURATION_MS)
+        val anchorMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+        adbPrefs(appCtx).edit()
+            .putLong(PREF_ADB_SETUP_ANCHOR, anchorMs)
+            .putString(PREF_ADB_SETUP_MODE, DebuggingUnlockMode.PRE_DO_SETUP_5M.name)
+            .commit()
+        ProtectionStateCache.setAdbSetupDeadline(appCtx, projectedWallMs, DebuggingUnlockMode.PRE_DO_SETUP_5M)
+        TamperCurtainOverlay.dismissAdbLockdownShield(appCtx)
+        BlockerAccessibilityService.stopAutoDisableAdbFlow()
+        scheduleAdbRelockAlarmIfNeeded(appCtx, ADB_PRE_DO_DURATION_MS)
+        return projectedWallMs
+    }
+
+    /**
+     * Starts the 15-minute monotonic debugging unlock window after passing the typing challenge
+     * while Device Owner is active.
+     */
+    fun startDeviceOwnerUnlockWindow(context: Context): Long {
+        val appCtx = context.applicationContext
+        val projectedWallMs = MonotonicClockGuard.startTimer(appCtx, ADB_SETUP_TIMER_ID, ADB_SETUP_DURATION_MS)
+        val anchorMs = SystemClock.elapsedRealtime().coerceAtLeast(1L)
+        adbPrefs(appCtx).edit()
+            .putLong(PREF_ADB_SETUP_ANCHOR, anchorMs)
+            .putString(PREF_ADB_SETUP_MODE, DebuggingUnlockMode.DO_CHALLENGE_15M.name)
+            .commit()
+        ProtectionStateCache.setAdbSetupDeadline(appCtx, projectedWallMs, DebuggingUnlockMode.DO_CHALLENGE_15M)
+        DeviceOwnerController.setDebuggingAllowedTemporarily(appCtx, allowed = true)
+        TamperCurtainOverlay.dismissAdbLockdownShield(appCtx)
+        BlockerAccessibilityService.stopAutoDisableAdbFlow()
+        scheduleAdbRelockAlarmIfNeeded(appCtx, ADB_SETUP_DURATION_MS)
+        return projectedWallMs
+    }
+
+    fun startAdbSetupWindow(context: Context): Long {
+        val appCtx = context.applicationContext
+        return if (DeviceOwnerController.isDeviceOwner(appCtx)) {
+            startDeviceOwnerUnlockWindow(appCtx)
+        } else {
+            startPreDeviceOwnerSetupWindow(appCtx)
+        }
+    }
+
+    fun getAdbUnlockMode(context: Context): DebuggingUnlockMode {
+        val rem = getAdbSetupRemainingMs(context)
+        if (rem <= 0L) return DebuggingUnlockMode.NONE
+        return getStoredModeInternal(context)
+    }
+
+    fun getAdbSetupRemainingMs(context: Context): Long {
+        val appCtx = context.applicationContext
+        val isOwner = DeviceOwnerController.isDeviceOwner(appCtx)
+        val storedMode = getStoredModeInternal(appCtx)
+        if (isOwner && storedMode == DebuggingUnlockMode.PRE_DO_SETUP_5M) {
+            clearAdbSetupWindow(appCtx, reengage = true)
+            return 0L
+        }
+        val anchor = adbPrefs(appCtx).getLong(PREF_ADB_SETUP_ANCHOR, 0L)
+        val hasMonotonic = MonotonicClockGuard.hasExplicitPauseAnchor(appCtx, ADB_SETUP_TIMER_ID)
+        if (anchor <= 0L || !hasMonotonic) {
+            if (anchor > 0L || storedMode != DebuggingUnlockMode.NONE) {
+                adbPrefs(appCtx).edit()
+                    .putLong(PREF_ADB_SETUP_ANCHOR, 0L)
+                    .putString(PREF_ADB_SETUP_MODE, DebuggingUnlockMode.NONE.name)
+                    .apply()
+            }
+            return 0L
+        }
+        val remMs = MonotonicClockGuard.remainingPauseMs(appCtx, ADB_SETUP_TIMER_ID)
+        if (!DebuggingUnlockGate.isWindowValidForDeviceOwnerState(isOwner, storedMode, remMs)) {
+            clearAdbSetupWindow(appCtx, reengage = true)
+            return 0L
+        }
+        return remMs
+    }
+
+    fun isAdbSetupWindowActive(context: Context): Boolean = getAdbSetupRemainingMs(context) > 0L
+
+    fun scheduleAdbRelockAlarmIfNeeded(context: Context, knownRemainingMs: Long? = null) {
+        val appCtx = context.applicationContext
+        if (enforceDeviceOwnerTransitionLockdown(appCtx)) {
+            return
+        }
+        val remMs = knownRemainingMs ?: run {
+            val anchor = adbPrefs(appCtx).getLong(PREF_ADB_SETUP_ANCHOR, 0L)
+            if (anchor > 0L && MonotonicClockGuard.hasExplicitPauseAnchor(appCtx, ADB_SETUP_TIMER_ID)) {
+                MonotonicClockGuard.remainingPauseMs(appCtx, ADB_SETUP_TIMER_ID)
+            } else 0L
+        }
+        if (remMs <= 0L) {
+            clearAdbSetupWindow(appCtx, reengage = true)
+            return
+        }
+        val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(appCtx, AdbRelockReceiver::class.java)
+        val pi = PendingIntent.getBroadcast(
+            appCtx,
+            ADB_RELOCK_ALARM_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val triggerElapsed = SystemClock.elapsedRealtime() + remMs
+        runCatching {
+            val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                alarmManager.canScheduleExactAlarms()
+            } else true
+            if (canExact) {
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, pi)
+            } else {
+                alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsed, pi)
+            }
+        }
+    }
+
+    private fun cancelAdbRelockAlarm(context: Context) {
+        val appCtx = context.applicationContext
+        val alarmManager = appCtx.getSystemService(Context.ALARM_SERVICE) as? AlarmManager ?: return
+        val intent = Intent(appCtx, AdbRelockReceiver::class.java)
+        val pi = PendingIntent.getBroadcast(
+            appCtx,
+            ADB_RELOCK_ALARM_REQUEST_CODE,
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pi != null) {
+            runCatching { alarmManager.cancel(pi) }
+            pi.cancel()
+        }
+    }
+
+    fun clearAdbSetupWindow(context: Context, reengage: Boolean = true) {
+        val appCtx = context.applicationContext
+        cancelAdbRelockAlarm(appCtx)
+        MonotonicClockGuard.cancelTimer(appCtx, ADB_SETUP_TIMER_ID)
+        adbPrefs(appCtx).edit()
+            .putLong(PREF_ADB_SETUP_ANCHOR, 0L)
+            .putString(PREF_ADB_SETUP_MODE, DebuggingUnlockMode.NONE.name)
+            .commit()
+        ProtectionStateCache.setAdbSetupDeadline(appCtx, 0L, DebuggingUnlockMode.NONE)
+        if (reengage && hasProtectionOrSessionLock(appCtx)) {
+            DebuggingEnforcementController.enforceOnTimerExpiryOrLock(appCtx)
+            BlockerAccessibilityService.instance?.reEvaluateDebuggingLockdown()
+        } else {
+            DebuggingEnforcementController.clearGateAndLockDeveloperOptions(appCtx, kickHomeIfInDevOptions = false)
+        }
+    }
+
+    /**
+     * Date & Time anti-tamper lock — remains 100% active even during temporary ADB Setup Window.
+     */
+    fun isTimeLockActive(context: Context): Boolean = hasProtectionOrSessionLock(context)
+
+    /**
+     * USB/Wireless Debugging & Developer Options lock — bypassed ONLY during an active
+     * 15-minute ADB Setup Window while !DeviceOwner.
+     */
+    fun isDebuggingLockActive(context: Context): Boolean {
+        if (!hasProtectionOrSessionLock(context)) return false
+        if (isAdbSetupWindowActive(context)) return false
+        return true
+    }
+
+    /**
+     * Active in release builds whenever Master Protection Mode, Focus/Study/Prayer session,
+     * or any unlock countdown timer is active.
+     */
+    fun isDebuggingOrTimeLockActive(context: Context): Boolean = isTimeLockActive(context)
 
     private val STATIC_SETTINGS_PACKAGES = setOf(
         "com.android.settings",
@@ -86,34 +331,11 @@ object TamperGuardPolicy {
     }
 
     /**
-     * Active in BOTH debug and release builds whenever Master Protection Mode,
-     * any Focus/Study/Prayer session, or any unlock countdown timer is active.
-     * Intentionally inactive when Protection Mode is unlocked/OFF so advanced users
-     * can enable USB Debugging for optional Device Owner provisioning.
+     * Legacy combined check kept synced cleanly via [isTimeLockActive] and [isDebuggingLockActive].
      */
-    fun isDebuggingOrTimeLockActive(context: Context): Boolean {
-        if (BuildConfig.DEBUG) return false
-        if (BlockerStore.active(context)) return true
-        if (BlockerStore.focusActive(context)) return true
-        if (BlockerStore.studyActive(context)) return true
-        if (BlockerStore.anyPrayerActiveNow(context)) return true
-        if (hasActiveUnlockTimer(context)) return true
-        return false
-    }
 
-    fun isSettingsPackage(pkg: String?, extraDiscovered: Set<String> = emptySet()): Boolean {
-        if (pkg.isNullOrEmpty()) return false
-        if (pkg in STATIC_SETTINGS_PACKAGES || pkg in extraDiscovered) return true
-        val lower = pkg.lowercase()
-        return lower.contains("settings") ||
-            lower.contains("securitycenter") ||
-            lower.contains("safecenter") ||
-            lower.contains("phonemaster") ||
-            lower.contains("phonemanager") ||
-            lower.contains("ossettingsext") ||
-            lower.contains("scorpio") ||
-            lower.contains("securitycom")
-    }
+    fun isSettingsPackage(pkg: String?, extraDiscovered: Set<String> = emptySet()): Boolean =
+        OemPackageResolver.isSettingsPackagePure(pkg, extraDiscovered)
 
     fun isDateTimeClassName(cls: String?): Boolean {
         if (cls.isNullOrBlank()) return false
@@ -233,7 +455,7 @@ object TamperCurtainOverlay {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                dimAmount = 0.28f
+                dimAmount = 0.22f
                 OverlayBackdropBlur.applyCrossWindowBlur(appCtx, this, 56)
             }
 
@@ -307,7 +529,7 @@ object TamperCurtainOverlay {
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                dimAmount = 0.28f
+                dimAmount = 0.22f
                 OverlayBackdropBlur.applyCrossWindowBlur(appCtx, this, 56)
             }
 
@@ -378,7 +600,7 @@ object TamperCurtainOverlay {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x14090414 else 0x55090414)
+            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x78070312 else 0xB8070312.toInt())
             setPadding(dp(24), dp(32), dp(24), dp(32))
             isClickable = true
             // CRITICAL: Hide entire overlay from AccessibilityService so it can NEVER scan its own text!
@@ -389,22 +611,17 @@ object TamperCurtainOverlay {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(24), dp(22), dp(22))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    intArrayOf(0x8C5B2DC6.toInt(), 0x942D1666.toInt(), 0x9E190B3A.toInt())
-                } else {
-                    intArrayOf(0xCC4B23A0.toInt(), 0xD424124D.toInt(), 0xDC160B33.toInt())
-                }
-            ).apply {
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0x88D8C7FF.toInt())
-            }
+            background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
+                cornerRadiusPx = dp(24).toFloat(),
+                strokeWidthPx = context.resources.displayMetrics.density * 1.0f,
+                hasBlurredBackdrop = OverlayBackdropBlur.isCrossWindowBlurSupported(context),
+                isWarningAccent = false
+            )
         }
 
         val titleView = TextView(context).apply {
             text = title
-            setTextColor(Color.parseColor("#F5F3FF"))
+            setTextColor(Color.parseColor("#F8F6FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -412,16 +629,21 @@ object TamperCurtainOverlay {
 
         val messageView = TextView(context).apply {
             text = message
-            setTextColor(Color.parseColor("#B4ABD4"))
+            setTextColor(Color.parseColor("#E7DEFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(18))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(0x66090417)
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1).coerceAtLeast(1), 0x2EB89BFF)
+            }
         }
 
         // Fail-safe manual dismiss button so the user can NEVER be trapped even in edge cases
         val dismissBtn = TextView(context).apply {
             text = "Dismiss"
-            setTextColor(Color.WHITE)
+            setTextColor(Color.parseColor("#F8F6FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -429,9 +651,12 @@ object TamperCurtainOverlay {
             isClickable = true
             setPadding(dp(20), dp(11), dp(20), dp(11))
             background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#8B5CF6"), Color.parseColor("#6D28D9"))
-            ).apply { cornerRadius = dp(12).toFloat() }
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#5B32C7"), Color.parseColor("#43209E"))
+            ).apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1).coerceAtLeast(1), 0x3DB89BFF)
+            }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -449,7 +674,16 @@ object TamperCurtainOverlay {
         }
 
         card.addView(titleView)
-        card.addView(messageView)
+        card.addView(
+            messageView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(16)
+            }
+        )
         card.addView(dismissBtn)
 
         root.addView(
@@ -475,7 +709,7 @@ object TamperCurtainOverlay {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x14090414 else 0x55090414)
+            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x78070312 else 0xB8070312.toInt())
             setPadding(dp(24), dp(32), dp(24), dp(32))
             isClickable = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -485,38 +719,38 @@ object TamperCurtainOverlay {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(24), dp(22), dp(22))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TL_BR,
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                    intArrayOf(0x8C5B2DC6.toInt(), 0x942D1666.toInt(), 0x9E190B3A.toInt())
-                } else {
-                    intArrayOf(0xCC4B23A0.toInt(), 0xD424124D.toInt(), 0xDC160B33.toInt())
-                }
-            ).apply {
-                cornerRadius = dp(24).toFloat()
-                setStroke(dp(1), 0x88D8C7FF.toInt())
-            }
+            background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
+                cornerRadiusPx = dp(24).toFloat(),
+                strokeWidthPx = context.resources.displayMetrics.density * 1.0f,
+                hasBlurredBackdrop = OverlayBackdropBlur.isCrossWindowBlurSupported(context),
+                isWarningAccent = true
+            )
         }
 
         val titleView = TextView(context).apply {
-            text = "USB / Wireless Debugging Detected — Protection Locked"
-            setTextColor(Color.parseColor("#F5F3FF"))
+            text = "Debugging Is Still Active"
+            setTextColor(Color.parseColor("#F8F6FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 17.5f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
 
         val messageView = TextView(context).apply {
-            text = "USB or Wireless Debugging is currently turned ON. Turn off debugging now to unlock normal device access."
-            setTextColor(Color.parseColor("#B4ABD4"))
+            text = "Your temporary debugging window has expired. Turn off USB debugging and Wireless debugging to resume normal access."
+            setTextColor(Color.parseColor("#E7DEFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             gravity = Gravity.CENTER
-            setPadding(0, dp(10), 0, dp(20))
+            setPadding(dp(12), dp(10), dp(12), dp(10))
+            background = GradientDrawable().apply {
+                setColor(0x66090417)
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1).coerceAtLeast(1), 0x2EB89BFF)
+            }
         }
 
         val disableBtn = TextView(context).apply {
-            text = "Disable Debugging Now"
-            setTextColor(Color.WHITE)
+            text = "Open Developer Options"
+            setTextColor(Color.parseColor("#F8F6FF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -524,9 +758,12 @@ object TamperCurtainOverlay {
             isClickable = true
             setPadding(dp(20), dp(12), dp(20), dp(12))
             background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(Color.parseColor("#8B5CF6"), Color.parseColor("#6D28D9"))
-            ).apply { cornerRadius = dp(12).toFloat() }
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#5B32C7"), Color.parseColor("#43209E"))
+            ).apply {
+                cornerRadius = dp(12).toFloat()
+                setStroke(dp(1).coerceAtLeast(1), 0x3DB89BFF)
+            }
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
@@ -538,7 +775,16 @@ object TamperCurtainOverlay {
         }
 
         card.addView(titleView)
-        card.addView(messageView)
+        card.addView(
+            messageView,
+            LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                topMargin = dp(10)
+                bottomMargin = dp(18)
+            }
+        )
         card.addView(disableBtn)
 
         root.addView(

@@ -105,7 +105,10 @@ object FocusNotificationManager {
             val now = System.currentTimeMillis()
 
             val snap = RuleSnapshotHolder.getFreshSnapshot(context)
-            val isManual = snap.isManualFocusRunningNow(now)
+            val manualRemMs = if (snap.focusUntilMs > 0L) {
+                BlockerStore.getTimerRemainingMs(context, "focus_until", snap.focusUntilMs, 30L * BlockerStore.DAY_MS)
+            } else 0L
+            val isManual = manualRemMs > 0L
             val activeSched = snap.getActiveScheduleNow()
             val activePrayer = snap.getActivePrayerSlotNow()
             val isStudy = snap.isStudyModeRunningNow(context)
@@ -115,9 +118,9 @@ object FocusNotificationManager {
             var label = "Focus Session"
 
             if (isManual) {
-                targetEndMs = snap.focusUntilMs
+                targetEndMs = now + manualRemMs
                 label = "Quick Focus"
-                runningSessionId = "manual_${targetEndMs}"
+                runningSessionId = "manual_${snap.focusUntilMs}"
             } else if (activeSched != null) {
                 val remMs = activeSched.getRemainingMillisNow()
                 targetEndMs = now + remMs

@@ -102,46 +102,16 @@ object IncognitoDetector {
     private const val MAX_VISITED_NODES = 120
 
     /**
-     * Inspects browser windows for an active Incognito/Private session.
-     * Never matches page body words ("incognito") or overflow menu launch items.
+     * Incognito and Private browsing tabs are allowed everywhere so URL/keyword/SafeSearch
+     * protection continues running cleanly without blocking Firefox onboarding or Private windows.
      */
+    @Suppress("UNUSED_PARAMETER")
     fun isActiveIncognitoSession(
         root: AccessibilityNodeInfo?,
         windows: List<AccessibilityWindowInfo>?,
         pkg: String,
         screenHeightPx: Int
-    ): Boolean {
-        if (pkg !in RECOGNIZED_BROWSER_PACKAGES) return false
-
-        val topChromeLimitPx = if (screenHeightPx > 0) (screenHeightPx * 0.22f).toInt() else 520
-
-        // Prefer inspecting active browser windows if available, otherwise use active root.
-        val inspectedAnyWindow = if (!windows.isNullOrEmpty()) {
-            var checked = false
-            for (win in windows) {
-                if (win.type == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue
-                val wr = runCatching { win.root }.getOrNull() ?: continue
-                val wPkg = runCatching { wr.packageName?.toString() }.getOrNull()
-                if (wPkg == pkg) {
-                    checked = true
-                    if (scanTreeForIncognito(wr, topChromeLimitPx)) {
-                        return true
-                    }
-                }
-            }
-            checked
-        } else {
-            false
-        }
-
-        if (!inspectedAnyWindow && root != null) {
-            val rPkg = runCatching { root.packageName?.toString() }.getOrNull()
-            if (rPkg == pkg || rPkg.isNullOrEmpty()) {
-                return scanTreeForIncognito(root, topChromeLimitPx)
-            }
-        }
-        return false
-    }
+    ): Boolean = false
 
     private fun scanTreeForIncognito(startRoot: AccessibilityNodeInfo, topChromeLimitPx: Int): Boolean {
         val queue = ArrayDeque<AccessibilityNodeInfo>(MAX_VISITED_NODES)

@@ -37,51 +37,13 @@ object SystemExemptions {
 
     private val perPackageProbeCache = ConcurrentHashMap<String, Boolean>()
 
-    private val DIALER_PACKAGES = setOf(
-        "com.android.incallui",
-        "com.samsung.android.incallui",
-        "com.android.server.telecom",
-        "com.android.dialer",
-        "com.google.android.dialer",
-        "com.samsung.android.dialer",
-        "com.android.phone",
-        "com.android.emergency"
-    )
+    internal val DIALER_PACKAGES = OemPackageResolver.CORE_EMERGENCY_CALL_PACKAGES + OemPackageResolver.DIALER_APP_PACKAGES
 
     // All Major OEM & Custom Launchers (lowercase)
-    private val KNOWN_LAUNCHERS = setOf(
-        "com.miui.home",
-        "com.mi.android.globallauncher",
-        "com.sec.android.app.launcher",
-        "com.sec.android.app.easylauncher",
-        "com.oppo.launcher",
-        "com.coloros.launcher",
-        "com.oplus.launcher",
-        "com.android.launcher",
-        "com.android.launcher3",
-        "com.oneplus.launcher",
-        "net.oneplus.launcher",
-        "com.bbk.launcher2",
-        "com.bbk.launcher",
-        "com.vivo.launcher",
-        "com.vivo.upslide",
-        "com.huawei.android.launcher",
-        "com.hihonor.android.launcher",
-        "com.motorola.launcher3",
-        "com.sonymobile.home",
-        "com.asus.launcher",
-        "com.google.android.apps.nexuslauncher",
-        "com.teslacoilsw.launcher",
-        "app.lawnchair",
-        "ch.deletescape.lawnchair.plah",
-        "ch.deletescape.lawnchair",
-        "com.microsoft.launcher",
-        "bitpit.launcher",
-        "org.fossify.launcher",
-        "com.nothing.launcher"
-    )
+    internal val KNOWN_LAUNCHERS = OemPackageResolver.FALLBACK_LAUNCHER_PACKAGES
 
     fun init(context: Context) {
+        OemPackageResolver.init(context)
         refreshHomePackages(context)
         refreshImePackages(context)
         if (!receiverRegistered) {
@@ -98,6 +60,8 @@ object SystemExemptions {
                     override fun onReceive(ctx: Context?, intent: Intent?) {
                         if (ctx != null) {
                             perPackageProbeCache.clear()
+                            OemPackageResolver.invalidateCaches()
+                            OemPackageResolver.refreshAll(ctx)
                             refreshHomePackages(ctx)
                             refreshImePackages(ctx)
                         }
@@ -140,7 +104,7 @@ object SystemExemptions {
     }
 
     fun refreshHomePackages(context: Context): Set<String> {
-        val pkgs = queryHomePackages(context.packageManager)
+        val pkgs = OemPackageResolver.refreshHomePackages(context)
         if (pkgs.isNotEmpty()) {
             cachedHomePackages = pkgs
             lastHomeQueryMs = SystemClock.elapsedRealtime()
@@ -149,38 +113,11 @@ object SystemExemptions {
     }
 
     fun getHomePackages(context: Context): Set<String> {
-        val now = SystemClock.elapsedRealtime()
-        val cached = cachedHomePackages
-        if (cached.isNotEmpty() && now - lastHomeQueryMs < 15_000L) {
-            return cached
-        }
-        val refreshed = refreshHomePackages(context)
-        return if (refreshed.isNotEmpty()) refreshed else cached
+        return OemPackageResolver.getHomePackages(context)
     }
 
-    private fun probePackageIsCategoryHome(context: Context, rawPkg: String): Boolean {
-        val cached = perPackageProbeCache[rawPkg]
-        if (cached != null) return cached
-
-        val isHome = runCatching {
-            val pm = context.packageManager
-            val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(rawPkg)
-            val list = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                pm.queryIntentActivities(
-                    intent,
-                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_ALL.toLong())
-                )
-            } else {
-                @Suppress("DEPRECATION")
-                pm.queryIntentActivities(intent, PackageManager.MATCH_ALL)
-            }
-            !list.isNullOrEmpty()
-        }.getOrDefault(false)
-
-        if (isHome) {
-            perPackageProbeCache[rawPkg] = true
-        }
-        return isHome
+    fun isLauncherPackage(context: Context, rawPkg: String?): Boolean {
+        return OemPackageResolver.isLauncherPackage(context, rawPkg)
     }
 
     fun refreshImePackages(context: Context): Set<String> {
@@ -205,59 +142,24 @@ object SystemExemptions {
         return if (refreshed.isNotEmpty()) refreshed else cached
     }
 
-    fun isLauncherPackage(context: Context, rawPkg: String?): Boolean {
-        if (rawPkg.isNullOrBlank()) return true
-        val pkg = rawPkg.trim().lowercase(Locale.ROOT)
-
-        // 1. Dynamic CATEGORY_HOME query (lowercase)
-        if (pkg in getHomePackages(context)) return true
-
-        // 2. Per-package CATEGORY_HOME runtime probe
-        if (probePackageIsCategoryHome(context, rawPkg)) return true
-
-        // 3. Transsion / Infinix / Tecno / Itel (XOS & HiOS) Launcher & Home Companions (all lowercase):
-        if (pkg.startsWith("com.transsion.xoslauncher") ||
-            pkg.startsWith("com.transsion.hilauncher") ||
-            pkg.startsWith("com.transsion.itel.launcher") ||
-            pkg.startsWith("com.transsion.launcher") ||
-            pkg.startsWith("com.transsion.magiclauncher") ||
-            pkg.startsWith("com.transsion.smartpanel") ||
-            pkg.startsWith("com.transsion.os.smartpanel") ||
-            pkg.startsWith("com.transsion.desktop") ||
-            pkg.startsWith("com.transsion.zerohome") ||
-            pkg.startsWith("com.transsion.minusone") ||
-            pkg.startsWith("com.transsion.hiassistant") ||
-            pkg.startsWith("com.transsion.folax") ||
-            pkg.startsWith("com.transsion.aivoiceassistant") ||
-            pkg.startsWith("com.transsion.systemui")) {
-            return true
-        }
-
-        // 4. All Major OEM & Custom Launchers (lowercase):
-        if (pkg in KNOWN_LAUNCHERS) return true
-
-        // 5. Safe Pattern Fallback:
-        if (pkg.contains("xoslauncher") ||
-            pkg.contains("hilauncher") ||
-            pkg.contains("trebuchet") ||
-            pkg.contains("nexuslauncher") ||
-            pkg.contains("quickstep") ||
-            pkg.contains("lawnchair") ||
-            pkg.endsWith(".launcher") ||
-            pkg.endsWith(".launcher2") ||
-            pkg.endsWith(".launcher3") ||
-            pkg.endsWith(".home")) {
-            return true
-        }
-
-        return false
-    }
-
     /**
      * Primary single-source-of-truth helper:
-     * Returns true if a package must NEVER be blocked by Focus Mode, Study Mode, Prayer Mode,
-     * or any app-block enforcer.
+     * Returns true if a package must NEVER be blocked under Stage 4 Total Focus Mode or core exemptions.
      */
+    fun isCoreSystemExemptPackage(
+        rawPkg: String?,
+        ownPackage: String = "com.blocker",
+        launcherPackages: Set<String> = KNOWN_LAUNCHERS,
+        dynamicEmergencyLower: Set<String> = emptySet(),
+        isVoiceCallInProgress: Boolean = false
+    ): Boolean = OemPackageResolver.isStage4FocusExemptPackagePure(
+        rawPkg = rawPkg,
+        ownPackage = ownPackage,
+        dynamicLaunchersLower = launcherPackages,
+        dynamicEmergencyLower = dynamicEmergencyLower,
+        isVoiceCallInProgress = isVoiceCallInProgress
+    )
+
     fun isNeverBlockPackage(context: Context, rawPkg: String?): Boolean {
         // 1. rawPkg.isNullOrBlank()
         if (rawPkg.isNullOrBlank()) return true

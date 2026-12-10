@@ -28,35 +28,39 @@ object FocusEnforcer {
         return SystemExemptions.getImePackages(context)
     }
 
-    /**
-     * Exact system whitelist: delegates to the bulletproof single source of truth in SystemExemptions.
-     */
-    fun isStrictCoreSystemExempt(context: Context, pkg: String): Boolean {
-        return SystemExemptions.isNeverBlockPackage(context, pkg)
-    }
+    fun isStrictCoreSystemExempt(context: Context, pkg: String): Boolean =
+        isPackageExemptNow(context, pkg, AccessibilityPenaltyController.isStrictPenaltyFocusActive(context))
 
-    fun getAppLabel(context: Context, pkg: String): String = runCatching {
-        val pm = context.packageManager
-        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
-    }.getOrDefault(pkg)
+    /**
+     * Exact system whitelist: uses strict Stage 4 exemptions when [isStage4StrictFocus] is true,
+     * otherwise delegates to [SystemExemptions.isNeverBlockPackage].
+     */
+    private fun isPackageExemptNow(context: Context, pkg: String?, isStage4StrictFocus: Boolean): Boolean {
+        return if (isStage4StrictFocus) {
+            OemPackageResolver.isStage4FocusExemptPackage(context, pkg)
+        } else {
+            SystemExemptions.isNeverBlockPackage(context, pkg)
+        }
+    }
 
     /**
      * Resolves the true foreground application package.
      */
     fun resolveForegroundPackage(
         service: AccessibilityService,
-        event: AccessibilityEvent?
+        event: AccessibilityEvent?,
+        isStage4StrictFocus: Boolean = AccessibilityPenaltyController.isStrictPenaltyFocusActive(service)
     ): String? {
         val evPkg = event?.packageName?.toString()
 
         // If event package is valid application, and not system ui or exempt, check it first
-        if (!evPkg.isNullOrEmpty() && evPkg != "com.android.systemui" && !SystemExemptions.isNeverBlockPackage(service, evPkg)) {
+        if (!evPkg.isNullOrEmpty() && evPkg != "com.android.systemui" && !isPackageExemptNow(service, evPkg, isStage4StrictFocus)) {
             return evPkg
         }
 
         // Check rootInActiveWindow
         val rootPkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
-        if (!rootPkg.isNullOrEmpty() && rootPkg != "com.android.systemui" && !SystemExemptions.isNeverBlockPackage(service, rootPkg)) {
+        if (!rootPkg.isNullOrEmpty() && rootPkg != "com.android.systemui" && !isPackageExemptNow(service, rootPkg, isStage4StrictFocus)) {
             return rootPkg
         }
 
@@ -70,7 +74,7 @@ object FocusEnforcer {
                     runCatching {
                         if (Build.VERSION.SDK_INT < 33) root?.recycle()
                     }
-                    if (!p.isNullOrEmpty() && p != "com.android.systemui" && !SystemExemptions.isNeverBlockPackage(service, p)) {
+                    if (!p.isNullOrEmpty() && p != "com.android.systemui" && !isPackageExemptNow(service, p, isStage4StrictFocus)) {
                         return p
                     }
                 }
@@ -80,17 +84,41 @@ object FocusEnforcer {
         return rootPkg ?: evPkg
     }
 
+    fun getAppLabel(context: Context, pkg: String): String = runCatching {
+        val pm = context.packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
+
+    fun isPackageAllowedUnderFocus(
+        pkg: String?,
+        isStrictPenaltyFocusActive: Boolean,
+        isNormalFocusActive: Boolean,
+        allowedUserPackages: Set<String>,
+        isSystemExempt: Boolean
+    ): Boolean {
+        if (isSystemExempt) return true
+        if (isStrictPenaltyFocusActive) return false
+        if (!isNormalFocusActive) return true
+        val norm = pkg?.trim()?.lowercase(java.util.Locale.ROOT).orEmpty()
+        return norm in allowedUserPackages
+    }
+
     /**
      * Evaluates active Focus Mode and enforces blocking on EVERY Event.
-     * Returns true if blocked (0ms GLOBAL_ACTION_HOME + blackout overlay).
+     * Returns true if blocked (0ms GLOBAL_ACTION_HOME via TamperKickDispatcher + curtain).
      */
     fun evaluateAndEnforce(
         service: AccessibilityService,
         event: AccessibilityEvent?
     ): Boolean {
-        // Line 1 Guard: Never block exempt packages
+        if (FocusStopController.reconcileIfExpired(service)) {
+            RuleSnapshotHolder.syncFromStore(service)
+        }
+        val isPenaltyFocusActive = AccessibilityPenaltyController.isStrictPenaltyFocusActive(service)
+
+        // Line 1 Guard: Never block core exempt packages
         val evPkg = event?.packageName?.toString()
-        if (SystemExemptions.isNeverBlockPackage(service, evPkg)) {
+        if (isPackageExemptNow(service, evPkg, isPenaltyFocusActive)) {
             return false
         }
 
@@ -105,36 +133,38 @@ object FocusEnforcer {
             }
         }
 
-        // Grace period check (1,200ms after last HOME kick)
+        // Grace period check
         val nowElapsed = SystemClock.elapsedRealtime()
-        if (nowElapsed - SystemExemptions.lastFocusHomeKickElapsedMs < 1200L) {
+        val graceMs = if (isPenaltyFocusActive) 300L else 1200L
+        if (nowElapsed - SystemExemptions.lastFocusHomeKickElapsedMs < graceMs) {
             return false
         }
 
-        // Check visible windows: if ANY window is exempt launcher/system, return ALLOW immediately
-        val wins = runCatching { service.windows }.getOrNull()
-        if (!wins.isNullOrEmpty()) {
-            for (w in wins) {
-                if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
-                    val root = runCatching { w.root }.getOrNull()
-                    val p = root?.packageName?.toString()
-                    runCatching {
-                        if (Build.VERSION.SDK_INT < 33) root?.recycle()
-                    }
-                    if (SystemExemptions.isNeverBlockPackage(service, p)) {
-                        return false // Launcher is active or visible
+        if (!isPenaltyFocusActive) {
+            // Normal Focus Mode: if ANY visible window is exempt launcher/system, return ALLOW immediately
+            val wins = runCatching { service.windows }.getOrNull()
+            if (!wins.isNullOrEmpty()) {
+                for (w in wins) {
+                    if (w.type == AccessibilityWindowInfo.TYPE_APPLICATION) {
+                        val root = runCatching { w.root }.getOrNull()
+                        val p = root?.packageName?.toString()
+                        runCatching {
+                            if (Build.VERSION.SDK_INT < 33) root?.recycle()
+                        }
+                        if (SystemExemptions.isNeverBlockPackage(service, p)) {
+                            return false
+                        }
                     }
                 }
             }
+            val rootPkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
+            if (SystemExemptions.isNeverBlockPackage(service, rootPkg)) {
+                return false
+            }
         }
 
-        val rootPkg = runCatching { service.rootInActiveWindow?.packageName?.toString() }.getOrNull()
-        if (SystemExemptions.isNeverBlockPackage(service, rootPkg)) {
-            return false
-        }
-
-        val foregroundPkg = resolveForegroundPackage(service, event) ?: return false
-        if (SystemExemptions.isNeverBlockPackage(service, foregroundPkg)) {
+        val foregroundPkg = resolveForegroundPackage(service, event, isPenaltyFocusActive) ?: return false
+        if (isPackageExemptNow(service, foregroundPkg, isPenaltyFocusActive)) {
             return false
         }
 
@@ -143,11 +173,13 @@ object FocusEnforcer {
         val snapshot = RuleSnapshotHolder.getFreshSnapshot(service)
 
         val isManualFocus = snapshot.isManualFocusRunningNow(nowEpochMs)
-        val activeSchedule = snapshot.schedules.firstOrNull { it.enabled && it.isRunningAt(nowDateTime) }
+        val activeSchedule = snapshot.schedules.firstOrNull {
+            it.enabled && !FocusStopController.isScheduleSkippedNow(service, it.id) && it.isRunningAt(nowDateTime)
+        }
         val hasJumuah = snapshot.prayerSlots.any { it.id == "JUMUAH" && it.isEnabled }
         val activePrayer = snapshot.prayerSlots.firstOrNull { it.isRunningAt(nowDateTime, hasJumuah) }
 
-        val isAnyFocusActive = isManualFocus || activeSchedule != null || activePrayer != null
+        val isAnyFocusActive = isPenaltyFocusActive || isManualFocus || activeSchedule != null || activePrayer != null
         if (!isAnyFocusActive) return false
 
         val allowedUserPackages: Set<String> = buildSet {
@@ -159,15 +191,18 @@ object FocusEnforcer {
             if (activePrayer != null) addAll(snapshot.prayerAllowedPackages.map { it.trim().lowercase(java.util.Locale.ROOT) })
         }
 
-        if (foregroundPkg.trim().lowercase(java.util.Locale.ROOT) in allowedUserPackages) {
+        val isExempt = isPackageExemptNow(service, foregroundPkg, isPenaltyFocusActive)
+        if (isPackageAllowedUnderFocus(
+                pkg = foregroundPkg,
+                isStrictPenaltyFocusActive = isPenaltyFocusActive,
+                isNormalFocusActive = isManualFocus || activeSchedule != null || activePrayer != null,
+                allowedUserPackages = allowedUserPackages,
+                isSystemExempt = isExempt
+            )
+        ) {
             return false
         }
 
-        // CRITICAL FINAL SINK GATE: Inside the actual function that shows the Focus block overlay
-        val isExempt = SystemExemptions.isNeverBlockPackage(service, foregroundPkg)
-        if (BuildConfig.DEBUG) {
-            android.util.Log.d("FOCUS_GUARD", "Checking pkg=$foregroundPkg exempt=$isExempt")
-        }
         if (isExempt) {
             return false // Architecturally impossible to block any Home launcher
         }
@@ -179,22 +214,44 @@ object FocusEnforcer {
         lastEnforcedElapsedMs = elapsed
 
         val appLabel = getAppLabel(service, foregroundPkg)
-        val reason = "Blocked by Focus Mode: $appLabel"
+        val remFormatted = if (isPenaltyFocusActive) {
+            AccessibilityPenaltyController.formatRemainingTime(
+                AccessibilityPenaltyController.getPenaltyFocusRemainingMs(service)
+            )
+        } else ""
+        val reason = if (isPenaltyFocusActive) {
+            "Stage 4 Total Focus Active — $remFormatted left (All apps & system apps blocked)"
+        } else {
+            "Blocked by Focus Mode: $appLabel"
+        }
 
-        // 1. Immediately show BlackoutShieldOverlay (0ms) + BilingualReminderOverlay
+        // 1. Immediately show curtain/shield + notice
         TamperShieldManager.showInstantShield(service)
+        if (isPenaltyFocusActive) {
+            TamperCurtainOverlay.showBriefly(
+                context = service,
+                title = "Stage 4 Total Focus Active",
+                message = reason,
+                onGoHome = { runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) } }
+            )
+        }
         OverlayHudManager.show(
             service,
-            if (BlockerStore.popupLanguage(service) == "bn") "ফোকাস মোড দ্বারা ব্লক করা হয়েছে: $appLabel" else reason,
+            if (BlockerStore.popupLanguage(service) == "bn") {
+                if (isPenaltyFocusActive) "স্টেজ ৪ টোটাল ফোকাস সক্রিয় ($remFormatted বাকি) — $appLabel বন্ধ" else "ফোকাস মোড দ্বারা ব্লক করা হয়েছে: $appLabel"
+            } else reason,
             5,
             BlockReason(BlockCategory.STUDY_LOCKDOWN, reason)
         )
 
-        // Set grace period before calling GLOBAL_ACTION_HOME
+        // Set grace period and dispatch GLOBAL_ACTION_HOME via live foregroundPkg (never raw CATEGORY_HOME)
         SystemExemptions.lastFocusHomeKickElapsedMs = SystemClock.elapsedRealtime()
-
-        // 2. Immediately call GLOBAL_ACTION_HOME (0ms exit)
-        service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME)
+        TamperKickDispatcher.dispatchKick(
+            service = service,
+            currentForegroundPkg = foregroundPkg,
+            isConfirmationDialog = false,
+            imePackagesLower = emptySet()
+        )
 
         // 3. Increment today's blocked content counter on the Home 7-day graph
         if (!isDuplicate) {
@@ -210,10 +267,12 @@ object FocusEnforcer {
      */
     fun inspectWatchdogForeground(context: Context, topPkg: String?): Boolean {
         if (topPkg.isNullOrEmpty()) return false
-        if (SystemExemptions.isNeverBlockPackage(context, topPkg)) return false
+        val isPenaltyFocusActive = AccessibilityPenaltyController.isStrictPenaltyFocusActive(context)
+        if (isPackageExemptNow(context, topPkg, isPenaltyFocusActive)) return false
 
         val nowElapsed = SystemClock.elapsedRealtime()
-        if (nowElapsed - SystemExemptions.lastFocusHomeKickElapsedMs < 1200L) {
+        val graceMs = if (isPenaltyFocusActive) 300L else 1200L
+        if (nowElapsed - SystemExemptions.lastFocusHomeKickElapsedMs < graceMs) {
             return false
         }
 
@@ -222,11 +281,13 @@ object FocusEnforcer {
         val snapshot = RuleSnapshotHolder.getFreshSnapshot(context)
 
         val isManualFocus = snapshot.isManualFocusRunningNow(nowEpochMs)
-        val activeSchedule = snapshot.schedules.firstOrNull { it.enabled && it.isRunningAt(nowDateTime) }
+        val activeSchedule = snapshot.schedules.firstOrNull {
+            it.enabled && !FocusStopController.isScheduleSkippedNow(context, it.id) && it.isRunningAt(nowDateTime)
+        }
         val hasJumuah = snapshot.prayerSlots.any { it.id == "JUMUAH" && it.isEnabled }
         val activePrayer = snapshot.prayerSlots.firstOrNull { it.isRunningAt(nowDateTime, hasJumuah) }
 
-        val isAnyFocusActive = isManualFocus || activeSchedule != null || activePrayer != null
+        val isAnyFocusActive = isPenaltyFocusActive || isManualFocus || activeSchedule != null || activePrayer != null
         if (!isAnyFocusActive) return false
 
         val allowedUserPackages: Set<String> = buildSet {
@@ -238,31 +299,54 @@ object FocusEnforcer {
             if (activePrayer != null) addAll(snapshot.prayerAllowedPackages.map { it.trim().lowercase(java.util.Locale.ROOT) })
         }
 
-        if (topPkg.trim().lowercase(java.util.Locale.ROOT) in allowedUserPackages) {
+        val isExempt = isPackageExemptNow(context, topPkg, isPenaltyFocusActive)
+        if (isPackageAllowedUnderFocus(
+                pkg = topPkg,
+                isStrictPenaltyFocusActive = isPenaltyFocusActive,
+                isNormalFocusActive = isManualFocus || activeSchedule != null || activePrayer != null,
+                allowedUserPackages = allowedUserPackages,
+                isSystemExempt = isExempt
+            )
+        ) {
             return false
         }
 
-        // CRITICAL FINAL SINK GATE
-        val isExempt = SystemExemptions.isNeverBlockPackage(context, topPkg)
-        if (BuildConfig.DEBUG) {
-            android.util.Log.d("FOCUS_GUARD", "Checking pkg=$topPkg exempt=$isExempt")
-        }
         if (isExempt) {
             return false
         }
 
         SystemExemptions.lastFocusHomeKickElapsedMs = SystemClock.elapsedRealtime()
 
-        // Kick straight to home
-        val homeIntent = Intent(Intent.ACTION_MAIN).apply {
-            addCategory(Intent.CATEGORY_HOME)
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+        // Safe Home exit via AccessibilityService GLOBAL_ACTION_HOME (never raw CATEGORY_HOME intent)
+        BlockerAccessibilityService.instance?.let { svc ->
+            TamperKickDispatcher.dispatchKick(
+                service = svc,
+                currentForegroundPkg = topPkg,
+                isConfirmationDialog = false,
+                imePackagesLower = emptySet()
+            )
         }
-        runCatching { context.startActivity(homeIntent) }
 
         val appLabel = getAppLabel(context, topPkg)
         val isBn = BlockerStore.popupLanguage(context) == "bn"
-        val reason = "Blocked by Focus Mode: $appLabel"
+        val remFormatted = if (isPenaltyFocusActive) {
+            AccessibilityPenaltyController.formatRemainingTime(
+                AccessibilityPenaltyController.getPenaltyFocusRemainingMs(context)
+            )
+        } else ""
+        val reason = if (isPenaltyFocusActive) {
+            "Stage 4 Total Focus Active — $remFormatted left (All apps & system apps blocked)"
+        } else {
+            "Blocked by Focus Mode: $appLabel"
+        }
+
+        if (isPenaltyFocusActive) {
+            TamperCurtainOverlay.showBriefly(
+                context = context,
+                title = "Stage 4 Total Focus Active",
+                message = reason
+            )
+        }
 
         if (context is AccessibilityService) {
             OverlayHudManager.show(
@@ -273,7 +357,7 @@ object FocusEnforcer {
             )
         } else if (context is BlockerForegroundService) {
             context.showTamperAlert(
-                title = if (isBn) "ফোকাস মোড সক্রিয়" else "Focus Mode Active",
+                title = if (isBn) "ফোকাস মোড সক্রিয়" else if (isPenaltyFocusActive) "Stage 4 Total Focus Active" else "Focus Mode Active",
                 message = if (isBn) "ফোকাস মোড চলাকালীন $appLabel বন্ধ রাখা হয়েছে।" else reason
             )
         }

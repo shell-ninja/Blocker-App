@@ -27,7 +27,10 @@ class BootReceiver : BroadcastReceiver() {
             action == Intent.ACTION_MY_PACKAGE_REPLACED ||
             action == Intent.ACTION_USER_PRESENT
         ) {
+            OemPackageResolver.init(context)
             MonotonicClockGuard.onBootCompleted(context)
+            AccessibilityPenaltyController.reconcile(context)
+            TamperGuardPolicy.scheduleAdbRelockAlarmIfNeeded(context)
             ProtectionWatchdogWorker.schedule(context)
             val pauseSnap = com.blocker.engine.tamper.AccessibilityPauseState.load(context)
             if (pauseSnap.isGuardRequired()) {
@@ -36,9 +39,10 @@ class BootReceiver : BroadcastReceiver() {
             BlockerForegroundService.start(context)
             DeviceOwnerHelper.enforceDisallowSafeBoot(context)
             DeviceOwnerController.applyMaxLockdown(context)
+            DebuggingEnforcementController.enforceDebuggingShutdown(context, forceAutoDisableRetry = false)
 
             // Auto-restore Accessibility Service if WRITE_SECURE_SETTINGS is granted
-            if (BlockerStore.active(context) && BlockerStore.shield(context)) {
+            if (ProtectionStateCache.isProtectionActiveNow(context) && BlockerStore.shield(context)) {
                 var restored = false
                 runCatching {
                     val serviceComponent = "${context.packageName}/${BlockerAccessibilityService::class.java.name}"

@@ -1,11 +1,19 @@
 package com.blocker.ui.screens
 
+import android.app.admin.DevicePolicyManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.PowerManager
 import android.os.SystemClock
 import android.provider.Settings
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import com.blocker.AllowedGrantType
+import com.blocker.BlockerDeviceAdminReceiver
+import com.blocker.PermissionAutoReturnMonitor
+import com.blocker.PermissionType
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -56,6 +64,17 @@ fun OnboardingScreen(
         mutableStateOf(
             (context.getSystemService(Context.POWER_SERVICE) as? PowerManager)?.isIgnoringBatteryOptimizations(context.packageName) == true
         )
+    }
+
+    val deviceAdminLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) {
+        PermissionFlowTracker.clearGrantWindow()
+        PermissionAutoReturnMonitor.cancel()
+        repo.refreshPermissions()
+        if (PermissionAutoReturnMonitor.isPermissionGranted(context, PermissionType.DEVICE_ADMIN)) {
+            PermissionAutoReturnMonitor.reportGrantedFeedback(PermissionType.DEVICE_ADMIN)
+        }
     }
 
     DisposableEffect(lifecycleOwner) {
@@ -200,53 +219,81 @@ fun OnboardingScreen(
 
         Spacer(modifier = Modifier.height(4.dp))
 
-        // 1. Accessibility Service
+        // 1. Display Over Other Apps (First for Android 10-15+ BAL exemption + reliable auto-return)
+        PermissionSetupCard(
+            title = "Display Over Other Apps",
+            description = "Step 1: Shows instant block overlays and lets Blocker auto-return as permissions are granted.",
+            iconVector = CyberIcons.Layers,
+            isGranted = perms.overlay,
+            onGrantClick = { repo.openPermissionSettings(context, "overlay", returnRoute = "onboarding") }
+        )
+
+        // 2. Accessibility Service
         PermissionSetupCard(
             title = "Accessibility Service",
             description = "Core web, app, and anti-tamper protection in real time.",
             iconVector = CyberIcons.Eye,
             isGranted = perms.accessibility,
-            onGrantClick = { repo.openPermissionSettings(context, "accessibility") }
+            onGrantClick = { repo.openPermissionSettings(context, "accessibility", returnRoute = "onboarding") }
         )
 
-        // 2. Display Over Other Apps
-        PermissionSetupCard(
-            title = "Display Over Other Apps",
-            description = "Shows the instant block screen over restricted sites and apps.",
-            iconVector = CyberIcons.Layers,
-            isGranted = perms.overlay,
-            onGrantClick = { repo.openPermissionSettings(context, "overlay") }
-        )
-
-        // 3. Device Administrator
+        // 3. Device Administrator (Direct system activity result)
         PermissionSetupCard(
             title = "Device Administrator",
             description = "Prevents impulsive uninstallation while Protection Mode is active.",
             iconVector = CyberIcons.ShieldCheck,
             isGranted = perms.deviceAdmin,
-            onGrantClick = { repo.openPermissionSettings(context, "deviceAdmin") }
+            onGrantClick = {
+                PermissionFlowTracker.beginFeatureGrant(AllowedGrantType.DEVICE_ADMIN)
+                val adminComponent = ComponentName(context, BlockerDeviceAdminReceiver::class.java)
+                val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
+                    putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
+                    putExtra(
+                        DevicePolicyManager.EXTRA_ADD_EXPLANATION,
+                        "Blocker requires Device Administrator permission to prevent unauthorized uninstallation while protection is active."
+                    )
+                }
+                val launched = runCatching {
+                    deviceAdminLauncher.launch(intent)
+                    true
+                }.getOrDefault(false)
+                if (!launched) {
+                    repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "onboarding")
+                }
+            }
         )
 
-        // 4. Unrestricted Battery / Background Survival (Recommended)
+        // 4. Unrestricted Battery / Background Survival (Direct system dialog + fallback watch)
         PermissionSetupCard(
             title = "Unrestricted Battery (Recommended)",
             description = "Stops system memory cleaners from closing Blocker in the background.",
             iconVector = CyberIcons.Battery,
             isGranted = effectiveBatteryGranted,
             onGrantClick = {
-                com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.BATTERY_UNRESTRICTED)
+                PermissionFlowTracker.beginFeatureGrant(AllowedGrantType.BATTERY_UNRESTRICTED)
+                PermissionAutoReturnMonitor.startWatching(
+                    context,
+                    PermissionType.BATTERY_UNRESTRICTED,
+                    "onboarding"
+                )
                 val pkgUri = Uri.parse("package:${context.packageName}")
-                runCatching {
+                val directOk = runCatching {
                     val intent = Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkgUri).apply {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     }
                     context.startActivity(intent)
-                }.onFailure {
-                    runCatching {
+                    true
+                }.getOrDefault(false)
+                if (!directOk) {
+                    val fallbackOk = runCatching {
                         val fallback = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                         context.startActivity(fallback)
+                        true
+                    }.getOrDefault(false)
+                    if (!fallbackOk) {
+                        PermissionAutoReturnMonitor.cancel()
                     }
                 }
             }
@@ -274,7 +321,7 @@ fun OnboardingScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Temporarily pauses content filtering for 10 minutes (for Banking apps). Uninstall & anti-tamper protection remain active.",
+                        text = "Temporarily pauses website, keyword, and app filtering for 10 minutes. Accessibility Service and uninstall protection remain active.",
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
                         color = Color(0xFF9E94C4)
@@ -289,7 +336,7 @@ fun OnboardingScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        val coreGranted = perms.accessibility && perms.deviceAdmin && perms.overlay
+        val coreGranted = perms.accessibility && perms.deviceAdmin && perms.overlay && effectiveBatteryGranted
 
         if (coreGranted) {
             Button(
@@ -298,8 +345,7 @@ fun OnboardingScreen(
                         context,
                         AccessibilityPauseState.load(context).allowTempPauseOptIn
                     )
-                    repo.toggleProtection(true)
-                    repo.setInitialSetupActivated(true)
+                    repo.setCompletedPermissions(true)
                     com.blocker.PermissionFlowTracker.isOnPermissionSetupScreen = false
                     onComplete()
                 },
@@ -313,7 +359,7 @@ fun OnboardingScreen(
                     .height(52.dp)
             ) {
                 Text(
-                    text = "Start Protection & Enter Blocker",
+                    text = "Continue to Dashboard",
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Bold,
                     color = Color.White,

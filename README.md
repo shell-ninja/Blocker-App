@@ -4,29 +4,38 @@
 
 # Blocker `1.0.7.2`
 
-> **Current Version:** `1.0.7.2` | **Platform:** Android 8.0+ (API 26+) | **License:** Open Source
+> **Current Version:** `1.0.7.2` | **Platform:** Android 8.0+ (API 26+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
 
 A privacy-focused, zero-telemetry Android distraction and content blocker built with Pure Kotlin, Jetpack Compose, a native C++ matching engine, and Android Accessibility Services.
 
-> [!IMPORTANT]
-> **Recommendation: Install the Debug Version First!**  
-> We strongly recommend installing and testing the **Debug version** (`Blocker-debug-1.0.7.2.apk`) before installing the Release build.  
-> - **Test with 3-Second Timers:** The Debug build uses short **3-second** unlock delay timers and relaxed tamper/uninstall rules, allowing you to freely explore, configure your custom blocklists, test focus schedules, and adjust settings without risk of accidentally locking yourself out.  
-> - **Upgrade When Ready:** Once you have thoroughly tested the app and confirmed everything suits your exact needs, proceed to install the **Release version** (`Blocker-release-1.0.7.2.apk`), which enforces real **1 to 30 day** / 24-hour covenant delayed-unlock timers with strict anti-tamper security and no backdoors.
+> [!CAUTION]
+> **Test in Debug Mode Before Installing Release (`Blocker-release-1.0.7.2.apk`)**  
+> Release mode enforces **strict, non-bypassable OS & Accessibility tamper locks** designed for serious self-control and accountability:
+> - **Delayed Unlocks:** Weakening protection, removing custom rules, or disabling debugging locks enforces a **24-hour** monotonic unlock countdown and a strict **40-word** paste-proof typing challenge.
+> - **Escalating 4-Stage Accessibility Tamper Penalty:** Attempting to force-stop or toggle Accessibility triggers an immediate screen lock + **15-minute Full System Settings Lock**; repeated strikes issue **3 warnings** and escalate to **Stage 4 (15-minute phone lockout + 1-hour Zero-System-App Total Focus Mode)**.
+> - Always test your blocklists, allowed apps, and focus workflows on **`Blocker-debug-1.0.7.2.apk`** first — Debug keeps full tamper strictness enabled with accelerated **5-second** unlock timers, **10-word** challenges, and **1-minute** penalty durations so you can test safely before switching to Release.
 
 > [!WARNING]
-> **Play Protect Warning During Installation**  
-> Because Blocker is an open-source, sideloaded app that utilizes Android Accessibility Services and Device Administrator permissions for tamper resistance, Google Play Protect may warn or block installation:  
-> - **Quick Install:** On the prompt, tap **"More details"** -> **"Install anyway"**.  
-> - **If Blocked:** Temporarily disable Play Protect during installation:  
->   1. Open **Google Play Store** -> tap your **Profile Icon** (top right) -> select **Play Protect**.  
->   2. Tap the **Settings gear** in the top right corner.  
->   3. Turn off **"Scan apps with Play Protect"**.  
->   4. Install Blocker, then you can turn Play Protect back on once installation finishes.
+> **Open-Source Transparency, Play Protect & Security Scanners**  
+> Blocker is **100% open source** (`source/android/`) and operates strictly **on-device with zero telemetry, zero remote servers, and zero data collection**. Because the app declares Android `AccessibilityService` and `DeviceAdminReceiver` capabilities strictly to block adult content, reels, and self-tampering offline, Play Protect or heuristic AV engines (such as VirusTotal heuristic scanners) may display generic PUA/accessibility warnings on sideloaded builds. You can audit every line of Kotlin, C++, and Gradle configuration in this repository or compile APKs directly from source.  
+> - **If Play Protect prompts during install:** Tap **"More details"** -> **"Install anyway"** (or temporarily toggle off **"Scan apps with Play Protect"** in Google Play Store -> Profile -> Play Protect -> Settings, install Blocker, and re-enable it afterward).
 
 ---
 
 Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetry, and no account required. It blocks distracting websites, full-screen short-form video players (YouTube Shorts, Instagram Reels, Facebook Reels), and adult domains across browsers and apps.
+
+---
+
+## Security & Scan Verification
+
+- **Scanned Artifact:** `Blocker-release-1.0.7.2.apk` (signed with dedicated release keystore)
+- **Scan Summary:** **0 detections** on VirusTotal (checked `December 8, 2026`; non-APK file scanners excluded) — [View Full VirusTotal Report](https://www.virustotal.com/gui/file/75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5?nocache=1)
+- **SHA-256 Checksum:** `75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5`
+
+### How to Verify Locally
+1. Download `Blocker-release-1.0.7.2.apk` from the official GitHub Releases page.
+2. Compute its SHA-256 hash (`sha256sum Blocker-release-1.0.7.2.apk` on Linux/macOS or `CertUtil -hashfile Blocker-release-1.0.7.2.apk SHA256` on Windows) and confirm it matches the checksum above.
+3. Search that SHA-256 hash on VirusTotal to inspect the matching report.
 
 ---
 
@@ -44,9 +53,27 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 - **Progressive (Just-in-Time) Permissions & Trust Guide:**
   - Streamlined initial onboarding to the 4 core permissions with a `"Why are these permissions needed?"` offline privacy guide, and added Just-in-Time permission sheets for Focus, Study, Prayer, Notification Suppressor, and Daily Usage with `PermissionFlowTracker.beginFeatureGrant` safe grant whitelisting.
 - **Royal Purple Frosted-Glass UI & Expanded Keywords:**
-  - Added `AccentGlassPopup` / `GlassModalBottomSheet` with translucent royal-violet glass gradients, specular rim highlights, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop `Modifier.blur`.
+  - Added `AccentGlassPopup` / `GlassModalBottomSheet` with translucent dark royal-violet glass gradients, specular rim highlights, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop `Modifier.blur`.
   - Added `OverlayBackdropBlur` (`takeScreenshot`-backed real frosted-glass backdrop blur) for floating blocking modals and status pills across Android 11+ devices (including Infinix XOS).
   - Expanded `bl_k.enc` to **226** encrypted adult keywords with false-positive filtering.
+- **Universal Unchangeable SafeSearch & Browser Policy Lock (`SafeSearchGuard` & `DeviceOwnerController`):**
+  - Enforces strict SafeSearch parameters across **every allowed browser** (`Google`, `Bing`, `DuckDuckGo`, `Brave Search`, `Yahoo`, `Yandex`, `Ecosia`, and `Qwant`) with per-query anti-loop protection, silent enforcement when parameters are absent, and a live `"SafeSearch Enforced"` HUD when parameters are explicitly disabled or relaxed.
+  - Blocks SafeSearch settings URLs (including `Startpage` and `Qwant`), in-page SafeSearch Filter/Blur/Off pickers and `"SafeSearch is off"` banners (including in `Vivaldi`, `Brave`, `Opera`, `Firefox`, `Chrome`, `Edge`, `Samsung Internet`, and `DuckDuckGo`), and native browser SafeSearch / Secure DNS settings screens without false-positiving on regular articles.
+  - Allows Private / Incognito browsing across all browsers (fixing fresh Firefox onboarding) while keeping URL, keyword, and SafeSearch filtering active inside both normal and Private tabs.
+  - In **Device Owner** mode, locks Android 10+ Private DNS to `family.adguard-dns.com` (`DISALLOW_CONFIG_PRIVATE_DNS`) and pushes managed enterprise policies (`ForceGoogleSafeSearch`, `ForceBingSafeSearch`, `ForceYouTubeRestrict`, `DnsOverHttpsMode="off"`) across compatible browsers including `Vivaldi`.
+- **Focus Multi-Schedule, On-Demand 24h Cooldown & Auto-Stop (`FocusScheduleLockController` & `FocusStopController`):**
+  - Supports creating and running multiple independent Focus Schedules while enforcing an on-demand monotonic **24-hour** (`5s` Debug) cooldown per schedule only when editing, pausing, or deleting.
+  - Auto-terminates Focus Mode synchronously when `"Stop Focus Mode"` completes its wait timer and skips only the currently matching schedule window until its end time without affecting future occurrences or Stage 4 Penalty Focus.
+- **Hardened Study Mode (`StudyModeEmergencyState`):**
+  - Allows the Phone app only when launched from Study Mode's **Emergency Call** button (or during an active voice call), locks Blocker to the foreground, and requires a continuous **5-second press-and-hold** (`HoldToEndStudyButton`) to exit.
+- **Escalating 4-Stage Tamper Penalty, Bulletproof Full Settings Lock & Stage 4 Total Focus (`AccessibilityPenaltyController` & `TamperKickDispatcher`):**
+  - Accessibility tamper attempts trigger Stage 0 immediate screen lock + a **15-minute Full System Settings Lock**, followed by **3 escalating warnings**, and finally **Stage 4 (15-minute Phone Lockout + 1-hour Zero-System-App Total Focus Mode)** across Samsung One UI, Xiaomi HyperOS/MIUI, OPPO/OnePlus/Realme ColorOS, Vivo FuntouchOS, Transsion XOS/HiOS, Motorola, Nothing OS, and Pixel/AOSP (`OemPackageResolver`).
+  - Dual-source top-of-main-thread Settings Lock Gate checks both `ev.packageName` and `rootInActiveWindow?.packageName`, shows a 600 ms touch-swallow curtain with live remaining countdown, fires direct Home redirects with two-step post-animation verification (160 ms / 380 ms) plus background Settings termination, and cleans up unlocked Settings on `ACTION_USER_PRESENT`.
+- **Two-Step Protection Activation, Dynamic OemResolver & Release Shrinking:**
+  - Enforces full anti-tamper strictness across both Debug and Release (`BuildPolicyConfig`), adds R8 code/resource shrinking and clean manifest/permission hygiene for release APKs, and adds a strict red accountability confirmation notice on `protection_final_confirm`.
+- **Encrypted Adult APK/Clone Blocklist (`bl_p.enc`) & Standalone PWA Filtering:**
+  - Added `bl_p.enc` (32 cataloged adult apps across `PKG:` package IDs and `LBL:` clone tokens) with `AdultAppBlockEngine` (`O(1)` exact lookup, cached label/segment clone scanner, and Device Owner package suspension) and synced 28 companion domains into `bl_d.enc` (**67,227** domains).
+  - Added `org.chromium.webapk.*` / Samsung Internet WebAPK scanning so adult PWAs are intercepted on launch and in-page.
 
 ---
 
@@ -113,7 +140,7 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 - **Pomodoro Study Mode (Full Phone Lockdown):** Seamlessly integrated into the Focus page with a segmented switcher.
   - **Customizable Cycles:** Set study focus intervals (15m to 180m), rest breaks (3m to 15m), and session rounds (1 to 6).
   - **Aggressive Phone Lockdown:** All apps, home launcher, settings, and navigation are blocked during study sessions, returning directly to the running study timer within milliseconds.
-  - **Quick Settings & Status Bar Shield:** Automatically collapses notification shade pulls (`StatusBarManager.collapsePanels()`), preventing unauthorized toggling of Wi-Fi, mobile data, or airplane mode.
+  - **Quick Settings & Status Bar Shield:** Automatically collapses notification shade pulls via public Android Accessibility `GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE` (API 31+), preventing unauthorized toggling of Wi-Fi, mobile data, or airplane mode.
   - **Complete Silencing & Do Not Disturb:** Automatically activates Do Not Disturb (`INTERRUPTION_FILTER_NONE`) and zeroes ringtone, media, notification, and system volume streams, cleanly restoring prior volumes upon completion.
   - **Interactive Wi-Fi Controls:** Monitor Wi-Fi status and toggle network connectivity on demand directly within Blocker without breaking lockdown.
   - **Display Standby Friendly:** Safely turn off the screen using the physical power button; unlocking returns straight to the active timer.
@@ -140,60 +167,60 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="ScreenShots/home.jpg" width="220" alt="Home dashboard" /><br/>
+      <img src="ScreenShots/Screenshot_20261208-174918.jpg" width="220" alt="Home dashboard" /><br/>
       <b>Home Dashboard</b><br/>
-      <sub>Master protection switch, 7-day blocked activity chart, live counters, and system health.</sub>
+      <sub>Maximum Protection switch (67,224 encrypted domains &amp; 226 keywords), health status, 7-day activity chart, and Quick Shields.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/focus-mode1.jpg" width="220" alt="Focus mode and custom duration" /><br/>
+      <img src="ScreenShots/Screenshot_20261208-174927.jpg" width="220" alt="Focus mode and custom duration" /><br/>
       <b>Focus Mode &amp; Custom Timer</b><br/>
-      <sub>Preset durations, manual Hours/Minutes inputs with steppers, and daily focus schedules.</sub>
+      <sub>Preset focus intervals, manual Hours/Minutes steppers, and recurring daily focus schedules.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/focus-mode-2.jpg" width="220" alt="Focus mode app whitelist" /><br/>
-      <b>Focus App Whitelist</b><br/>
-      <sub>Searchable app picker with User, System, and All Apps filters for permitted apps.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="ScreenShots/focus-study-mode.jpg" width="220" alt="Study mode lockdown" /><br/>
+      <img src="ScreenShots/Screenshot_20261208-174935.jpg" width="220" alt="Study mode lockdown" /><br/>
       <b>Study Mode (Lockdown)</b><br/>
-      <sub>Full phone lockout with motivational quote, DND/Wi-Fi quick controls, and study cycles.</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="ScreenShots/focus-prayer-time.jpg" width="220" alt="Prayer time Salah focus mode" /><br/>
-      <b>Prayer Time (Salah) Focus</b><br/>
-      <sub>Daily Fajr–Isha and Friday Jumu'ah focus windows with live countdown and Auto-DND sync.</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="ScreenShots/focus-reels-shots-blocker.jpg" width="220" alt="Distraction and short-form shield" /><br/>
-      <b>Short-Form Shields</b><br/>
-      <sub>Eject YouTube Shorts, Instagram Reels, Explore, and Facebook Reels while keeping chats open.</sub>
+      <sub>Full phone lockout with motivational quote, DND/Wi-Fi quick controls, and customizable Pomodoro cycles.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" width="33%">
-      <img src="ScreenShots/apps-blocking.jpg" width="220" alt="Apps and packages blocking" /><br/>
+      <img src="ScreenShots/Screenshot_20261208-174940.jpg" width="220" alt="Prayer time Salah focus mode" /><br/>
+      <b>Prayer Time (Salah) Focus</b><br/>
+      <sub>All 5 daily prayers plus Friday Jumu'ah focus windows with seasonal schedule editing and Auto-DND sync.</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="ScreenShots/Screenshot_20261208-174944.jpg" width="220" alt="Apps and packages blocking" /><br/>
       <b>Apps &amp; Usage Limits</b><br/>
-      <sub>Track daily screen time per app, enforce daily usage caps, or block distracting apps outright.</sub>
+      <sub>Installed app filter chips, per-app daily usage tracking, time limits, and one-tap app blocking.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/web-filtering.jpg" width="220" alt="Web and keywords filtering" /><br/>
-      <b>Web &amp; Keywords</b><br/>
-      <sub>Default 9,357-site blocklist, custom websites/keywords, and built-in C++ Block Engine Simulator.</sub>
+      <img src="ScreenShots/Screenshot_20261208-174948.jpg" width="220" alt="Web Security Studio and SafeSearch" /><br/>
+      <b>Web Security Studio</b><br/>
+      <sub>Native C++ engine status, SafeSearch &amp; Query Guard toggle, and custom domain/keyword rules.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="ScreenShots/Screenshot_20261208-174952.jpg" width="220" alt="Hardware and tamper defense settings" /><br/>
+      <b>Hardware &amp; Tamper Defense</b><br/>
+      <sub>24-hour fixed covenant delay timer, parental Master Password lock, and Unrestricted Battery status.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/settings-1.jpg" width="220" alt="Settings and security covenant lock" /><br/>
-      <b>Settings &amp; Covenant Lock</b><br/>
-      <sub>24-hour protection delay period, master password parental lock, and battery exemption status.</sub>
+      <img src="ScreenShots/Screenshot_20261208-175034.jpg" width="220" alt="Approved browsers, RAM guard, and Nuclear Protection" /><br/>
+      <b>Approved Browsers &amp; Nuclear Lock</b><br/>
+      <sub>Browser whitelist enforcement, OEM RAM/Auto-Start guard, and optional ADB Device Owner lockdown.</sub>
+    </td>
+    <td align="center" width="33%">
+      <img src="ScreenShots/Screenshot_20261208-175047.jpg" width="220" alt="App updates and support" /><br/>
+      <b>App Updates &amp; Support</b><br/>
+      <sub>Direct GitHub release updater, build metadata, source code link, and direct WhatsApp feedback button.</sub>
     </td>
   </tr>
   <tr>
     <td align="center" colspan="3">
-      <img src="ScreenShots/settings-2.jpg" width="220" alt="Admin shield, language, and app updates" /><br/>
-      <b>Admin Shield, Language &amp; Updater</b><br/>
-      <sub>Device Admin &amp; Power-Off lock, English/বাংলা reminders, and built-in GitHub release updater.</sub>
+      <img src="ScreenShots/Screenshot_20261208-175100.jpg" width="220" alt="Paste-proof typing challenge" /><br/>
+      <b>Anti-Tamper Typing Challenge</b><br/>
+      <sub>40-word time-bounded debugging unlock challenge with live per-word focus tracking.</sub>
     </td>
   </tr>
 </table>
@@ -204,29 +231,23 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 
 ```text
 Blocker/
-├── source/                  # Source files (working directory)
-│   ├── App.tsx              # Main entry point and bottom tab navigation
-│   ├── android/             # Native Kotlin code
-│   │   ├── AccessibilityService.kt   # System-wide window tracker & content interceptor
-│   │   ├── BlockerNativeModule.kt    # React Native bridge, delay locks & APK updater
-│   │   ├── DeviceAdmin.kt            # Device Administrator receiver
-│   ├── src/                 # React Native UI & Business logic
-│   │   ├── screens/         # Screens (HomeScreen, AppBlockerScreen, BlocklistScreen, FocusScreen, SettingsScreen, UpdateModal)
-│   │   ├── services/        # State management (ProtectionManager, BlocklistEngine, UpdateService)
-│   │   ├── hooks/           # Reactive hooks (useProtection, useAppUpdate)
-│   │   ├── native/          # TypeScript bridge definitions (BlockerNative)
-│   │   └── data/            # Static data (appVersion, categories, userLists)
-├── blocklists/              # Blocklist source files
-│   ├── block-list.md        # Obfuscated adult domain, keyword, and TLD database
-│   ├── my_list.txt          # Plaintext user additions (1 per line)
-│   └── whitelist.txt        # Plaintext whitelist entries (1 per line)
-├── assets/                  # App icon source artwork (app-icon-source.png)
-├── build_apk.sh             # Main automated build script
-├── 05_install_on_phone.sh   # ADB install script for connected device
-├── import_lists.py          # Blocklist parser & userLists generator
-├── patch_android.py         # Copies source into React Native project and patches Android files
-├── set_version.py           # Auto-increments version and build numbers
-└── env.sh                   # Environment variables (Android SDK, Java paths)
+├── source/android/                    # Pure Kotlin + Jetpack Compose + C++ JNI source
+│   ├── AccessibilityService.kt        # Core accessibility interceptor & tamper defense
+│   ├── AccessibilityPenaltyController.kt # 4-stage escalation & Stage 4 focus lockout
+│   ├── DeviceOwnerController.kt       # Kernel-level DPM lockdown & Private DNS / SafeSearch
+│   ├── SafeSearchGuard.kt             # Multi-engine SafeSearch & DNS settings guard
+│   ├── OemPackageResolver.kt          # Cross-OEM launcher, settings & dialer resolution
+│   ├── cpp/                           # Native C++ zero-heap rule matching engine
+│   ├── data/                          # BlockerRepository, encrypted blocklist loaders, updater
+│   ├── ui/                            # Jetpack Compose screens, navigation & frosted components
+│   └── test/                          # Local JVM JUnit unit test suite
+├── blocklists/                        # Encrypted blocklist generators & custom lists
+├── assets/                            # App icon & backdrop assets
+├── build_apk.sh                       # Main automated build script
+├── 05_install_on_phone.sh             # Interactive ADB + Device Owner installer script
+├── compile_blocklist_bin.py           # AES-256-GCM blocklist compiler (bl_d/bl_k/bl_p.enc)
+├── patch_android.py                   # Syncs source/ into project/ and patches Android Gradle/Manifest
+└── set_version.py                     # Increments build number and syncs VERSION
 ```
 
 ---
@@ -290,19 +311,23 @@ If you do not have the Android SDK command-line tools yet, place `commandlinetoo
 ```bash
 ./build_apk.sh debug
 ```
-* Uses **3-second** delay timers for protection unlocks so you do not get locked out while testing.
-* Automatically imports blocklists, increments the build number, patches Android project files, and compiles.
-* Outputs the binary to: `apk/Blocker-debug-1.0.7.apk`.
+* Keeps full tamper strictness enabled with **5-second** unlock timers, **10-word** typing challenges, and **1-minute** penalty timers so you can verify everything without locking yourself out.
+* Automatically compiles blocklists, increments the build number, patches Android project files, and compiles.
+* Outputs the binary to: `apk/Blocker-debug-1.0.7.2.apk`.
 
 #### Release Build (When Ready for Real Protection):
 ```bash
 ./build_apk.sh release
 ```
-* Enforces real **24-hour / 1 to 30 day** delayed-unlock timers.
+* Enforces real **24-hour** delayed-unlock timers, **40-word** challenges, **15-minute** Settings/Stage-4 lockouts, and R8-shrunk release packaging.
 * Strict anti-tamper security: settings changes cannot be bypassed without waiting the full duration.
-* Outputs the binaries to: `apk/Blocker-release-1.0.7.apk` and `apk/Blocker-debug-1.0.7.apk`.
+* Outputs the binaries to: `apk/Blocker-release-1.0.7.2.apk` and `apk/Blocker-debug-1.0.7.2.apk`.
 
 ### 3. Install on Device
+
+> [!NOTE]
+> **One-Time Clean Install When Upgrading to Release-Signed `v1.0.7.2`**  
+> Starting with release-signed `v1.0.7.2`, Blocker uses a dedicated release signing certificate. Users upgrading from older builds (or switching between Debug and Release APKs) must uninstall the previous `com.blocker` once after completing the unlock cooldown before installing `Blocker-release-1.0.7.2.apk`. All future release updates signed with the same release key will update in-place normally.
 
 #### Direct APK Sideloading (Phone):
 1. Copy or download the compiled APK to your Android device.
@@ -316,17 +341,17 @@ If you do not have the Android SDK command-line tools yet, place `commandlinetoo
 ## How to Modify and Customize
 
 ### 1. Editing App Logic & UI
-All application development takes place under the `source/` folder:
-* **UI Screens:** Edit `source/src/screens/` (`HomeScreen.tsx`, `SettingsScreen.tsx`, `FocusScreen.tsx`, `UpdateModal.tsx`, etc.).
-* **Component Styling:** Edit `source/src/ui.tsx` for shared components, colors, and design system.
-* **Native Android Interception:** Edit `source/android/AccessibilityService.kt` to modify window state detection, URL bar checking, or anti-tamper logic.
-* **Native Modules & Updater:** Edit `source/android/BlockerNativeModule.kt` to modify Kotlin methods exposed to React Native.
+All application development takes place under `source/android/`:
+* **UI Screens & Components:** Edit `source/android/ui/screens/` and `source/android/ui/components/` (`HomeScreen.kt`, `SettingsScreen.kt`, `FocusScreen.kt`, `BlocklistScreen.kt`, `AppBlockerScreen.kt`, etc.).
+* **Data, Blocklist Loaders & Updater:** Edit `source/android/data/` (`BlockerRepository.kt`, `EncryptedBlocklistLoader.kt`, `AdultAppBlockEngine.kt`, `UpdateManager.kt`).
+* **Native Android Interception & Anti-Tamper:** Edit `source/android/AccessibilityService.kt`, `AccessibilityPenaltyController.kt`, `SafeSearchGuard.kt`, and `DeviceOwnerController.kt`.
+* **Native C++ Matching Engine:** Edit `source/android/cpp/blocker_engine.cpp` and `blocker_engine.h`.
 
-**Important:** Do **not** edit directly inside `project/ (or $BLOCKER_DIR)` - that directory is the build target. Always edit inside `source/`. The build script copies files from `source/` into `project/ (or $BLOCKER_DIR)` automatically during the build process.
+**Important:** Do **not** edit directly inside `project/` — that directory is synced from `source/` by `patch_android.py`. Always edit inside `source/android/` so changes persist across builds.
 
 To manually sync changes from `source/` into the build target without a full rebuild:
 ```bash
-python3 patch_android.py ~/Blocker source
+python3 patch_android.py project source
 ```
 
 ### 2. Adding or Modifying Blocklists

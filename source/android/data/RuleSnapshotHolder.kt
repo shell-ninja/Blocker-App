@@ -20,7 +20,7 @@ data class CompiledRuleSnapshot(
     val whitelist: Set<String> = emptySet(),
     val isProtectionActive: Boolean = false,
     val isShieldActive: Boolean = true,
-    val blockIncognitoMode: Boolean = true,
+    val blockIncognitoMode: Boolean = false,
     val enforceSafeSearchGuard: Boolean = true,
     val suppressNotificationsInFocus: Boolean = true,
     val blockInstagramReels: Boolean = false,
@@ -31,6 +31,7 @@ data class CompiledRuleSnapshot(
     val isStudyRunning: Boolean = false,
     val manualFocusAllowedPackages: Set<String> = emptySet(),
     val schedules: List<FocusSchedule> = emptyList(),
+    val skippedScheduleIds: Set<String> = emptySet(),
     val prayerSlots: List<PrayerSlot> = emptyList(),
     val prayerAllowedPackages: Set<String> = emptySet(),
     val syncedAtMs: Long = 0L
@@ -38,11 +39,19 @@ data class CompiledRuleSnapshot(
     fun isManualFocusRunningNow(nowMs: Long = System.currentTimeMillis()): Boolean =
         focusUntilMs > nowMs
 
+    fun isManualFocusRunningMonotonic(context: Context): Boolean =
+        focusUntilMs > 0L && com.blocker.MonotonicClockGuard.isActive(context, "focus_until")
+
     fun isStudyModeRunningNow(context: Context): Boolean =
         BlockerStore.studyActive(context)
 
-    fun getActiveScheduleNow(): FocusSchedule? =
-        schedules.firstOrNull { it.enabled && it.isRunningAt() }
+    fun getActiveScheduleNow(context: Context? = null): FocusSchedule? =
+        schedules.firstOrNull {
+            it.enabled &&
+                !skippedScheduleIds.contains(it.id) &&
+                (context == null || !com.blocker.FocusStopController.isScheduleSkippedNow(context, it.id)) &&
+                it.isRunningAt()
+        }
 
     fun getActivePrayerSlotNow(): PrayerSlot? {
         val nowDt = LocalDateTime.now()
@@ -61,8 +70,14 @@ object RuleSnapshotHolder {
     }
 
     fun syncFromStore(context: Context): CompiledRuleSnapshot {
+        com.blocker.FocusStopController.reconcileIfExpired(context)
         val allowed = BlockerStore.focusApps(context)
         val enc = EncryptedBlocklistLoader.current
+        val allSchedules = BlockerStore.schedules(context)
+        val skippedIds = allSchedules
+            .filter { com.blocker.FocusStopController.isScheduleSkippedNow(context, it.id) }
+            .map { it.id }
+            .toSet()
         val updated = CompiledRuleSnapshot(
             blockedApps = BlockerStore.set(context, "apps"),
             blockedDomains = BlockerStore.set(context, "domains"),
@@ -74,7 +89,7 @@ object RuleSnapshotHolder {
             whitelist = BlockerStore.set(context, "whitelist"),
             isProtectionActive = BlockerStore.active(context),
             isShieldActive = BlockerStore.shield(context),
-            blockIncognitoMode = BlockerStore.blockIncognitoMode(context),
+            blockIncognitoMode = false,
             enforceSafeSearchGuard = BlockerStore.enforceSafeSearchGuard(context),
             suppressNotificationsInFocus = BlockerStore.suppressNotificationsInFocus(context),
             blockInstagramReels = BlockerStore.granularToggle(context, "block_insta_reels", false),
@@ -84,10 +99,11 @@ object RuleSnapshotHolder {
             focusUntilMs = BlockerStore.focusUntil(context),
             isStudyRunning = BlockerStore.prefs(context).getBoolean("study_active", false),
             manualFocusAllowedPackages = allowed,
-            schedules = BlockerStore.schedules(context),
+            schedules = allSchedules,
+            skippedScheduleIds = skippedIds,
             prayerSlots = BlockerStore.prayerSlots(context),
             prayerAllowedPackages = allowed,
-            syncedAtMs = SecureTime.now(context)
+            syncedAtMs = android.os.SystemClock.elapsedRealtime()
         )
         snapshot = updated
         return updated
@@ -95,8 +111,9 @@ object RuleSnapshotHolder {
 
     fun getFreshSnapshot(context: Context): CompiledRuleSnapshot {
         val current = snapshot
-        val now = System.currentTimeMillis()
-        if (current.syncedAtMs == 0L || (now - current.syncedAtMs) > 2000L) {
+        val nowElapsed = android.os.SystemClock.elapsedRealtime()
+        val expiredStopWait = com.blocker.FocusStopController.reconcileIfExpired(context)
+        if (expiredStopWait || current.syncedAtMs == 0L || (nowElapsed - current.syncedAtMs) > 2000L || nowElapsed < current.syncedAtMs) {
             return syncFromStore(context)
         }
         return current

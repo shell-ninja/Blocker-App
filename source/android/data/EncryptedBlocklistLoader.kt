@@ -74,7 +74,79 @@ object EncryptedBlocklistLoader {
         "bisexual", "sexual", "sexism", "sexist", "sexton", "sextant",
         "sextet", "sextuple", "intersex", "transex", "transsex", "homosex", "heterosex"
     )
-    private val RETIRED_KEYWORDS = setOf("usb debugging", "oem unlocking", "oem unlock", "bare")
+    private val RETIRED_KEYWORDS = setOf(
+        "usb debugging",
+        "wireless debugging",
+        "wireless adb",
+        "usb debug",
+        "wireless debug",
+        "oem unlocking",
+        "oem unlock",
+        "bare"
+    )
+
+    private val EXCLUDED_DEBUGGING_PHRASES = listOf(
+        "usb debugging",
+        "wireless debugging",
+        "wireless adb",
+        "usb debug",
+        "wireless debug"
+    )
+
+    fun isExcludedKeyword(keyword: String): Boolean {
+        val norm = keyword.trim().lowercase(Locale.ROOT)
+        if (norm in RETIRED_KEYWORDS) return true
+        val spaceNorm = norm.replace('-', ' ').replace('_', ' ').replace('+', ' ')
+            .replace(Regex("\\s+"), " ").trim()
+        return spaceNorm in RETIRED_KEYWORDS
+    }
+
+    fun buildExcludedDebuggingRanges(textLower: String): List<IntRange> {
+        if (textLower.isEmpty()) return emptyList()
+        val ranges = ArrayList<IntRange>()
+        for (phrase in EXCLUDED_DEBUGGING_PHRASES) {
+            var idx = 0
+            while (true) {
+                val found = textLower.indexOf(phrase, idx)
+                if (found < 0) break
+                val end = found + phrase.length
+                val leftOk = found == 0 || !textLower[found - 1].isLetterOrDigit()
+                val rightOk = end == textLower.length || !textLower[end].isLetterOrDigit()
+                if (leftOk && rightOk) {
+                    ranges.add(found until end)
+                }
+                idx = found + 1
+            }
+        }
+        return ranges
+    }
+
+    fun isCoveredOnlyByExcludedDebuggingPhrases(fullTextLower: String, matchedRule: String): Boolean {
+        val ruleNorm = matchedRule.trim().lowercase(Locale.ROOT)
+        if (ruleNorm.isEmpty()) return false
+        if (isExcludedKeyword(ruleNorm)) return true
+        val decodedLower = safeUrlDecode(fullTextLower, plusAsSpace = true).lowercase(Locale.ROOT)
+            .replace('-', ' ').replace('_', ' ')
+        val ranges = buildExcludedDebuggingRanges(decodedLower)
+        if (ranges.isEmpty()) return false
+        var idx = 0
+        var sawAny = false
+        while (true) {
+            val found = decodedLower.indexOf(ruleNorm, idx)
+            if (found < 0) break
+            val end = found + ruleNorm.length
+            val leftOk = found == 0 || !decodedLower[found - 1].isLetterOrDigit()
+            val rightOk = end == decodedLower.length || !decodedLower[end].isLetterOrDigit()
+            if (leftOk && rightOk) {
+                sawAny = true
+                if (ranges.none { it.first <= found && end <= it.last + 1 }) {
+                    return false
+                }
+            }
+            idx = found + 1
+        }
+        return sawAny
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val initStarted = AtomicBoolean(false)
@@ -178,8 +250,11 @@ object EncryptedBlocklistLoader {
         return out
     }
 
-    private fun decryptAssetLines(context: Context, assetName: String): List<String> {
-        val rawBytes = context.assets.open(assetName).use { it.readBytes() }
+    private fun decryptAssetLines(context: Context, assetName: String): List<String> =
+        context.assets.open(assetName).use { decryptLinesFromStream(it) }
+
+    fun decryptLinesFromStream(stream: java.io.InputStream): List<String> {
+        val rawBytes = stream.readBytes()
         if (rawBytes.size <= GCM_IV_LEN + 16) return emptyList()
 
         val iv = rawBytes.copyOfRange(0, GCM_IV_LEN)
@@ -450,7 +525,7 @@ object EncryptedBlocklistLoader {
         val customPhrases = ArrayList<String>()
         for (ck in customKeywords) {
             val clean = ck.trim().lowercase(Locale.ROOT)
-            if (clean.isEmpty() || clean in RETIRED_KEYWORDS) continue
+            if (clean.isEmpty() || isExcludedKeyword(clean)) continue
             when {
                 hasCjkOrKana(clean) -> if (clean in textLower) return clean
                 clean.any { !it.isLetterOrDigit() } -> customPhrases.add(clean)
@@ -460,7 +535,12 @@ object EncryptedBlocklistLoader {
 
         fun scanNormalized(candidateLower: String): String? {
             if (candidateLower.isEmpty()) return null
-            val safeRanges = buildWhitelistRanges(candidateLower, whitelist)
+            val excludedDebugRanges = buildExcludedDebuggingRanges(candidateLower)
+            val safeRanges = if (excludedDebugRanges.isEmpty()) {
+                buildWhitelistRanges(candidateLower, whitelist)
+            } else {
+                buildWhitelistRanges(candidateLower, whitelist) + excludedDebugRanges
+            }
 
             // 1. Token scan: exact single word, stem (-s/-es), and high-signal substring blocklist tokens
             var i = 0

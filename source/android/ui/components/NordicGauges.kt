@@ -1,5 +1,6 @@
 package com.blocker.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -15,6 +16,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -23,6 +25,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -71,24 +75,43 @@ fun BrandTopBar(
             fontWeight = FontWeight.SemiBold
         )
 
-        // Right live status pill with glowing 3D status dot
-        val pillBg = if (isProtected) Color(0xFF1E153D) else Color(0xFF241420)
-        val pillBorder = if (isProtected) Color(0xFF7C3AED).copy(alpha = 0.5f) else Color(0xFFF43F5E).copy(alpha = 0.4f)
+        // Right live status pill with smooth breathing status dot
+        val pillBg by animateColorAsState(
+            targetValue = if (isProtected) NordicColors.CardSurfaceSecondary else Color(0xFF1F131A),
+            animationSpec = tween(180),
+            label = "topbar_pill_bg"
+        )
+        val pillBorder by animateColorAsState(
+            targetValue = if (isProtected) NordicColors.ActiveBorder else Color(0xFFF43F5E).copy(alpha = 0.42f),
+            animationSpec = tween(180),
+            label = "topbar_pill_border"
+        )
         val dotColor = if (isProtected) Color(0xFF10B981) else Color(0xFFF43F5E)
         val statusText = if (isProtected) "Protected" else "Standby"
+        val pulseTransition = rememberInfiniteTransition(label = "status_dot_breath")
+        val dotAlpha by pulseTransition.animateFloat(
+            initialValue = 1.0f,
+            targetValue = if (isProtected) 0.42f else 1.0f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1400, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "dot_alpha"
+        )
 
         Row(
             modifier = Modifier
-                .clip(RoundedCornerShape(16.dp))
+                .clip(CircleShape)
                 .background(pillBg)
-                .border(1.dp, pillBorder, RoundedCornerShape(16.dp))
-                .padding(horizontal = 9.dp, vertical = 4.dp),
+                .border(1.dp, pillBorder, CircleShape)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Box(
                 modifier = Modifier
                     .size(6.dp)
+                    .alpha(dotAlpha)
                     .clip(CircleShape)
                     .background(dotColor)
             )
@@ -465,33 +488,44 @@ fun NordicSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val haptics = LocalHapticFeedback.current
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 24.dp else 2.dp,
-        animationSpec = tween(durationMillis = 150),
+        targetValue = if (checked) 22.dp else 2.dp,
+        animationSpec = tween(durationMillis = 180),
         label = "switch_thumb"
     )
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) NordicColors.AccentPrimary else NordicColors.CardSurfaceSecondary,
+        animationSpec = tween(durationMillis = 180),
+        label = "switch_track"
+    )
+    val trackBorder by animateColorAsState(
+        targetValue = if (checked) NordicColors.AccentSecondary.copy(alpha = 0.65f) else NordicColors.HairlineBorder,
+        animationSpec = tween(durationMillis = 180),
+        label = "switch_border"
+    )
 
-    val capsuleShape = RoundedCornerShape(13.dp)
+    val capsuleShape = CircleShape
 
     Box(
         modifier = modifier
-            .size(width = 48.dp, height = 26.dp)
+            .size(width = 46.dp, height = 26.dp)
             .clip(capsuleShape)
-            .background(if (checked) NordicColors.AccentPrimary else Color(0xFF0D0A1C))
-            .then(
-                if (!checked) Modifier.border(1.dp, NordicColors.TrackMuted, capsuleShape)
-                else Modifier
-            )
-            .clickable(enabled = enabled) { onCheckedChange(!checked) }
+            .background(trackColor)
+            .border(1.dp, trackBorder, capsuleShape)
+            .clickable(enabled = enabled) {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onCheckedChange(!checked)
+            }
             .padding(horizontal = 1.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(22.dp)
+                .size(20.dp)
                 .clip(CircleShape)
-                .background(if (checked) NordicColors.OnAccentPrimary else NordicColors.TextSecondary)
+                .background(if (checked) Color.White else NordicColors.TextSecondary)
         )
     }
 }

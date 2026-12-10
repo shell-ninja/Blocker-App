@@ -24,8 +24,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.res.painterResource
+import com.blocker.R
 import com.blocker.data.BlockerRepository
 import com.blocker.engine.tamper.AccessibilityPauseState
 import com.blocker.ui.components.*
@@ -35,6 +35,7 @@ import com.blocker.ui.theme.NordicColors
 fun HomeScreen(
     repo: BlockerRepository,
     onNavigateToFocus: () -> Unit = {},
+    onNavigateToProtectionBriefing: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -71,7 +72,6 @@ fun HomeScreen(
         if (distraction.blockFbReels) shieldCount++
         if (distraction.blockInstaReels) shieldCount++
         if (distraction.blockYtShorts) shieldCount++
-        if (distraction.blockIncognitoMode) shieldCount++
         if (distraction.enforceSafeSearchGuard) shieldCount++
         builtinCounts.first + builtinCounts.second + blockedAppsCount + domains.size + keywords.size + shieldCount
     }
@@ -80,7 +80,7 @@ fun HomeScreen(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 6.dp)
+            .padding(horizontal = 20.dp, vertical = 8.dp)
     ) {
         // Delay timer / confirmation banner
         if (protection.pendingUntil > 0L || protection.guardOpenUntil > 0L) {
@@ -93,14 +93,14 @@ fun HomeScreen(
             )
         }
 
-        // One-Tap Device Admin Recovery Alert (Release builds when Protection is active & Admin disabled)
-        if (!com.blocker.BuildConfig.DEBUG && (protection.isActive || repo.isInitialSetupActivated()) && !perms.deviceAdmin) {
+        // One-Tap Device Admin Recovery Alert (Protection active & Admin disabled in both Release & Debug)
+        if (protection.isActive && !perms.deviceAdmin) {
             Surface(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .clickable { repo.openPermissionSettings(context, "deviceAdmin") },
+                    .clickable { repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "home") },
                 color = Color(0xFFF59E0B).copy(alpha = 0.16f),
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f))
@@ -133,6 +133,85 @@ fun HomeScreen(
                     )
                 }
             }
+        }
+
+        // Lightweight Penalty Status Pill when Stage 4 Lockout, Total Focus, or Settings Lock is active (no cancel/bypass button)
+        var settingsLockRemMs by remember { mutableLongStateOf(0L) }
+        var phoneLockRemMs by remember { mutableLongStateOf(0L) }
+        var penaltyFocusRemMs by remember { mutableLongStateOf(0L) }
+        LaunchedEffect(protection.isActive) {
+            while (true) {
+                val nowEl = android.os.SystemClock.elapsedRealtime()
+                settingsLockRemMs = com.blocker.AccessibilityPenaltyController.getSettingsLockRemainingMs(context, nowEl)
+                phoneLockRemMs = com.blocker.AccessibilityPenaltyController.getPhoneLockRemainingMs(context, nowEl)
+                penaltyFocusRemMs = com.blocker.AccessibilityPenaltyController.getPenaltyFocusRemainingMs(context, nowEl)
+                if (settingsLockRemMs <= 0L && phoneLockRemMs <= 0L && penaltyFocusRemMs <= 0L) {
+                    kotlinx.coroutines.delay(3000L)
+                } else {
+                    kotlinx.coroutines.delay(1000L)
+                }
+            }
+        }
+        if (phoneLockRemMs > 0L || penaltyFocusRemMs > 0L || settingsLockRemMs > 0L) {
+            val statusText = when {
+                phoneLockRemMs > 0L -> {
+                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(phoneLockRemMs)
+                    "Stage 4 Phone Lockout Active: $compact left"
+                }
+                penaltyFocusRemMs > 0L -> {
+                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(penaltyFocusRemMs)
+                    "Stage 4 Total Focus Active: $compact left (All apps & system apps blocked)"
+                }
+                else -> {
+                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(settingsLockRemMs)
+                    "Settings Lock Active: $compact left"
+                }
+            }
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 12.dp),
+                color = Color(0xFF1A0F36),
+                shape = RoundedCornerShape(12.dp),
+                border = BorderStroke(1.dp, Color(0x668B5CF6))
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_lock_cyber),
+                        contentDescription = null,
+                        tint = Color(0xFFC4B5FD),
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Text(
+                        text = statusText,
+                        color = Color(0xFFEDE9FE),
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        val haptics = LocalHapticFeedback.current
+
+        // Compact Protection Mode Off status card — opens dedicated full-screen briefing page
+        if (!protection.isActive) {
+            ProtectionOffStatusCard(
+                onReviewAndActivate = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onNavigateToProtectionBriefing()
+                },
+                modifier = Modifier.padding(bottom = 14.dp)
+            )
         }
 
         // 1. Primary Hero 3D Master Protection Card
@@ -182,7 +261,7 @@ fun HomeScreen(
                             isFilteringPaused && protection.isActive -> "FILTERING PAUSED • $pauseFmt"
                             isDeviceOwner && protection.isActive -> "KERNEL LOCK • ACTIVE"
                             protection.isActive -> "MAXIMUM PROTECTION • ACTIVE"
-                            else -> "UNLOCKED"
+                            else -> "PROTECTION INACTIVE"
                         }
                         AnimatedContent(
                             targetState = statusLabel,
@@ -193,7 +272,7 @@ fun HomeScreen(
                                     .clip(RoundedCornerShape(6.dp))
                                     .background(
                                         when {
-                                            isFilteringPaused -> Color(0xFFF59E0B).copy(alpha = 0.2f)
+                                            isFilteringPaused && protection.isActive -> Color(0xFFF59E0B).copy(alpha = 0.2f)
                                             protection.isActive -> NordicColors.AccentPrimary.copy(alpha = 0.2f)
                                             else -> Color(0xFF2A1D42)
                                         }
@@ -203,7 +282,7 @@ fun HomeScreen(
                                 Text(
                                     text = labelText,
                                     color = when {
-                                        isFilteringPaused -> Color(0xFFFBBF24)
+                                        isFilteringPaused && protection.isActive -> Color(0xFFFBBF24)
                                         protection.isActive -> Color(0xFFC4B5FD)
                                         else -> NordicColors.TextSecondary
                                     },
@@ -220,12 +299,12 @@ fun HomeScreen(
                             text = when {
                                 isFilteringPaused && protection.isActive -> "Filtering Paused (10m)"
                                 protection.isActive -> "Maximum Protection"
-                                else -> "Protection Paused"
+                                else -> "Ready to Protect"
                             },
                             color = NordicColors.TextPrimary,
-                            fontSize = 18.sp,
+                            fontSize = 19.sp,
                             fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp
+                            letterSpacing = (-0.5).sp
                         )
                         Spacer(modifier = Modifier.height(2.dp))
                         val counts by repo.builtinBlocklistCounts.collectAsState()
@@ -233,7 +312,7 @@ fun HomeScreen(
                             text = when {
                                 isFilteringPaused && protection.isActive -> "Anti-tamper & uninstall protection active"
                                 protection.isActive -> "${counts.first} domains • ${counts.second} keywords encrypted"
-                                else -> "Shield is currently paused"
+                                else -> "Confirm the briefing card above to activate"
                             },
                             color = NordicColors.TextSecondary,
                             fontSize = 11.5.sp,
@@ -243,14 +322,15 @@ fun HomeScreen(
                     }
                 }
 
-                val haptics = LocalHapticFeedback.current
-                NordicSwitch(
-                    checked = protection.isActive,
-                    onCheckedChange = {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        repo.toggleProtection(it)
-                    }
-                )
+                if (protection.isActive) {
+                    NordicSwitch(
+                        checked = protection.isActive,
+                        onCheckedChange = {
+                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                            repo.toggleProtection(it)
+                        }
+                    )
+                }
             }
         }
 
@@ -267,14 +347,7 @@ fun HomeScreen(
                 ok = perms.accessibility,
                 onClick = {
                     if (!perms.accessibility) {
-                        com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
-                        com.blocker.MainActivity.isLaunchingExternal = true
-                        runCatching {
-                            context.startActivity(
-                                android.content.Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        }
+                        repo.openPermissionSettings(context, "accessibility", returnRoute = "home")
                     }
                 },
                 modifier = Modifier.weight(1f)
@@ -284,7 +357,7 @@ fun HomeScreen(
                 ok = perms.deviceAdmin,
                 onClick = {
                     if (!perms.deviceAdmin) {
-                        repo.openPermissionSettings(context, "deviceAdmin")
+                        repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "home")
                     }
                 },
                 modifier = Modifier.weight(1f)
@@ -292,7 +365,13 @@ fun HomeScreen(
             HealthPill(
                 label = "RAM Guard",
                 ok = com.blocker.DeviceOwnerController.isDeviceOwner(context) || batteryOk,
-                onClick = { com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context) },
+                onClick = {
+                    if (!batteryOk) {
+                        repo.openPermissionSettings(context, "battery", returnRoute = "home")
+                    } else {
+                        com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context, "home")
+                    }
+                },
                 modifier = Modifier.weight(1f)
             )
         }
@@ -587,7 +666,7 @@ fun HomeScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = !ok) { repo.openPermissionSettings(context, kind) }
+                        .clickable(enabled = !ok) { repo.openPermissionSettings(context, kind, returnRoute = "home") }
                         .padding(vertical = 7.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically
@@ -901,11 +980,11 @@ private fun HealthPill(
 
     Row(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
+            .clip(CircleShape)
             .background(bgColor)
-            .border(0.8.dp, borderColor, RoundedCornerShape(10.dp))
+            .border(0.8.dp, borderColor, CircleShape)
             .clickable { onClick() }
-            .padding(horizontal = 8.dp, vertical = 7.dp),
+            .padding(horizontal = 10.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center
     ) {
@@ -923,5 +1002,74 @@ private fun HealthPill(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1
         )
+    }
+}
+
+@Composable
+private fun ProtectionOffStatusCard(
+    onReviewAndActivate: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Elevated3DCard(
+        modifier = modifier.fillMaxWidth(),
+        contentPadding = PaddingValues(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                RaisedSquirclePedestal(size = 40.dp) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_shield_cyber),
+                        contentDescription = null,
+                        tint = NordicColors.AccentPrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Protection Mode is Off",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Review how protection works to activate it",
+                        color = NordicColors.TextSecondary,
+                        fontSize = 12.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+
+            Button(
+                onClick = onReviewAndActivate,
+                shape = RoundedCornerShape(12.dp),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = Color(0xFF7C4DFF),
+                    contentColor = Color.White
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(44.dp)
+            ) {
+                Text(
+                    text = "Review & Activate",
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(
+                    imageVector = CyberIcons.ChevronRight,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp)
+                )
+            }
+        }
     }
 }

@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.Bundle
 import android.os.PowerManager
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
@@ -23,6 +25,7 @@ import com.blocker.ui.theme.NordicColors
 import android.os.SystemClock
 
 enum class AllowedGrantType {
+    OVERLAY,
     USAGE_ACCESS,
     NOTIFICATION_LISTENER,
     DND_ACCESS,
@@ -50,10 +53,10 @@ object PermissionFlowTracker {
     @Volatile
     var grantExpiresAtElapsedMs: Long = 0L
 
-    fun beginFeatureGrant(type: AllowedGrantType, durationMs: Long = 60_000L) {
+    fun beginFeatureGrant(type: AllowedGrantType, durationMs: Long = 45_000L) {
         val now = SystemClock.elapsedRealtime()
         activeGrantType = type
-        grantExpiresAtElapsedMs = now + durationMs
+        grantExpiresAtElapsedMs = now + durationMs.coerceAtMost(45_000L)
         isLaunchingPermissionIntent = true
         MainActivity.isLaunchingExternal = true
         when (type) {
@@ -84,7 +87,12 @@ object PermissionFlowTracker {
      * HARD SECURITY BOUNDARY: Never whitelist Uninstall, PackageInstaller, Device Admin deactivation,
      * Blocker's Clear Data / Force Stop / App Info, Accessibility disable, Developer Options, or Date & Time screens.
      */
-    fun isAllowedGrantScreen(pkg: String, cls: String?, textSnapshot: String?): Boolean {
+    fun isAllowedGrantScreen(
+        pkg: String,
+        cls: String?,
+        textSnapshot: String?,
+        adminActive: Boolean = false
+    ): Boolean {
         if (!isGrantWindowActive()) return false
         val p = pkg.lowercase()
         val c = cls.orEmpty().lowercase()
@@ -92,7 +100,7 @@ object PermissionFlowTracker {
 
         // Hard block on sensitive system/tamper surfaces — regardless of activeGrantType
         if (p.contains("packageinstaller") || p.contains("uninstall")) return false
-        if ((c.contains("deviceadmin") && activeGrantType != AllowedGrantType.DEVICE_ADMIN) ||
+        if ((c.contains("deviceadmin") && (activeGrantType != AllowedGrantType.DEVICE_ADMIN || adminActive)) ||
             c.contains("uninstaller") || c.contains("development") ||
             c.contains("developeroptions") || c.contains("wirelessdebug") || c.contains("adb") ||
             c.contains("datetime") || c.contains("dateandtime") || c.contains("timezone") ||
@@ -103,7 +111,9 @@ object PermissionFlowTracker {
             t.contains("usb debugging") || t.contains("wireless debugging") ||
             t.contains("date & time") || t.contains("date and time") ||
             t.contains("set time automatically") || t.contains("automatic date") ||
-            t.contains("use blocker") || t.contains("app info")
+            t.contains("use blocker") || t.contains("stop blocker") ||
+            t.contains("turn off blocker") || t.contains("turning off blocker") ||
+            t.contains("app info")
         ) return false
 
         val isGrantHostPkg = p.contains("settings") || p.contains("permissioncontroller") ||
@@ -111,6 +121,8 @@ object PermissionFlowTracker {
         if (!isGrantHostPkg) return false
 
         return when (activeGrantType) {
+            AllowedGrantType.OVERLAY ->
+                c.contains("overlay") || t.contains("display over other apps") || t.contains("draw over other apps") || t.contains("appear on top")
             AllowedGrantType.USAGE_ACCESS ->
                 c.contains("usage") || t.contains("usage access")
             AllowedGrantType.NOTIFICATION_LISTENER ->
@@ -124,7 +136,7 @@ object PermissionFlowTracker {
             AllowedGrantType.LOCATION ->
                 p.contains("permissioncontroller") || c.contains("permission") || t.contains("location")
             AllowedGrantType.DEVICE_ADMIN ->
-                (c.contains("deviceadmin") || t.contains("activate")) && !t.contains("deactivate")
+                !adminActive && (c.contains("deviceadmin") || t.contains("activate")) && !t.contains("deactivate")
             null -> false
         }
     }
@@ -145,17 +157,23 @@ class MainActivity : ComponentActivity() {
     private lateinit var repo: BlockerRepository
 
     private fun isLeavingForAllowedSystemFlow(): Boolean =
-        PermissionFlowTracker.isLaunchingPermissionIntent || PermissionFlowTracker.isGrantWindowActive()
+        PermissionFlowTracker.isLaunchingPermissionIntent ||
+            PermissionFlowTracker.isGrantWindowActive() ||
+            (BlockerStore.studyActive(this) && StudyModeEmergencyState.isPhoneAllowedNow())
 
     private fun enforceRecentsExclusion() {
-        if (BuildConfig.DEBUG) return
+        val shouldExclude = ProtectionStateCache.isProtectionActiveNow(this)
         runCatching {
             val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            am?.appTasks?.forEach { it.setExcludeFromRecents(true) }
+            am?.appTasks?.forEach { it.setExcludeFromRecents(shouldExclude) }
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         enforceRecentsExclusion()
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -164,8 +182,10 @@ class MainActivity : ComponentActivity() {
         if (tab != null) {
             requestedTab = tab
         }
+        PermissionAutoReturnMonitor.handleAutoReturnIntent(intent)
 
         BlockerStore.autoClampStuckTimers(this)
+        ProtectionStateCache.ensureLoaded(this)
         repo = BlockerRepository(this)
 
         setContent {
@@ -191,8 +211,13 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         BlockerStore.autoClampStuckTimers(this)
-        PermissionFlowTracker.clearGrantWindow()
+        FocusStopController.reconcileIfExpired(this)
+        PermissionAutoReturnMonitor.handleHostActivityResumed(this)
         enforceRecentsExclusion()
+        if (BlockerStore.studyActive(this)) {
+            requestedTab = "focus"
+            StudyModeEmergencyState.onReturnedToBlocker(OemPackageResolver.isVoiceCallInProgressNow(this))
+        }
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? android.app.NotificationManager
         if (nm?.isNotificationPolicyAccessGranted == true) {
             PermissionFlowTracker.lastDndPermissionRequestMs = 0L
@@ -215,12 +240,21 @@ class MainActivity : ComponentActivity() {
         val tab = intent?.getStringExtra("tab")
         if (tab != null) {
             requestedTab = tab
+        } else if (intent?.getBooleanExtra("resume_study_mode", false) == true || BlockerStore.studyActive(this)) {
+            requestedTab = "focus"
+        }
+        PermissionAutoReturnMonitor.handleAutoReturnIntent(intent)
+        if (::repo.isInitialized) {
+            repo.refreshAll()
         }
     }
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (!BuildConfig.DEBUG && !isLeavingForAllowedSystemFlow() && BlockerStore.isInitialSetupActivated(this)) {
+        if (!BlockerStore.studyActive(this) &&
+            !isLeavingForAllowedSystemFlow() &&
+            ProtectionStateCache.isProtectionActiveNow(this)
+        ) {
             enforceRecentsExclusion()
             finishAndRemoveTask()
         }
@@ -228,10 +262,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onPause() {
         super.onPause()
-        if (!BuildConfig.DEBUG &&
-            !isChangingConfigurations &&
+        if (!isChangingConfigurations &&
+            !BlockerStore.studyActive(this) &&
             !isLeavingForAllowedSystemFlow() &&
-            BlockerStore.isInitialSetupActivated(this)
+            ProtectionStateCache.isProtectionActiveNow(this)
         ) {
             enforceRecentsExclusion()
             finishAndRemoveTask()
@@ -241,10 +275,10 @@ class MainActivity : ComponentActivity() {
     override fun onStop() {
         super.onStop()
         enforceRecentsExclusion()
-        if (!BuildConfig.DEBUG &&
-            !isChangingConfigurations &&
+        if (!isChangingConfigurations &&
+            !BlockerStore.studyActive(this) &&
             !isLeavingForAllowedSystemFlow() &&
-            BlockerStore.isInitialSetupActivated(this)
+            ProtectionStateCache.isProtectionActiveNow(this)
         ) {
             finishAndRemoveTask()
         }
@@ -252,8 +286,11 @@ class MainActivity : ComponentActivity() {
 
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
-        val isActivated = BlockerStore.isInitialSetupActivated(this)
-        if (BuildConfig.DEBUG || !isActivated || PermissionFlowTracker.isOnPermissionSetupScreen) {
+        if (BlockerStore.studyActive(this)) {
+            return
+        }
+        val isActivated = ProtectionStateCache.isProtectionActiveNow(this)
+        if (!isActivated || PermissionFlowTracker.isOnPermissionSetupScreen) {
             moveTaskToBack(true)
             return
         }

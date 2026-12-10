@@ -12,6 +12,7 @@ class MainApplication : Application() {
         DeviceOwnerController.applyMaxLockdown(this)
         BlockerStore.seedDefaultKeywordsMigration(this)
         EncryptedBlocklistLoader.initAsync(this)
+        com.blocker.data.AdultAppBlockEngine.initAsync(this)
         if (BlockerStore.set(this, "domains").isNotEmpty() || BlockerStore.set(this, "keywords").isNotEmpty()) {
             BlockerStore.syncBinaryBlocklist(this)
         }

@@ -18,10 +18,19 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import com.blocker.ProtectionRoutes
 import com.blocker.data.BlockerRepository
+import com.blocker.ui.components.AccentGlassColors
 import com.blocker.ui.components.BrandTopBar
 import com.blocker.ui.components.CyberIcons
 import com.blocker.ui.components.NordicTexturedScaffold
@@ -48,15 +57,73 @@ fun BlockerAppRoot(
     val securityLock by repo.securityLockState.collectAsState()
 
     var currentTab by remember { mutableStateOf(NavTab.HOME) }
+    var openDeviceOwnerSetup by remember { mutableStateOf(false) }
+    val navController = rememberNavController()
+    val navBackStackEntry by navController.currentBackStackEntryAsState()
+    val currentRoute = navBackStackEntry?.destination?.route ?: ProtectionRoutes.HOME
+    val fullScreenRoutes = remember {
+        setOf(
+            ProtectionRoutes.PROTECTION_BRIEFING,
+            ProtectionRoutes.PROTECTION_FINAL_CONFIRM
+        )
+    }
 
     LaunchedEffect(com.blocker.MainActivity.requestedTab) {
-        if (com.blocker.MainActivity.requestedTab == "focus") {
-            currentTab = NavTab.FOCUS
-            com.blocker.MainActivity.requestedTab = null
+        when (com.blocker.MainActivity.requestedTab) {
+            "focus" -> {
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
+                currentTab = NavTab.FOCUS
+                com.blocker.MainActivity.requestedTab = null
+            }
+            "device_owner" -> {
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
+                currentTab = NavTab.SETTINGS
+                openDeviceOwnerSetup = true
+                com.blocker.MainActivity.requestedTab = null
+            }
         }
     }
-    val isActivated = remember { repo.isInitialSetupActivated() }
-    var showOnboarding by remember { mutableStateOf(!isActivated) }
+    val permissionsDone = remember { repo.hasCompletedPermissions() }
+    var showOnboarding by remember { mutableStateOf(!permissionsDone) }
+
+    val autoReturnRoute by com.blocker.PermissionAutoReturnMonitor.pendingReturnRoute.collectAsState()
+    val grantedFeedback by com.blocker.PermissionAutoReturnMonitor.grantedFeedback.collectAsState()
+
+    LaunchedEffect(autoReturnRoute) {
+        val route = autoReturnRoute ?: return@LaunchedEffect
+        when (route) {
+            "onboarding" -> if (!repo.hasCompletedPermissions()) showOnboarding = true
+            "home" -> {
+                showOnboarding = false
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
+                currentTab = NavTab.HOME
+            }
+            "focus" -> {
+                showOnboarding = false
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
+                currentTab = NavTab.FOCUS
+            }
+            "apps" -> {
+                showOnboarding = false
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
+                currentTab = NavTab.APPS
+            }
+            "settings" -> {
+                showOnboarding = false
+                navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
+                currentTab = NavTab.SETTINGS
+            }
+        }
+        repo.refreshPermissions()
+        com.blocker.PermissionAutoReturnMonitor.consumePendingReturnRoute()
+    }
+
+    LaunchedEffect(grantedFeedback) {
+        if (grantedFeedback != null) {
+            kotlinx.coroutines.delay(2400L)
+            com.blocker.PermissionAutoReturnMonitor.clearGrantedFeedback()
+        }
+    }
 
     DisposableEffect(showOnboarding) {
         com.blocker.PermissionFlowTracker.isOnPermissionSetupScreen = showOnboarding
@@ -73,14 +140,13 @@ fun BlockerAppRoot(
 
     NordicTexturedScaffold(modifier = modifier) {
         Scaffold(
-            modifier = Modifier
-                .fillMaxSize()
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .imePadding(),
+            modifier = Modifier.fillMaxSize(),
             containerColor = Color.Transparent,
+            contentWindowInsets = WindowInsets(0, 0, 0, 0),
             bottomBar = {
-                if (!showOnboarding && !study.active && !isAppLocked) {
+                if (!showOnboarding && !study.active && !isAppLocked &&
+                    currentRoute !in fullScreenRoutes
+                ) {
                     CyberBottomNav(
                         selectedTab = currentTab,
                         onTabSelected = { currentTab = it },
@@ -89,51 +155,181 @@ fun BlockerAppRoot(
                 }
             }
         ) { innerPadding ->
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
+            Box(modifier = Modifier.fillMaxSize()) {
                 when {
                     isAppLocked -> {
-                        ParentLockScreen(repo = repo)
+                        ParentLockScreen(
+                            repo = repo,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(innerPadding)
+                        )
                     }
                     showOnboarding -> {
                         OnboardingScreen(
                             repo = repo,
                             onComplete = {
-                                repo.setOnboardingCompleted(true)
-                                repo.setInitialSetupActivated(true)
-                                repo.toggleProtection(true)
+                                repo.setCompletedPermissions(true)
                                 showOnboarding = false
-                            }
+                            },
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(innerPadding)
                         )
                     }
                     study.active -> {
-                        FocusScreen(repo = repo)
+                        FocusScreen(
+                            repo = repo,
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .statusBarsPadding()
+                                .navigationBarsPadding()
+                                .imePadding()
+                                .padding(innerPadding)
+                        )
                     }
                     else -> {
-                        Column(modifier = Modifier.fillMaxSize()) {
-                            BrandTopBar(
-                                isProtected = protection.isActive,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                            Box(modifier = Modifier.weight(1f)) {
-                                Crossfade(
-                                    targetState = currentTab,
-                                    animationSpec = tween(180),
-                                    label = "tab_crossfade"
-                                ) { tab ->
-                                    when (tab) {
-                                        NavTab.HOME -> HomeScreen(repo = repo, onNavigateToFocus = { currentTab = NavTab.FOCUS })
-                                        NavTab.FOCUS -> FocusScreen(repo = repo)
-                                        NavTab.APPS -> AppBlockerScreen(repo = repo)
-                                        NavTab.WEB -> BlocklistScreen(repo = repo)
-                                        NavTab.SETTINGS -> SettingsScreen(repo = repo)
+                        NavHost(
+                            navController = navController,
+                            startDestination = ProtectionRoutes.HOME,
+                            modifier = Modifier.fillMaxSize()
+                        ) {
+                            composable(ProtectionRoutes.HOME) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .statusBarsPadding()
+                                        .imePadding()
+                                        .padding(innerPadding)
+                                ) {
+                                    BrandTopBar(
+                                        isProtected = protection.isActive,
+                                        modifier = Modifier.fillMaxWidth()
+                                    )
+                                    Box(modifier = Modifier.weight(1f)) {
+                                        Crossfade(
+                                            targetState = currentTab,
+                                            animationSpec = tween(180),
+                                            label = "tab_crossfade"
+                                        ) { tab ->
+                                            when (tab) {
+                                                NavTab.HOME -> HomeScreen(
+                                                    repo = repo,
+                                                    onNavigateToFocus = { currentTab = NavTab.FOCUS },
+                                                    onNavigateToProtectionBriefing = {
+                                                        navController.navigate(ProtectionRoutes.PROTECTION_BRIEFING) {
+                                                            launchSingleTop = true
+                                                        }
+                                                    }
+                                                )
+                                                NavTab.FOCUS -> FocusScreen(repo = repo)
+                                                NavTab.APPS -> AppBlockerScreen(repo = repo)
+                                                NavTab.WEB -> BlocklistScreen(repo = repo)
+                                                NavTab.SETTINGS -> SettingsScreen(
+                                                    repo = repo,
+                                                    openDeviceOwnerSetup = openDeviceOwnerSetup,
+                                                    onDeviceOwnerSetupConsumed = { openDeviceOwnerSetup = false }
+                                                )
+                                            }
+                                        }
                                     }
                                 }
                             }
+
+                            composable(ProtectionRoutes.PROTECTION_BRIEFING) {
+                                ProtectionBriefingScreen(
+                                    onBack = { navController.popBackStack() },
+                                    onContinue = {
+                                        navController.navigate(ProtectionRoutes.PROTECTION_FINAL_CONFIRM) {
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onSetupDeviceOwnerFirst = {
+                                        navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
+                                        openDeviceOwnerSetup = true
+                                        currentTab = NavTab.SETTINGS
+                                    }
+                                )
+                            }
+
+                            composable(ProtectionRoutes.PROTECTION_FINAL_CONFIRM) {
+                                ProtectionFinalConfirmScreen(
+                                    onConfirm = {
+                                        repo.activateProtectionMode()
+                                        currentTab = NavTab.HOME
+                                        navController.navigate(ProtectionRoutes.HOME) {
+                                            popUpTo(ProtectionRoutes.HOME) { inclusive = true }
+                                            launchSingleTop = true
+                                        }
+                                    },
+                                    onQuit = {
+                                        // Leaves isProtectionActive == false; Activity finished inside screen
+                                    },
+                                    onBack = { navController.popBackStack() }
+                                )
+                            }
                         }
+                    }
+                }
+            }
+        }
+
+        AnimatedVisibility(
+            visible = grantedFeedback != null,
+            enter = fadeIn(tween(180)) + slideInVertically(tween(200)) { -it },
+            exit = fadeOut(tween(180)) + slideOutVertically(tween(180)) { -it },
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .statusBarsPadding()
+                .padding(horizontal = 16.dp, vertical = 10.dp)
+        ) {
+            grantedFeedback?.let { feedback ->
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(AccentGlassColors.CardFillGradient)
+                        .background(AccentGlassColors.SpecularTopSheen)
+                        .border(1.dp, AccentGlassColors.RefinedRimBorder, RoundedCornerShape(16.dp))
+                        .clickable { com.blocker.PermissionAutoReturnMonitor.clearGrantedFeedback() }
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(28.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(Color(0x2E10B981))
+                            .border(1.dp, Color(0x666EE7B7), RoundedCornerShape(9.dp)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = CyberIcons.Check,
+                            contentDescription = null,
+                            tint = Color(0xFF6EE7B7),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
+                    Column {
+                        Text(
+                            text = "${feedback.permissionType.displayName} Granted",
+                            color = AccentGlassColors.Title,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Returned to Blocker",
+                            color = AccentGlassColors.Caption,
+                            fontSize = 11.sp
+                        )
                     }
                 }
             }
@@ -151,17 +347,17 @@ fun CyberBottomNav(
     val dockBorder = remember {
         Brush.verticalGradient(
             listOf(
-                Color(0xFFA78BFA).copy(alpha = 0.50f),
-                Color(0xFF3B2B6E).copy(alpha = 0.25f),
-                Color(0xFF05030A).copy(alpha = 0.90f)
+                Color.White.copy(alpha = 0.09f),
+                Color.White.copy(alpha = 0.04f)
             )
         )
     }
     val dockBg = remember {
         Brush.verticalGradient(
-            listOf(Color(0xFF1B1438), Color(0xFF100B24), Color(0xFF080514))
+            listOf(NordicColors.CardSurfaceHero.copy(alpha = 0.96f), NordicColors.CardSurface.copy(alpha = 0.98f))
         )
     }
+    val haptics = LocalHapticFeedback.current
 
     Box(
         modifier = modifier
@@ -207,7 +403,10 @@ fun CyberBottomNav(
                     modifier = Modifier
                         .weight(1f)
                         .clip(RoundedCornerShape(16.dp))
-                        .clickable { onTabSelected(tab) }
+                        .clickable {
+                            haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onTabSelected(tab)
+                        }
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {

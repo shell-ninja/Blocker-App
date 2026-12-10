@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.BroadcastReceiver
@@ -44,6 +45,9 @@ class BlockerForegroundService : Service {
         const val NOTIFICATION_ID = 1001
         const val UPDATE_NOTIFICATION_ID = 1002
         const val TAMPER_NOTIFICATION_ID = 1003
+        const val RECOVERY_CHANNEL_ID = "blocker_tamper_recovery"
+        const val RECOVERY_NOTIFICATION_ID = 1004
+        const val TAMPER_RECOVERY_INTERVAL_MS = 15_000L
 
         val BANKING_PACKAGES = setOf(
             "com.bKash.customerapp",
@@ -95,15 +99,16 @@ class BlockerForegroundService : Service {
                 Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
                     MonotonicClockGuard.checkpointAll(this@BlockerForegroundService)
+                    TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this@BlockerForegroundService)
                     DeviceOwnerController.applyMaxLockdown(this@BlockerForegroundService)
-                    if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this@BlockerForegroundService)) {
-                        TamperGuardPolicy.enforceAdbOffViaSecureSettings(this@BlockerForegroundService, forceWrite = true)
-                    }
+                    DebuggingEnforcementController.enforceOnTimerExpiryOrLock(this@BlockerForegroundService)
+                    checkStandardModeTamperRecovery()
                 }
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
                     MonotonicClockGuard.checkpointAll(this@BlockerForegroundService, fromShutdown = true)
                     TamperCurtainOverlay.dismissImmediately(this@BlockerForegroundService)
+                    AccessibilityToggleMuteOverlay.hide()
                 }
             }
         }
@@ -123,8 +128,9 @@ class BlockerForegroundService : Service {
         super.onCreate()
         SystemExemptions.init(this)
         MonotonicClockGuard.onBootCompleted(this)
+        TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this)
         DeviceOwnerController.applyMaxLockdown(this)
-        if (TamperGuardPolicy.isDebuggingOrTimeLockActive(this)) {
+        if (TamperGuardPolicy.isDebuggingLockActive(this)) {
             TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
         }
         createNotificationChannel()
@@ -145,8 +151,9 @@ class BlockerForegroundService : Service {
         runCatching { updateExecutor.shutdownNow() }
         runCatching { watchdogExecutor.shutdownNow() }
         runCatching { FocusNotificationManager.cancelTimer(this) }
+        runCatching { clearTamperRecoveryNotification() }
         super.onDestroy()
-        if (BlockerStore.active(this)) {
+        if (ProtectionStateCache.isProtectionActiveNow(this)) {
             start(this)
         }
     }
@@ -198,15 +205,34 @@ class BlockerForegroundService : Service {
     }
 
     @Volatile private var lastPrayerDndSyncElapsed = 0L
+    @Volatile private var lastTamperRecoveryCheckElapsed = 0L
+    @Volatile private var wasTamperInterruptedEpisode = false
     @Volatile private var wasSessionActiveForNotif = false
 
     private fun startWatchdog() {
         stopWatchdog()
         watchdogFuture = watchdogExecutor.scheduleWithFixedDelay({
             val elapsed = android.os.SystemClock.elapsedRealtime()
+            if (isScreenInteractive && (elapsed - lastTamperRecoveryCheckElapsed) >= TAMPER_RECOVERY_INTERVAL_MS) {
+                lastTamperRecoveryCheckElapsed = elapsed
+                runCatching { checkStandardModeTamperRecovery() }
+            }
             if (elapsed - lastPrayerDndSyncElapsed >= 1000L) {
                 lastPrayerDndSyncElapsed = elapsed
                 runCatching { MonotonicClockGuard.checkpointAll(this) }
+                runCatching { AccessibilityPenaltyController.reconcile(this, elapsed) }
+                runCatching { TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this) }
+                runCatching { TamperGuardPolicy.isAdbSetupWindowActive(this) }
+                runCatching {
+                    if (TamperGuardPolicy.isDebuggingLockActive(this) &&
+                        DebuggingEnforcementController.isAnyDebuggingOn(this) &&
+                        !BlockerAccessibilityService.isAutoDisableAdbModeActive() &&
+                        !DebuggingEnforcementController.shouldTemporarilyAllowDeveloperOptionsForShutoff(this) &&
+                        !TamperCurtainOverlay.isCurrentlyShowing()
+                    ) {
+                        DebuggingEnforcementController.enforceDebuggingShutdown(this, forceAutoDisableRetry = false)
+                    }
+                }
                 runCatching { BlockerStore.syncPrayerAutoDnd(this) }
                 runCatching { FocusNotificationManager.onTick(this) }
                 runCatching {
@@ -248,10 +274,13 @@ class BlockerForegroundService : Service {
 
         // High-priority anti-tamper watchdog (Layer 1 & 2 fallback):
         // Guarded strictly against active curtain, 1800ms cooldown, and stale UsageStatsManager history.
-        val lockActive = !BuildConfig.DEBUG && TamperGuardPolicy.isDebuggingOrTimeLockActive(this) &&
-            !DeviceOwnerController.isActiveMaxLockdown(this)
-        if (lockActive && (TamperGuardPolicy.isSettingsPackage(pkg) || pkg == "com.android.systemui")) {
-            TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+        val isOwner = DeviceOwnerController.isDeviceOwner(this)
+        val timeLockActive = !isOwner && TamperGuardPolicy.isTimeLockActive(this)
+        val dbgLockActive = !isOwner && TamperGuardPolicy.isDebuggingLockActive(this)
+        if ((timeLockActive || dbgLockActive) && (TamperGuardPolicy.isSettingsPackage(pkg) || pkg == "com.android.systemui")) {
+            if (dbgLockActive) {
+                TamperGuardPolicy.enforceAdbOffViaSecureSettings(this, forceWrite = true)
+            }
 
             val svc = BlockerAccessibilityService.instance
             val liveRootPkg = svc?.getLiveRootWindowPackage()
@@ -264,13 +293,8 @@ class BlockerForegroundService : Service {
             }
 
             if (!blockedByCurtainOrCooldown && !staleUsageStats) {
-                val isVerifiedSettings = pkg.trim().lowercase(java.util.Locale.ROOT) in setOf(
-                    "com.android.settings", "com.transsion.settings", "com.transsion.appmanager",
-                    "com.samsung.android.settings", "com.miui.settings", "com.coloros.settings",
-                    "com.oplus.settings", "com.vivo.settings", "com.huawei.settings",
-                    "com.oneplus.settings", "com.google.android.settings.intelligence"
-                )
-                if (isVerifiedSettings && TamperGuardPolicy.isDateTimeClassName(topCls)) {
+                val isVerifiedSettings = ScopedTamperGuard.isVerifiedSettingsPackage(pkg)
+                if (timeLockActive && isVerifiedSettings && TamperGuardPolicy.isDateTimeClassName(topCls)) {
                     if (svc != null) {
                         svc.triggerWatchdogDateTimeBlock(topCls)
                     } else {
@@ -287,8 +311,9 @@ class BlockerForegroundService : Service {
                     }
                     return
                 }
-                if (TamperGuardPolicy.isDevOrDebuggingClassName(topCls) &&
-                    !BlockerAccessibilityService.isAutoDisableAdbModeActive()
+                if (dbgLockActive && TamperGuardPolicy.isDevOrDebuggingClassName(topCls) &&
+                    !BlockerAccessibilityService.isAutoDisableAdbModeActive() &&
+                    !DebuggingEnforcementController.shouldTemporarilyAllowDeveloperOptionsForShutoff(this)
                 ) {
                     if (svc != null) {
                         svc.triggerWatchdogDevOrDebuggingBlock(topCls)
@@ -309,7 +334,13 @@ class BlockerForegroundService : Service {
             }
         }
 
-        if (SystemExemptions.isNeverBlockPackage(this, pkg)) return
+        val isStage4FocusActive = AccessibilityPenaltyController.isStrictPenaltyFocusActive(this)
+        val isExemptForWatchdog = if (isStage4FocusActive) {
+            OemPackageResolver.isStage4FocusExemptPackage(this, pkg)
+        } else {
+            SystemExemptions.isNeverBlockPackage(this, pkg)
+        }
+        if (isExemptForWatchdog) return
 
         // 1. Focus Mode Watchdog Enforcement (Immediate fallback even if accessibility is interrupted)
         if (FocusEnforcer.inspectWatchdogForeground(this, pkg)) {
@@ -436,6 +467,87 @@ class BlockerForegroundService : Service {
         }
     }
 
+    private fun checkStandardModeTamperRecovery() {
+        val guardUnlockedOrOff = DeviceOwnerController.isDeviceOwner(this) ||
+            !ProtectionStateCache.isProtectionActiveNow(this) ||
+            !BlockerStore.active(this) ||
+            BlockerStore.guardOpen(this, "protection") ||
+            BlockerStore.guardOpen(this, "shield")
+
+        if (guardUnlockedOrOff) {
+            wasTamperInterruptedEpisode = false
+            clearTamperRecoveryNotification()
+            return
+        }
+
+        val cr = contentResolver
+        val a11yMasterOn = runCatching {
+            Settings.Secure.getInt(cr, Settings.Secure.ACCESSIBILITY_ENABLED, 0) == 1
+        }.getOrDefault(false)
+        val enabledServices = runCatching {
+            Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
+        }.getOrDefault("")
+        val isA11yActive = a11yMasterOn && enabledServices.contains(packageName)
+
+        val dpm = getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
+        val isAdminActive = runCatching {
+            dpm?.isAdminActive(DeviceOwnerHelper.getAdminComponent(this)) == true
+        }.getOrDefault(false)
+
+        if (!isA11yActive || !isAdminActive) {
+            if (!wasTamperInterruptedEpisode) {
+                wasTamperInterruptedEpisode = true
+                BlockerStore.incr(this, "tamper")
+            }
+            showTamperRecoveryNotification()
+        } else {
+            wasTamperInterruptedEpisode = false
+            clearTamperRecoveryNotification()
+        }
+    }
+
+    private fun showTamperRecoveryNotification() {
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            val launchIntent = (packageManager.getLaunchIntentForPackage(packageName)
+                ?: Intent(this, MainActivity::class.java)).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                putExtra("open_restore_permissions", true)
+            }
+            val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            } else {
+                PendingIntent.FLAG_UPDATE_CURRENT
+            }
+            val pi = PendingIntent.getActivity(this, RECOVERY_NOTIFICATION_ID, launchIntent, flags)
+            val isBn = BlockerStore.popupLanguage(this) == "bn"
+            val title = if (isBn) "সুরক্ষা বিঘ্নিত হয়েছে" else "Protection Interrupted"
+            val message = if (isBn) {
+                "সুরক্ষা টেম্পার শনাক্ত হয়েছে — অবিলম্বে ব্লকার পুনরুদ্ধার করতে ট্যাপ করুন"
+            } else {
+                "Protection Tamper Detected — Tap to restore Blocker immediately"
+            }
+            val builder = NotificationCompat.Builder(this, RECOVERY_CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_lock_cyber)
+                .setContentTitle(title)
+                .setContentText(message)
+                .setStyle(NotificationCompat.BigTextStyle().bigText(message))
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setOnlyAlertOnce(true)
+                .setContentIntent(pi)
+            nm.notify(RECOVERY_NOTIFICATION_ID, builder.build())
+        }
+    }
+
+    private fun clearTamperRecoveryNotification() {
+        runCatching {
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            nm.cancel(RECOVERY_NOTIFICATION_ID)
+        }
+    }
+
     private fun checkAndNotifyIfAccessibilityDisabled() {
         runCatching {
             val cr = contentResolver
@@ -488,7 +600,7 @@ class BlockerForegroundService : Service {
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         super.onTaskRemoved(rootIntent)
-        if (BlockerStore.active(this)) {
+        if (ProtectionStateCache.isProtectionActiveNow(this)) {
             start(this)
         }
     }
@@ -536,6 +648,16 @@ class BlockerForegroundService : Service {
                     description = "Notifications for new releases and updates."
                 }
                 nm.createNotificationChannel(updateChannel)
+            }
+            if (nm.getNotificationChannel(RECOVERY_CHANNEL_ID) == null) {
+                val recoveryChannel = NotificationChannel(
+                    RECOVERY_CHANNEL_ID,
+                    "Protection Recovery Alerts",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Alerts if Blocker permissions are disabled while Protection Mode is active."
+                }
+                nm.createNotificationChannel(recoveryChannel)
             }
         }
     }

@@ -46,7 +46,16 @@ import java.util.Locale
 import java.util.concurrent.Executors
 
 /** Keywords this app used to ship. They are dropped from saved lists without the delay timer. */
-private val RETIRED_KEYWORDS = setOf("usb debugging", "oem unlocking", "oem unlock", "bare")
+private val RETIRED_KEYWORDS = setOf(
+    "usb debugging",
+    "wireless debugging",
+    "wireless adb",
+    "usb debug",
+    "wireless debug",
+    "oem unlocking",
+    "oem unlock",
+    "bare"
+)
 
 data class PasswordRuleCheck(
     val minLength: Boolean,
@@ -397,8 +406,8 @@ object BlockerStore {
     val DISPLAY_VERSION: String get() = BuildConfig.VERSION_NAME
     val BUILD_NUMBER: Int get() = BuildConfig.VERSION_CODE
     const val NOTIFICATION_ID_BANKING_MODE = 1005
-    const val DAY_MS = 86_400_000L
-    const val DEBUG_UNLOCK_DURATION_MS = 3000L
+    const val DAY_MS = BuildPolicyConfig.RELEASE_UNLOCK_COOLDOWN_MS
+    const val DEBUG_UNLOCK_DURATION_MS = BuildPolicyConfig.DEBUG_UNLOCK_COOLDOWN_MS
     const val GUARD_WINDOW_MS = 10 * 60_000L
 
     fun isTimerDebug(): Boolean = try {
@@ -407,11 +416,8 @@ object BlockerStore {
         false
     }
 
-    fun resolveUnlockDelayDurationMs(c: Context? = null): Long = try {
-        if (isTimerDebug()) BuildConfig.DEBUG_UNLOCK_DURATION_MS else DAY_MS
-    } catch (_: Throwable) {
-        if (isTimerDebug()) DEBUG_UNLOCK_DURATION_MS else DAY_MS
-    }
+    fun resolveUnlockDelayDurationMs(c: Context? = null): Long =
+        BuildPolicyConfig.unlockCooldownMs(isTimerDebug())
 
     fun prefs(c: Context): SharedPreferences =
         c.applicationContext.getSharedPreferences("blocker_store", Context.MODE_PRIVATE)
@@ -464,11 +470,12 @@ object BlockerStore {
         val computed = computeIntegrityHmac(c)
         if (savedHmac != computed) {
             incr(c, "tamper")
+            ProtectionStateCache.setProtectionActive(c, true)
             val editor = p.edit()
             editor.putBoolean("active", true)
             editor.putBoolean("shield", true)
             p.all.keys.filter { it.startsWith("open_") }.forEach { editor.remove(it) }
-            editor.apply()
+            editor.commit()
             updateIntegrityHmac(c)
             cachedIntegrityValid = false
             return false
@@ -567,9 +574,10 @@ object BlockerStore {
     }
 
     fun active(c: Context): Boolean {
+        ProtectionStateCache.ensureLoaded(c)
         verifyIntegrity(c)
         checkAndApplyExpiredDelayTimers(c)
-        return prefs(c).getBoolean("active", false)
+        return ProtectionStateCache.isProtectionActiveNow(c)
     }
 
     fun shield(c: Context): Boolean {
@@ -632,12 +640,12 @@ object BlockerStore {
         val current = prefs(c).getLong("pending_focus_unlock", 0L)
         if (getTimerRemainingMs(c, "pending_focus_unlock", current) > 0L) return
         val projected = MonotonicClockGuard.startTimer(c, "pending_focus_unlock", durationMs)
-        prefs(c).edit().putLong("pending_focus_unlock", projected).apply()
+        prefs(c).edit().putLong("pending_focus_unlock", projected).commit()
         updateIntegrityHmac(c)
     }
     fun cancelPendingFocusUnlock(c: Context) {
         MonotonicClockGuard.cancelTimer(c, "pending_focus_unlock")
-        prefs(c).edit().remove("pending_focus_unlock").apply()
+        prefs(c).edit().remove("pending_focus_unlock").commit()
         updateIntegrityHmac(c)
     }
 
@@ -724,21 +732,31 @@ object BlockerStore {
     }
 
     fun delayDays(c: Context): Int = 1
-    // Live 3-second in debug builds, strict 24-hour waiting period in production
+    // Strict 5-second cooldown in debug builds, strict 24-hour waiting period in production
     fun delayMs(c: Context): Long = resolveUnlockDelayDurationMs(c)
 
-    fun isOnboardingCompleted(c: Context): Boolean =
-        prefs(c).getBoolean("onboarding_completed", false)
+    fun ensureDeferredProtectionMigration(c: Context) {
+        ProtectionStateCache.ensureLoaded(c)
+    }
+
+    fun hasCompletedPermissions(c: Context): Boolean =
+        ProtectionStateCache.hasCompletedPermissionsNow(c)
+
+    fun setCompletedPermissions(c: Context, completed: Boolean) {
+        ProtectionStateCache.setHasCompletedPermissions(c, completed)
+    }
+
+    fun isOnboardingCompleted(c: Context): Boolean = hasCompletedPermissions(c)
 
     fun setOnboardingCompleted(c: Context, completed: Boolean) {
-        prefs(c).edit().putBoolean("onboarding_completed", completed).apply()
+        setCompletedPermissions(c, completed)
     }
 
     fun isInitialSetupActivated(c: Context): Boolean =
-        prefs(c).getBoolean("initial_setup_activated", false) || (isOnboardingCompleted(c) && prefs(c).getBoolean("active", false))
+        ProtectionStateCache.isProtectionActiveNow(c)
 
     fun setInitialSetupActivated(c: Context, activated: Boolean) {
-        prefs(c).edit().putBoolean("initial_setup_activated", activated).apply()
+        ProtectionStateCache.setProtectionActive(c, activated)
     }
 
     // --- Parental Security & App Lock ---
@@ -783,9 +801,21 @@ object BlockerStore {
         val bytes = md.digest(input.toByteArray(Charsets.UTF_8))
         return bytes.joinToString("") { "%02x".format(it) }
     }
-    fun set(c: Context, key: String): Set<String> = prefs(c).getStringSet(key, emptySet())?.toSet() ?: emptySet()
+    fun set(c: Context, key: String): Set<String> {
+        val raw = prefs(c).getStringSet(key, emptySet())?.toSet() ?: emptySet()
+        return if (key == "keywords") {
+            raw.filterNot { it.trim().lowercase(java.util.Locale.ROOT) in RETIRED_KEYWORDS }.toSet()
+        } else {
+            raw
+        }
+    }
     fun putSet(c: Context, key: String, v: Set<String>) {
-        prefs(c).edit().putStringSet(key, v).apply()
+        val cleaned = if (key == "keywords") {
+            v.filterNot { it.trim().lowercase(java.util.Locale.ROOT) in RETIRED_KEYWORDS }.toSet()
+        } else {
+            v
+        }
+        prefs(c).edit().putStringSet(key, cleaned).apply()
         if (key == "domains" || key == "keywords") {
             syncBinaryBlocklist(c)
         }
@@ -862,8 +892,9 @@ object BlockerStore {
     private fun inWindow(start: Int, end: Int, now: Int): Boolean =
         if (start == end) false else if (start < end) now in start until end else now >= start || now < end
 
-    fun scheduleIsActiveNow(s: FocusSchedule, c: Context? = null): Boolean = s.isRunningAt()
-    fun anyScheduleActiveNow(c: Context) = schedules(c).any { it.isRunningAt() }
+    fun scheduleIsActiveNow(s: FocusSchedule, c: Context? = null): Boolean =
+        s.isRunningAt() && (c == null || !FocusStopController.isScheduleSkippedNow(c, s.id))
+    fun anyScheduleActiveNow(c: Context) = schedules(c).any { scheduleIsActiveNow(it, c) }
 
     // ---- Prayer Time (Salah) Focus Mode: 5 daily prayers + Friday Jumu'ah override ----
     fun prayerSlots(c: Context): List<PrayerSlot> = runCatching {
@@ -973,19 +1004,24 @@ object BlockerStore {
     }
 
     fun startQuickFocusTimer(c: Context, durationMs: Long): Long {
+        FocusStopController.reconcileIfExpired(c)
+        if (focusActive(c) || focusRemainingMs(c) > 0L) {
+            return focusUntil(c)
+        }
         val projected = MonotonicClockGuard.startTimer(c, "focus_until", durationMs)
-        prefs(c).edit().putLong("focus_until", projected).apply()
+        prefs(c).edit().putLong("focus_until", projected).commit()
         updateIntegrityHmac(c)
         return projected
     }
 
     fun clearQuickFocusTimer(c: Context) {
         MonotonicClockGuard.cancelTimer(c, "focus_until")
-        prefs(c).edit().putLong("focus_until", 0L).apply()
+        prefs(c).edit().putLong("focus_until", 0L).commit()
         updateIntegrityHmac(c)
     }
 
     fun focusActive(c: Context): Boolean {
+        FocusStopController.reconcileIfExpired(c)
         val fUntil = focusUntil(c)
         val manualActive = fUntil > 0L && getTimerRemainingMs(c, "focus_until", fUntil, 30L * DAY_MS) > 0L
         val schedActive = anyScheduleActiveNow(c)
@@ -994,10 +1030,11 @@ object BlockerStore {
     }
 
     fun focusRemainingMs(c: Context): Long = runCatching {
+        FocusStopController.reconcileIfExpired(c)
         val fUntil = focusUntil(c)
         val untilMs = if (fUntil > 0L) getTimerRemainingMs(c, "focus_until", fUntil, 30L * DAY_MS) else 0L
         val schedMs = schedules(c)
-            .filter { it.isRunningAt() }
+            .filter { scheduleIsActiveNow(it, c) }
             .map { it.getRemainingMillisNow() }
             .maxOrNull() ?: 0L
         val prayerMs = prayerRemainingMs(c)
@@ -1006,7 +1043,7 @@ object BlockerStore {
 
     /** Returns the union of allowed apps configured for all schedules currently active. */
     fun scheduleAllowedApps(c: Context): Set<String> {
-        val active = schedules(c).filter { it.isRunningAt() }
+        val active = schedules(c).filter { scheduleIsActiveNow(it, c) }
         val set = mutableSetOf<String>()
         for (s in active) {
             set.addAll(s.allowedPackages)
@@ -1060,6 +1097,7 @@ object BlockerStore {
     fun studyBreakMinutes(c: Context): Int = prefs(c).getInt("study_break_minutes", 5)
 
     fun startStudy(c: Context, focusMinutes: Int, breakMinutes: Int, totalRounds: Int) {
+        StudyModeEmergencyState.resetOnStudyStart()
         val fm = focusMinutes.coerceIn(1, 180)
         val bm = breakMinutes.coerceIn(0, 60)
         val rounds = totalRounds.coerceIn(1, 12)
@@ -1081,6 +1119,7 @@ object BlockerStore {
     }
 
     fun endStudySession(c: Context) {
+        StudyModeEmergencyState.resetOnStudyEnd()
         MonotonicClockGuard.cancelTimer(c, "study_until")
         prefs(c).edit()
             .putBoolean("study_active", false)
@@ -1360,9 +1399,11 @@ object BlockerStore {
             .apply()
     }
 
-    fun blockIncognitoMode(c: Context): Boolean = prefs(c).getBoolean("block_incognito_mode", true)
-    fun setBlockIncognitoMode(c: Context, enabled: Boolean) =
-        prefs(c).edit().putBoolean("block_incognito_mode", enabled).apply()
+    // Incognito/Private browsing blocking is removed; ignore any legacy persisted preference safely.
+    @Suppress("UNUSED_PARAMETER")
+    fun blockIncognitoMode(c: Context): Boolean = false
+    @Suppress("UNUSED_PARAMETER")
+    fun setBlockIncognitoMode(c: Context, enabled: Boolean) = Unit
 
     fun enforceSafeSearchGuard(c: Context): Boolean = prefs(c).getBoolean("enforce_safesearch_guard", true)
     fun setEnforceSafeSearchGuard(c: Context, enabled: Boolean) =

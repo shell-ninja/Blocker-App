@@ -147,7 +147,7 @@ fun BlocklistScreen(
                             fontWeight = FontWeight.Bold
                         )
                         Text(
-                            text = "Zero-VPN privacy tab and search thumbnail protection",
+                            text = "Strict SafeSearch and harmful query protection",
                             color = NordicColors.TextSecondary,
                             fontSize = 12.sp
                         )
@@ -157,20 +157,7 @@ fun BlocklistScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Row A: Incognito & Private Tab Blocker
-            WebShieldRow(
-                title = "Incognito & Private Tab Blocker",
-                subtitle = "Automatically closes Incognito, Private, and Secret tabs across all browsers",
-                icon = CyberIcons.EyeOff,
-                checked = distraction.blockIncognitoMode,
-                pendingUnlockUntil = distraction.pendingUnlocks["block_incognito_mode"] ?: 0L,
-                onCancelUnlock = { repo.cancelDistractionUnlock("block_incognito_mode") },
-                onCheckedChange = { repo.toggleDistraction("block_incognito_mode", it) }
-            )
-
-            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
-
-            // Row B: SafeSearch & Query Guard
+            // SafeSearch & Query Guard
             WebShieldRow(
                 title = "SafeSearch & Query Guard",
                 subtitle = "Enforces strict SafeSearch and blocks unfiltered adult search queries",

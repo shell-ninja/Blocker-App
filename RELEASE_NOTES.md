@@ -6,9 +6,28 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ## v1.0.7.2 (Current Release)
 
-**Release Date:** December 3, 2026  
+**Release Date:** December 8, 2026  
 **Version:** 1.0.7.2  
-**Build:** `versionCode`: `1007361` debug / `1107361` release (`versionName`: `"1.0.7.2"`)
+**Build:** `versionCode`: `1007387` debug / `1107387` release (`versionName`: `"1.0.7.2"`)  
+**Release SHA-256:** `75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5` (**0 detections** on VirusTotal)
+
+### Final Release Highlights:
+- **Universal Unchangeable SafeSearch & Browser Policy Lock (`SafeSearchGuard`, `DeviceOwnerController`):**
+  - Enforces strict SafeSearch parameters across all allowed browsers (`Google`, `Bing`, `DuckDuckGo`, `Brave Search`, `Yahoo`, `Yandex`, `Ecosia`, and `Qwant`) with 3,000 ms per-query anti-loop protection, silent rewrites when absent, and a `"SafeSearch Enforced"` HUD when explicitly relaxed.
+  - Blocks SafeSearch settings URLs (including `Startpage` and `Qwant`), in-page SafeSearch Filter/Blur/Off pickers and `"SafeSearch is off"` banners across `Vivaldi`, `Brave`, `Opera`, `Firefox`, `Chrome`, `Edge`, `Samsung Internet`, and `DuckDuckGo`, and native browser SafeSearch / Secure DNS settings screens without false-positiving on regular web articles.
+  - Allows Private / Incognito browsing across all browsers (fixing fresh Firefox onboarding) while keeping URL, keyword, and SafeSearch filtering active inside Private tabs.
+  - In Device Owner mode, locks Android 10+ Private DNS to `family.adguard-dns.com` (`DISALLOW_CONFIG_PRIVATE_DNS`) and pushes managed enterprise policies (`ForceGoogleSafeSearch`, `ForceBingSafeSearch`, `ForceYouTubeRestrict`, `DnsOverHttpsMode="off"`) across compatible browsers including `Vivaldi`.
+- **Focus Multi-Schedule, On-Demand 24h Cooldown & Auto-Stop (`FocusScheduleLockController`, `FocusStopController`):**
+  - Restored full multi-schedule creation with an on-demand monotonic **24-hour** (`5s` Debug) per-schedule cooldown triggered only on edit, pause, or delete attempts.
+  - Fixed `"Stop Focus Mode"` to auto-terminate Focus Mode synchronously when its wait timer expires and skip only the currently matching schedule window until its end time while preserving future occurrences and Stage 4 Penalty Focus.
+- **Hardened Study Mode (`StudyModeEmergencyState`):**
+  - Scoped Phone/Dialer access strictly to Study Mode's **Emergency Call** button (or active voice calls), locked Blocker in the foreground during Study Mode, and replaced instant stop with a continuous **5-second press-and-hold** `"Hold 5s to End Study Mode"` control.
+- **Bulletproof Full System Settings Lock & 4-Stage Escalating Tamper Penalty (`AccessibilityPenaltyController`, `TamperKickDispatcher`):**
+  - Dual-source top-of-main-thread Settings Lock Gate inspecting both `ev.packageName` and `rootInActiveWindow?.packageName`, showing a 600 ms touch-swallow curtain with live countdown, firing direct Home redirects with two-step post-animation verification (`160 ms` / `380 ms`), background Settings termination (`260 ms`), and `ACTION_USER_PRESENT` cleanup (`180 ms` / `450 ms`).
+  - Escalates from instant lock + 15-minute Full System Settings Lock -> 3 warnings -> Stage 4 (15-minute phone lockout + 1-hour Zero-System-App Total Focus Mode) across Samsung One UI, Xiaomi HyperOS/MIUI, OPPO/OnePlus/Realme ColorOS, Vivo FuntouchOS, Transsion XOS/HiOS, Motorola, Nothing OS, and Pixel/AOSP (`OemPackageResolver`).
+- **Release Packaging, R8 Shrinking & Dedicated Keystore Signing:**
+  - Enabled R8 code and resource shrinking (`minifyEnabled true`, `shrinkResources true`) reducing `Blocker-release-1.0.7.2.apk` to 6.8 MB while keeping all services, receivers, policy engines, encrypted blocklists, and C++ JNI symbols intact.
+  - Configured dedicated release keystore signing (V2 + V3) and cleaned manifest/accessibility permissions (`0` detections on VirusTotal).
 
 ### Major Fixes & Enhancements:
 - **ANR-Free Accessibility Worker & Dedicated Priority Tamper Lane:**
@@ -30,6 +49,12 @@ This document contains release notes, changelogs, and notable changes for all re
   - Applied `AccentGlassPopup` / `GlassModalBottomSheet` royal-violet frosted-glass surfaces, specular rims, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop blur across all dialogs, bottom sheets, and floating overlays.
   - Added `OverlayBackdropBlur` (`AccessibilityService.takeScreenshot` with `canTakeScreenshot="true"`) to render real frosted-glass backdrop blur behind blocking modals and status pills on Android 11+ devices (including Infinix XOS and devices where cross-window blur is disabled), while suppressing duplicate HUD pills during full-screen blocking modals.
   - Expanded `bl_k.enc` to **226** encrypted keywords and cleaned version displays to `Version 1.0.7.2`.
+- **Two-Step Protection Activation & Dedicated Full-Screen NavHost Routes:**
+  - Moved Protection Mode briefing and final confirmation into dedicated full-screen `NavHost` destinations (`protection_briefing` -> `protection_final_confirm` with **Confirm** and **Quit**), keeping `HomeScreen` clean with a compact `"Protection Mode is Off"` card.
+- **Encrypted Adult APK/Clone Blocklist (`bl_p.enc`), WebAPK Filtering & DO Sideload Lock:**
+  - Added AES-256-GCM encrypted `bl_p.enc` (83 rules covering 32 adult apps and clone tokens) with `AdultAppBlockEngine` (`O(1)` exact + cached label/segment clone scanner + Device Owner package suspension) and synced 28 companion domains into `bl_d.enc` (**67,227** domains).
+  - Added standalone PWA / WebAPK (`org.chromium.webapk.*`, `com.sec.android.app.sbrowser.webapk.*`) label and in-page filtering.
+  - Added `UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY` under Release Device Owner lockdown, temporarily lifted during the 15-minute typing-challenge debugging/update window.
 - **Deliverables:**
   - `Blocker-debug-1.0.7.2.apk` and `Blocker-release-1.0.7.2.apk`.
 
@@ -54,6 +79,12 @@ This document contains release notes, changelogs, and notable changes for all re
   - Migrated blocklist assets to AES-256-GCM encryption: **67,218** unique domains (including StevenBlack `porn-only`, existing domains, and 153 curated Japanese/Arabic/Anime domains) and **148** keywords.
 - **WhatsApp Contact Integration:**
   - Added a WhatsApp "Contact Me" button with a custom SVG icon (`ic_whatsapp.xml`).
+- **Two-Step Protection Activation & Dedicated Full-Screen NavHost Routes:**
+  - Moved Protection Mode briefing and final confirmation into dedicated full-screen `NavHost` destinations (`protection_briefing` -> `protection_final_confirm` with **Confirm** and **Quit**), keeping `HomeScreen` clean with a compact `"Protection Mode is Off"` card.
+- **Encrypted Adult APK/Clone Blocklist (`bl_p.enc`), WebAPK Filtering & DO Sideload Lock:**
+  - Added AES-256-GCM encrypted `bl_p.enc` (83 rules covering 32 adult apps and clone tokens) with `AdultAppBlockEngine` (`O(1)` exact + cached label/segment clone scanner + Device Owner package suspension) and synced 28 companion domains into `bl_d.enc` (**67,227** domains).
+  - Added standalone PWA / WebAPK (`org.chromium.webapk.*`, `com.sec.android.app.sbrowser.webapk.*`) label and in-page filtering.
+  - Added `UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY` under Release Device Owner lockdown, temporarily lifted during the 15-minute typing-challenge debugging/update window.
 - **Deliverables:**
   - `Blocker-debug-1.0.7.1.apk` and `Blocker-release-1.0.7.1.apk`.
 

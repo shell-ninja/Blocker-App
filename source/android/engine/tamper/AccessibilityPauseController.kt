@@ -9,6 +9,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import com.blocker.PermissionFlowTracker
@@ -35,11 +36,10 @@ object AccessibilityPauseController {
     ) {
         val appCtx = context.applicationContext
         // 1. Persist monotonic 10-minute filtering pause anchor via MonotonicClockGuard
-        val endEpochMs = AccessibilityPauseState.startTenMinutePause(appCtx)
+        AccessibilityPauseState.startTenMinutePause(appCtx)
 
-        // 2. Schedule 10-minute expiry reset alarm (do NOT start AccessibilityPauseGuardService,
-        // because BlockerAccessibilityService stays running 100% of the time!)
-        scheduleExpiryAlarm(appCtx, endEpochMs)
+        // 2. Schedule 10-minute monotonic expiry reset alarm (ELAPSED_REALTIME_WAKEUP)
+        scheduleExpiryAlarm(appCtx, AccessibilityPauseState.PAUSE_DURATION_MS)
 
         // 3. Security core remains always-on
         runCatching { disableSelfAction() }
@@ -52,7 +52,7 @@ object AccessibilityPauseController {
         AccessibilityPauseGuardService.stop(appCtx)
     }
 
-    fun scheduleExpiryAlarm(context: Context, triggerAtEpochMs: Long) {
+    fun scheduleExpiryAlarm(context: Context, durationOrRemainingMs: Long) {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val intent = Intent(context, AccessibilityPauseExpiryReceiver::class.java)
         val pi = PendingIntent.getBroadcast(
@@ -61,15 +61,17 @@ object AccessibilityPauseController {
             intent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
+        val delayMs = durationOrRemainingMs.coerceIn(1_000L, AccessibilityPauseState.PAUSE_DURATION_MS)
+        val triggerElapsedMs = SystemClock.elapsedRealtime() + delayMs
         runCatching {
             val canExact = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 alarmManager.canScheduleExactAlarms()
             } else true
 
             if (canExact) {
-                alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtEpochMs, pi)
+                alarmManager.setExactAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsedMs, pi)
             } else {
-                alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtEpochMs, pi)
+                alarmManager.setAndAllowWhileIdle(AlarmManager.ELAPSED_REALTIME_WAKEUP, triggerElapsedMs, pi)
             }
         }
     }
