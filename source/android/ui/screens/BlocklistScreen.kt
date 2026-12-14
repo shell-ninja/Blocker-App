@@ -228,14 +228,16 @@ fun BlocklistScreen(
                                     Modifier
                                         .background(activeTabBrush)
                                         .matteClayCushion(
-                                            topAlpha = 0.24f,
-                                            leftAlpha = 0.12f,
+                                            topAlpha = 0.22f,
+                                            leftAlpha = 0.10f,
                                             bottomAlpha = 0.42f,
                                             rightAlpha = 0.22f,
                                             highlightColor = Color.White,
                                             shadowColor = ClayColors.PrimaryInnerShadow,
                                             topSpreadDp = 8.dp,
-                                            bottomSpreadDp = 10.dp
+                                            bottomSpreadDp = 10.dp,
+                                            cornerRadiusDp = 12.dp,
+                                            microRimAlpha = 0.14f
                                         )
                                 } else {
                                     Modifier.background(Color.Transparent)
@@ -264,14 +266,16 @@ fun BlocklistScreen(
                                     Modifier
                                         .background(activeTabBrush)
                                         .matteClayCushion(
-                                            topAlpha = 0.24f,
-                                            leftAlpha = 0.12f,
+                                            topAlpha = 0.22f,
+                                            leftAlpha = 0.10f,
                                             bottomAlpha = 0.42f,
                                             rightAlpha = 0.22f,
                                             highlightColor = Color.White,
                                             shadowColor = ClayColors.PrimaryInnerShadow,
                                             topSpreadDp = 8.dp,
-                                            bottomSpreadDp = 10.dp
+                                            bottomSpreadDp = 10.dp,
+                                            cornerRadiusDp = 12.dp,
+                                            microRimAlpha = 0.14f
                                         )
                                 } else {
                                     Modifier.background(Color.Transparent)
@@ -331,14 +335,14 @@ fun BlocklistScreen(
                                     }
                                 }
                             },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFF140E29),
-                            unfocusedContainerColor = Color(0xFF140E29),
+                            focusedContainerColor = ClayColors.WellBody,
+                            unfocusedContainerColor = ClayColors.WellBody,
                             focusedTextColor = NordicColors.TextPrimary,
                             unfocusedTextColor = NordicColors.TextPrimary,
-                            focusedBorderColor = NordicColors.AccentPrimary,
-                            unfocusedBorderColor = NordicColors.HairlineBorder
+                            focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
                         )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -486,14 +490,14 @@ fun BlocklistScreen(
                                     }
                                 }
                             },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFF140E29),
-                            unfocusedContainerColor = Color(0xFF140E29),
+                            focusedContainerColor = ClayColors.WellBody,
+                            unfocusedContainerColor = ClayColors.WellBody,
                             focusedTextColor = NordicColors.TextPrimary,
                             unfocusedTextColor = NordicColors.TextPrimary,
-                            focusedBorderColor = NordicColors.AccentPrimary,
-                            unfocusedBorderColor = NordicColors.HairlineBorder
+                            focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
                         )
                     )
                     Spacer(modifier = Modifier.width(8.dp))

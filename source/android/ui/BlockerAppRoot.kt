@@ -349,7 +349,7 @@ fun CyberBottomNav(
     onTabSelected: (NavTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val dockShape = RoundedCornerShape(28.dp)
+    val dockShape = RoundedCornerShape(24.dp)
     val haptics = LocalHapticFeedback.current
     val dockBrush = remember {
         Brush.linearGradient(listOf(ClayColors.CardTopLeft, ClayColors.CardBottomRight))
@@ -364,7 +364,7 @@ fun CyberBottomNav(
             modifier = Modifier
                 .fillMaxWidth()
                 .shadow(
-                    elevation = 14.dp,
+                    elevation = 16.dp,
                     shape = dockShape,
                     clip = false,
                     ambientColor = ClayColors.OuterShadowAmbient,
@@ -373,10 +373,16 @@ fun CyberBottomNav(
                 .clip(dockShape)
                 .background(dockBrush)
                 .matteClayCushion(
-                    topAlpha = 0.14f,
-                    leftAlpha = 0.08f,
-                    bottomAlpha = 0.45f,
-                    rightAlpha = 0.25f
+                    topAlpha = 0.10f,
+                    leftAlpha = 0.06f,
+                    bottomAlpha = 0.48f,
+                    rightAlpha = 0.26f,
+                    highlightColor = Color.White,
+                    shadowColor = ClayColors.CushionShadow,
+                    topSpreadDp = 12.dp,
+                    bottomSpreadDp = 14.dp,
+                    cornerRadiusDp = 24.dp,
+                    microRimAlpha = 0.08f
                 )
                 .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
@@ -435,14 +441,16 @@ fun CyberBottomNav(
                                 .clip(RoundedCornerShape(50))
                                 .background(activePillBrush)
                                 .matteClayCushion(
-                                    topAlpha = 0.26f,
+                                    topAlpha = 0.24f,
                                     leftAlpha = 0.12f,
                                     bottomAlpha = 0.44f,
                                     rightAlpha = 0.22f,
                                     highlightColor = Color.White,
                                     shadowColor = ClayColors.PrimaryInnerShadow,
                                     topSpreadDp = 10.dp,
-                                    bottomSpreadDp = 12.dp
+                                    bottomSpreadDp = 12.dp,
+                                    cornerRadiusDp = 16.dp,
+                                    microRimAlpha = 0.15f
                                 ),
                             contentAlignment = Alignment.Center
                         ) {

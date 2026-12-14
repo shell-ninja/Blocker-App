@@ -7,6 +7,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -43,13 +44,18 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -144,25 +150,34 @@ enum class ClayPillTone {
 }
 
 /**
- * Smooth, multi-stop diffused inner pillow cushion shader using drawWithCache.
- * Produces soft matte-satin 3D curvature without hard gloss splits or sharp borders.
+ * Smooth, multi-stop diffused inner pillow cushion shader + micro architectural specular rim using drawWithCache.
+ * Matches Blocker's cross-platform dark clay.css geometry (`0.8.dp` 6% white rim + subtle top cushion + deep bottom shade)
+ * without hard gloss splits or heavy wireframe outlines.
  */
 fun Modifier.matteClayCushion(
-    topAlpha: Float = 0.14f,
-    leftAlpha: Float = 0.08f,
-    bottomAlpha: Float = 0.48f,
-    rightAlpha: Float = 0.30f,
+    topAlpha: Float = 0.10f,
+    leftAlpha: Float = 0.055f,
+    bottomAlpha: Float = 0.50f,
+    rightAlpha: Float = 0.28f,
     highlightColor: Color = ClayColors.CushionLight,
     shadowColor: Color = ClayColors.CushionShadow,
-    topSpreadDp: Dp = 18.dp,
-    leftSpreadDp: Dp = 14.dp,
-    bottomSpreadDp: Dp = 20.dp,
-    rightSpreadDp: Dp = 14.dp
+    topSpreadDp: Dp = 14.dp,
+    leftSpreadDp: Dp = 12.dp,
+    bottomSpreadDp: Dp = 16.dp,
+    rightSpreadDp: Dp = 12.dp,
+    cornerRadiusDp: Dp = 0.dp,
+    microRimAlpha: Float = 0.065f
 ): Modifier = this.drawWithCache {
     val topH = topSpreadDp.toPx().coerceAtMost(size.height * 0.65f)
     val leftW = leftSpreadDp.toPx().coerceAtMost(size.width * 0.55f)
     val botH = bottomSpreadDp.toPx().coerceAtMost(size.height * 0.65f)
     val rightW = rightSpreadDp.toPx().coerceAtMost(size.width * 0.55f)
+    val rimPx = 0.85.dp.toPx()
+    val cornerPx = if (cornerRadiusDp > 0.dp) {
+        cornerRadiusDp.toPx().coerceAtMost(minOf(size.width, size.height) * 0.5f)
+    } else {
+        0f
+    }
 
     val topBrush = Brush.verticalGradient(
         colorStops = arrayOf(
@@ -200,6 +215,19 @@ fun Modifier.matteClayCushion(
         startX = (size.width - rightW).coerceAtLeast(0f),
         endX = size.width
     )
+    val rimBrush = if (cornerPx > 0f && microRimAlpha > 0f) {
+        Brush.linearGradient(
+            colorStops = arrayOf(
+                0f to Color.White.copy(alpha = microRimAlpha * 1.45f),
+                0.5f to Color.White.copy(alpha = microRimAlpha * 0.65f),
+                1f to Color.White.copy(alpha = microRimAlpha * 0.25f)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+    } else {
+        null
+    }
 
     onDrawWithContent {
         drawContent()
@@ -223,18 +251,28 @@ fun Modifier.matteClayCushion(
                 size = Size(rightW, size.height)
             )
         }
+        if (rimBrush != null && size.width > rimPx && size.height > rimPx) {
+            val inset = rimPx * 0.5f
+            drawRoundRect(
+                brush = rimBrush,
+                topLeft = Offset(inset, inset),
+                size = Size(size.width - rimPx, size.height - rimPx),
+                cornerRadius = CornerRadius((cornerPx - inset).coerceAtLeast(0f)),
+                style = Stroke(width = rimPx)
+            )
+        }
     }
 }
 
 /**
  * Plump matte-satin inflated Clay Card:
- * Hardware outer drop shadow + seamless diagonal tonal fill + soft inner pillow cushion.
+ * Hardware outer drop shadow + seamless diagonal tonal fill + soft inner pillow cushion + micro catchlight bevel.
  * Zero blur, zero sharp borders, zero hard gloss split.
  */
 @Composable
 fun ClayCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 26.dp,
+    cornerRadius: Dp = 24.dp,
     @Suppress("UNUSED_PARAMETER") bevelHeight: Dp = 0.dp,
     tone: ClayTone = ClayTone.DARK,
     active: Boolean = false,
@@ -291,7 +329,7 @@ fun ClayCard(
                 scaleY = scale
             }
             .shadow(
-                elevation = 14.dp,
+                elevation = 16.dp,
                 shape = shape,
                 clip = false,
                 ambientColor = ClayColors.OuterShadowAmbient,
@@ -300,12 +338,18 @@ fun ClayCard(
             .clip(shape)
             .background(bodyGradient)
             .matteClayCushion(
-                topAlpha = if (tone == ClayTone.HERO || active) 0.16f else 0.14f,
-                leftAlpha = 0.08f,
-                bottomAlpha = 0.48f,
-                rightAlpha = 0.30f,
-                highlightColor = if (tone == ClayTone.DANGER) Color(0xFFFFA5BA) else ClayColors.CushionLight,
-                shadowColor = ClayColors.CushionShadow
+                topAlpha = if (tone == ClayTone.HERO || active) 0.11f else 0.09f,
+                leftAlpha = 0.055f,
+                bottomAlpha = 0.50f,
+                rightAlpha = 0.28f,
+                highlightColor = if (tone == ClayTone.DANGER) Color(0xFFFFA5BA) else Color.White,
+                shadowColor = ClayColors.CushionShadow,
+                topSpreadDp = 12.dp,
+                leftSpreadDp = 10.dp,
+                bottomSpreadDp = 16.dp,
+                rightSpreadDp = 12.dp,
+                cornerRadiusDp = cornerRadius,
+                microRimAlpha = if (tone == ClayTone.HERO || active) 0.085f else 0.06f
             )
             .then(interactiveMod)
             .padding(contentPadding),
@@ -384,16 +428,18 @@ fun ClayButton(
             .clip(shape)
             .background(Brush.verticalGradient(gradientColors))
             .matteClayCushion(
-                topAlpha = if (enabled && (style == ClayButtonStyle.PRIMARY || style == ClayButtonStyle.DESTRUCTIVE)) 0.28f else 0.12f,
-                leftAlpha = 0.14f,
+                topAlpha = if (enabled && (style == ClayButtonStyle.PRIMARY || style == ClayButtonStyle.DESTRUCTIVE)) 0.24f else 0.11f,
+                leftAlpha = 0.12f,
                 bottomAlpha = 0.48f,
-                rightAlpha = 0.28f,
+                rightAlpha = 0.26f,
                 highlightColor = Color.White,
                 shadowColor = innerShadowClr,
-                topSpreadDp = 14.dp,
-                leftSpreadDp = 12.dp,
-                bottomSpreadDp = 16.dp,
-                rightSpreadDp = 12.dp
+                topSpreadDp = 12.dp,
+                leftSpreadDp = 10.dp,
+                bottomSpreadDp = 14.dp,
+                rightSpreadDp = 10.dp,
+                cornerRadiusDp = 26.dp,
+                microRimAlpha = if (enabled && (style == ClayButtonStyle.PRIMARY || style == ClayButtonStyle.DESTRUCTIVE)) 0.16f else 0.075f
             )
             .clickable(
                 interactionSource = interactionSource,
@@ -560,16 +606,18 @@ fun ClayIconTile(
             .clip(shape)
             .background(Brush.linearGradient(listOf(topLeft, bottomRight)))
             .matteClayCushion(
-                topAlpha = if (filledAccent) 0.28f else 0.16f,
-                leftAlpha = 0.10f,
+                topAlpha = if (filledAccent) 0.24f else 0.13f,
+                leftAlpha = 0.08f,
                 bottomAlpha = 0.45f,
                 rightAlpha = 0.28f,
                 highlightColor = if (filledAccent) Color.White else ClayColors.CushionLight,
                 shadowColor = if (filledAccent) ClayColors.PrimaryInnerShadow else ClayColors.CushionShadow,
-                topSpreadDp = 12.dp,
-                leftSpreadDp = 10.dp,
-                bottomSpreadDp = 14.dp,
-                rightSpreadDp = 10.dp
+                topSpreadDp = 10.dp,
+                leftSpreadDp = 8.dp,
+                bottomSpreadDp = 12.dp,
+                rightSpreadDp = 8.dp,
+                cornerRadiusDp = cornerRadius,
+                microRimAlpha = if (filledAccent) 0.14f else 0.085f
             ),
         contentAlignment = Alignment.Center,
         content = content
@@ -726,16 +774,18 @@ fun ClayPill(
             .clip(shape)
             .background(bgBrush)
             .matteClayCushion(
-                topAlpha = if (tone == ClayPillTone.ACCENT) 0.24f else 0.14f,
-                leftAlpha = 0.08f,
+                topAlpha = if (tone == ClayPillTone.ACCENT) 0.20f else 0.11f,
+                leftAlpha = 0.07f,
                 bottomAlpha = 0.42f,
-                rightAlpha = 0.24f,
+                rightAlpha = 0.22f,
                 highlightColor = if (tone == ClayPillTone.ACCENT) Color.White else ClayColors.CushionLight,
                 shadowColor = if (tone == ClayPillTone.ACCENT) ClayColors.PrimaryInnerShadow else ClayColors.CushionShadow,
-                topSpreadDp = 10.dp,
-                leftSpreadDp = 8.dp,
-                bottomSpreadDp = 12.dp,
-                rightSpreadDp = 8.dp
+                topSpreadDp = 8.dp,
+                leftSpreadDp = 6.dp,
+                bottomSpreadDp = 10.dp,
+                rightSpreadDp = 8.dp,
+                cornerRadiusDp = 18.dp,
+                microRimAlpha = if (tone == ClayPillTone.ACCENT) 0.14f else 0.075f
             )
             .then(clickMod)
             .padding(horizontal = padH, vertical = padV),
@@ -752,13 +802,25 @@ fun ClayPill(
             Spacer(modifier = Modifier.width(5.dp))
         } else if (dotColor != null) {
             Box(
-                modifier = Modifier
-                    .size(if (small) 5.dp else 6.dp)
-                    .alpha(dotAlpha)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
+                modifier = Modifier.size(if (small) 10.dp else 11.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    modifier = Modifier
+                        .matchParentSize()
+                        .alpha(dotAlpha * 0.28f)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+                Box(
+                    modifier = Modifier
+                        .size(if (small) 5.5.dp else 6.5.dp)
+                        .alpha(dotAlpha)
+                        .clip(CircleShape)
+                        .background(dotColor)
+                )
+            }
+            Spacer(modifier = Modifier.width(5.dp))
         }
 
         Text(
@@ -899,4 +961,234 @@ fun DimmedPopupScrim(
         contentAlignment = Alignment.Center,
         content = content
     )
+}
+
+/**
+ * Multi-layered futuristic 3D Clay vector glyphs inspired by Blocker's cross-platform
+ * ClayIcons design system (zero blur, soft gradient bodies, crisp catchlights).
+ */
+@Composable
+fun ClayShieldCheckGlyph(
+    active: Boolean,
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sx = w / 40f
+        val sy = h / 40f
+
+        val shieldPath = Path().apply {
+            moveTo(20f * sx, 3.8f * sy)
+            lineTo(7.5f * sx, 8.8f * sy)
+            lineTo(7.5f * sx, 18.6f * sy)
+            cubicTo(7.5f * sx, 27.1f * sy, 12.9f * sx, 34.4f * sy, 20f * sx, 36.2f * sy)
+            cubicTo(27.1f * sx, 34.4f * sy, 32.5f * sx, 27.1f * sy, 32.5f * sx, 18.6f * sy)
+            lineTo(32.5f * sx, 8.8f * sy)
+            close()
+        }
+
+        val bodyBrush = if (active) {
+            Brush.linearGradient(
+                listOf(Color(0xFFA78BFA), Color(0xFF7C53FA), Color(0xFF5B21B6)),
+                start = Offset(6f * sx, 4f * sy),
+                end = Offset(34f * sx, 36f * sy)
+            )
+        } else {
+            Brush.linearGradient(
+                listOf(Color(0xFF8A82AF), Color(0xFF645D86), Color(0xFF453F62)),
+                start = Offset(6f * sx, 4f * sy),
+                end = Offset(34f * sx, 36f * sy)
+            )
+        }
+
+        drawPath(shieldPath, brush = bodyBrush)
+
+        // Inner catchlight crescent
+        val glossPath = Path().apply {
+            moveTo(10f * sx, 10.6f * sy)
+            lineTo(20f * sx, 6.4f * sy)
+            lineTo(26f * sx, 8.0f * sy)
+            cubicTo(19f * sx, 8.2f * sy, 13.5f * sx, 12.2f * sy, 10.4f * sx, 18.2f * sy)
+            close()
+        }
+        drawPath(glossPath, color = Color.White.copy(alpha = 0.28f))
+
+        // Inner frosted core capsule
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.16f),
+            topLeft = Offset(11.5f * sx, 13.5f * sy),
+            size = Size(17f * sx, 13f * sy),
+            cornerRadius = CornerRadius(6.5f * sx, 6.5f * sy)
+        )
+
+        if (active) {
+            val checkPath = Path().apply {
+                moveTo(14.2f * sx, 20.4f * sy)
+                lineTo(18.1f * sx, 24.3f * sy)
+                lineTo(25.9f * sx, 16.5f * sy)
+            }
+            drawPath(
+                path = checkPath,
+                brush = Brush.linearGradient(
+                    listOf(Color(0xFFA7F3D0), Color(0xFF34D399), Color(0xFF059669)),
+                    start = Offset(13f * sx, 14f * sy),
+                    end = Offset(27f * sx, 26f * sy)
+                ),
+                style = Stroke(
+                    width = 3.5f * minOf(sx, sy),
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round
+                )
+            )
+        } else {
+            val pauseBarLeft = Offset(17.2f * sx, 16.5f * sy)
+            val pauseBarRight = Offset(22.8f * sx, 16.5f * sy)
+            drawLine(
+                color = Color(0xFFFF9DB0),
+                start = pauseBarLeft,
+                end = Offset(17.2f * sx, 23.5f * sy),
+                strokeWidth = 3f * sx,
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = Color(0xFFFF9DB0),
+                start = pauseBarRight,
+                end = Offset(22.8f * sx, 23.5f * sy),
+                strokeWidth = 3f * sx,
+                cap = StrokeCap.Round
+            )
+        }
+    }
+}
+
+@Composable
+fun ClayTelemetryPulseGlyph(
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sx = w / 36f
+        val sy = h / 36f
+
+        val wavePath = Path().apply {
+            moveTo(4f * sx, 23f * sy)
+            cubicTo(9f * sx, 23f * sy, 10f * sx, 11f * sy, 15f * sx, 11f * sy)
+            cubicTo(19f * sx, 11f * sy, 19f * sx, 25f * sy, 23f * sx, 25f * sy)
+            cubicTo(27f * sx, 25f * sy, 28f * sx, 14f * sy, 32f * sx, 14f * sy)
+        }
+        drawPath(
+            path = wavePath,
+            brush = Brush.horizontalGradient(
+                listOf(Color(0xFF2DD4BF), Color(0xFF38BDF8), Color(0xFFA78BFA))
+            ),
+            style = Stroke(width = 3.2f * minOf(sx, sy), cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawCircle(
+            color = Color(0xFF5CE0B8),
+            radius = 2.8f * minOf(sx, sy),
+            center = Offset(32f * sx, 14f * sy)
+        )
+    }
+}
+
+@Composable
+fun ClayEyeShieldGlyph(
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sx = w / 40f
+        val sy = h / 40f
+
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(Color(0xFFC4B5FD), Color(0xFF8F6BFF), Color(0xFF5B21B6)),
+                start = Offset(5f * sx, 7f * sy),
+                end = Offset(35f * sx, 33f * sy)
+            ),
+            topLeft = Offset(5f * sx, 8f * sy),
+            size = Size(30f * sx, 24f * sy),
+            cornerRadius = CornerRadius(7.5f * sx, 7.5f * sy)
+        )
+        drawRect(
+            color = Color.White.copy(alpha = 0.25f),
+            topLeft = Offset(5f * sx, 14f * sy),
+            size = Size(30f * sx, 1.8f * sy)
+        )
+        drawCircle(color = Color.White, radius = 1.4f * sx, center = Offset(9.5f * sx, 11f * sy))
+        drawCircle(color = Color.White.copy(alpha = 0.7f), radius = 1.4f * sx, center = Offset(13.5f * sx, 11f * sy))
+
+        val eyePath = Path().apply {
+            moveTo(12f * sx, 23f * sy)
+            cubicTo(15.5f * sx, 18.2f * sy, 24.5f * sx, 18.2f * sy, 28f * sx, 23f * sy)
+            cubicTo(24.5f * sx, 27.8f * sy, 15.5f * sx, 27.8f * sy, 12f * sx, 23f * sy)
+            close()
+        }
+        drawPath(eyePath, color = Color.White.copy(alpha = 0.22f))
+        drawCircle(
+            color = Color(0xFF5CE0B8),
+            radius = 3.2f * minOf(sx, sy),
+            center = Offset(20f * sx, 23f * sy)
+        )
+        drawCircle(
+            color = Color.White,
+            radius = 1.3f * minOf(sx, sy),
+            center = Offset(19.2f * sx, 22.2f * sy)
+        )
+    }
+}
+
+@Composable
+fun ClayLockGlyph(
+    modifier: Modifier = Modifier
+) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sx = w / 40f
+        val sy = h / 40f
+
+        val shackle = Path().apply {
+            moveTo(13f * sx, 18f * sy)
+            lineTo(13f * sx, 13.5f * sy)
+            cubicTo(13f * sx, 9.2f * sy, 16.1f * sx, 6f * sy, 20f * sx, 6f * sy)
+            cubicTo(23.9f * sx, 6f * sy, 27f * sx, 9.2f * sy, 27f * sx, 13.5f * sy)
+            lineTo(27f * sx, 18f * sy)
+        }
+        drawPath(
+            path = shackle,
+            brush = Brush.verticalGradient(listOf(Color(0xFFDDD6FE), Color(0xFF8F6BFF))),
+            style = Stroke(width = 4.2f * minOf(sx, sy), cap = StrokeCap.Round)
+        )
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                listOf(Color(0xFFA78BFA), Color(0xFF7C53FA), Color(0xFF5B21B6)),
+                start = Offset(8f * sx, 16f * sy),
+                end = Offset(32f * sx, 35f * sy)
+            ),
+            topLeft = Offset(8.5f * sx, 16.5f * sy),
+            size = Size(23f * sx, 18f * sy),
+            cornerRadius = CornerRadius(7f * sx, 7f * sy)
+        )
+        drawRoundRect(
+            color = Color.White.copy(alpha = 0.25f),
+            topLeft = Offset(11.5f * sx, 19f * sy),
+            size = Size(9f * sx, 2.5f * sy),
+            cornerRadius = CornerRadius(1.25f * sx, 1.25f * sy)
+        )
+        drawCircle(
+            color = Color(0xFFF5F3FF),
+            radius = 2.4f * minOf(sx, sy),
+            center = Offset(20f * sx, 24.4f * sy)
+        )
+        drawRoundRect(
+            color = Color(0xFFF5F3FF),
+            topLeft = Offset(18.8f * sx, 25.2f * sy),
+            size = Size(2.4f * sx, 4.4f * sy),
+            cornerRadius = CornerRadius(1.2f * sx, 1.2f * sy)
+        )
+    }
 }

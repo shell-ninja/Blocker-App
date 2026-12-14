@@ -21,13 +21,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.blocker.ui.theme.NordicColors
 
@@ -57,41 +56,41 @@ object BackgroundPatternCache {
 }
 
 /**
- * Full-screen Warm Deep Obsidian canvas (#0D0C15) backed cleanly by assets/bg-pattern.jpg
- * at subtle opacity so matte-satin #1D1B2B / #242038 clay cards float with crisp separation.
+ * Full-screen Warm Deep Obsidian canvas (#0D0C15) with ultra-clean futuristic dual radial
+ * ambient lighting matching Blocker's cross-platform dark clay canvas without photographic clutter.
  */
 @Composable
 fun RoyalObsidianBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val context = LocalContext.current
-    val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
-    val scrimBrush = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color(0x550D0C15),
-                Color(0x280D0C15),
-                Color(0x660D0C15)
-            )
-        )
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
             .drawWithCache {
-                val dstSize = IntSize(size.width.toInt(), size.height.toInt())
+                val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
+                val topLeftAura = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0f to Color(0xFF7C53FA).copy(alpha = 0.14f),
+                        0.45f to Color(0xFF5D34E0).copy(alpha = 0.055f),
+                        1f to Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.14f, size.height * 0.06f),
+                    radius = maxDim * 0.58f
+                )
+                val bottomRightAura = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0f to Color(0xFF38BDF8).copy(alpha = 0.065f),
+                        0.45f to Color(0xFF6339E3).copy(alpha = 0.045f),
+                        1f to Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.88f, size.height * 0.84f),
+                    radius = maxDim * 0.54f
+                )
                 onDrawBehind {
                     drawRect(ClayColors.CanvasBg)
-                    if (bgBitmap != null && dstSize.width > 0 && dstSize.height > 0) {
-                        drawImage(
-                            image = bgBitmap,
-                            dstSize = dstSize,
-                            alpha = 0.10f
-                        )
-                    }
-                    drawRect(scrimBrush)
+                    drawRect(topLeftAura)
+                    drawRect(bottomRightAura)
                 }
             }
     ) {
@@ -219,13 +218,13 @@ fun NordicFoliageHeroCard(
 @Composable
 fun Elevated3DCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(26.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
     active: Boolean = false,
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val radius = if (shape == RoundedCornerShape(22.dp)) 22.dp else 26.dp
+    val radius = if (shape == RoundedCornerShape(22.dp)) 22.dp else 24.dp
     ClayCard(
         modifier = modifier,
         cornerRadius = radius,
@@ -247,7 +246,7 @@ fun Hero3DCard(
 ) {
     ClayCard(
         modifier = modifier,
-        cornerRadius = 26.dp,
+        cornerRadius = 24.dp,
         tone = ClayTone.HERO,
         active = true,
         onClick = onClick,
@@ -327,11 +326,20 @@ fun RaisedSquirclePedestal(
 fun SoftGradientHairlineDivider(
     modifier: Modifier = Modifier
 ) {
+    val brush = remember {
+        Brush.horizontalGradient(
+            listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.065f),
+                Color.Transparent
+            )
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(1.dp)
-            .background(Color.White.copy(alpha = 0.045f))
+            .background(brush)
     )
 }
 

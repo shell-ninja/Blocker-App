@@ -30,16 +30,18 @@ object ClayAndroidDrawable {
         cornerRadiusPx = cornerRadiusPx,
         topLeftColor = if (isWarningAccent) 0xFF2B1823.toInt() else 0xFF28233E.toInt(),
         bottomRightColor = if (isWarningAccent) 0xFF22131C.toInt() else 0xFF1F1B30.toInt(),
-        highlightColor = if (isWarningAccent) 0xFFFFA5BA.toInt() else 0xFFB8A9FF.toInt(),
-        highlightTopAlpha = 0.16f,
-        highlightLeftAlpha = 0.09f,
+        highlightColor = if (isWarningAccent) 0xFFFFA5BA.toInt() else 0xFFFFFFFF.toInt(),
+        highlightTopAlpha = 0.11f,
+        highlightLeftAlpha = 0.06f,
         shadowColor = 0xFF06050B.toInt(),
-        shadowBottomAlpha = 0.48f,
-        shadowRightAlpha = 0.30f,
-        topSpreadPx = 18f * density,
-        leftSpreadPx = 14f * density,
-        bottomSpreadPx = 20f * density,
-        rightSpreadPx = 14f * density
+        shadowBottomAlpha = 0.50f,
+        shadowRightAlpha = 0.28f,
+        topSpreadPx = 12f * density,
+        leftSpreadPx = 10f * density,
+        bottomSpreadPx = 16f * density,
+        rightSpreadPx = 12f * density,
+        rimStrokePx = 0.85f * density,
+        rimColor = 0x18FFFFFF
     )
 
     fun createClayBadgeDrawable(
@@ -128,7 +130,9 @@ object ClayAndroidDrawable {
         private val topSpreadPx: Float,
         private val leftSpreadPx: Float,
         private val bottomSpreadPx: Float,
-        private val rightSpreadPx: Float
+        private val rightSpreadPx: Float,
+        private val rimStrokePx: Float = 0f,
+        private val rimColor: Int = 0x00000000
     ) : Drawable() {
 
         private val bodyPaint = Paint(Paint.ANTI_ALIAS_FLAG)
@@ -136,6 +140,11 @@ object ClayAndroidDrawable {
         private val leftCushionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val bottomCushionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val rightCushionPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val rimPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = rimStrokePx
+            color = rimColor
+        }
         private val bodyRect = RectF()
         private val clipPath = Path()
         private var topH = 0f
@@ -249,6 +258,18 @@ object ClayAndroidDrawable {
                     bodyRect.right,
                     bodyRect.bottom,
                     rightCushionPaint
+                )
+            }
+            if (rimStrokePx > 0f) {
+                val half = rimStrokePx * 0.5f
+                canvas.drawRoundRect(
+                    bodyRect.left + half,
+                    bodyRect.top + half,
+                    bodyRect.right - half,
+                    bodyRect.bottom - half,
+                    (cornerRadiusPx - half).coerceAtLeast(0f),
+                    (cornerRadiusPx - half).coerceAtLeast(0f),
+                    rimPaint
                 )
             }
             canvas.restoreToCount(saved)

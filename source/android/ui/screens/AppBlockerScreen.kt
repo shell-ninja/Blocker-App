@@ -104,14 +104,16 @@ fun AppBlockerScreen(
                                     Modifier
                                         .background(activeKeycapBrush)
                                         .matteClayCushion(
-                                            topAlpha = 0.24f,
-                                            leftAlpha = 0.12f,
+                                            topAlpha = 0.22f,
+                                            leftAlpha = 0.10f,
                                             bottomAlpha = 0.42f,
                                             rightAlpha = 0.22f,
                                             highlightColor = Color.White,
                                             shadowColor = ClayColors.PrimaryInnerShadow,
                                             topSpreadDp = 8.dp,
-                                            bottomSpreadDp = 10.dp
+                                            bottomSpreadDp = 10.dp,
+                                            cornerRadiusDp = 15.dp,
+                                            microRimAlpha = 0.14f
                                         )
                                 } else {
                                     Modifier.background(Color.Transparent)
@@ -160,14 +162,14 @@ fun AppBlockerScreen(
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = NordicColors.CardSurfaceHero,
-                    unfocusedContainerColor = NordicColors.CardSurfaceHero,
+                    focusedContainerColor = ClayColors.WellBody,
+                    unfocusedContainerColor = ClayColors.WellBody,
                     focusedTextColor = NordicColors.TextPrimary,
                     unfocusedTextColor = NordicColors.TextPrimary,
-                    focusedBorderColor = NordicColors.AccentPrimary,
-                    unfocusedBorderColor = NordicColors.HairlineBorder
+                    focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
                 )
             )
 
@@ -220,14 +222,14 @@ fun AppBlockerScreen(
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = NordicColors.CardSurfaceHero,
-                    unfocusedContainerColor = NordicColors.CardSurfaceHero,
+                    focusedContainerColor = ClayColors.WellBody,
+                    unfocusedContainerColor = ClayColors.WellBody,
                     focusedTextColor = NordicColors.TextPrimary,
                     unfocusedTextColor = NordicColors.TextPrimary,
-                    focusedBorderColor = NordicColors.AccentPrimary,
-                    unfocusedBorderColor = NordicColors.HairlineBorder
+                    focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
                 )
             )
 
