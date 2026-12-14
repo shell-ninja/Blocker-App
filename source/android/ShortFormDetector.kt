@@ -610,15 +610,20 @@ object ShortFormDetector {
             service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)
         }
 
-        OverlayHudManager.show(
-            service,
-            if (BlockerStore.popupLanguage(service) == "bn") {
-                if (reason.contains("Reels")) "ইনস্টাগ্রাম রিলস ব্লক করা হয়েছে" else "ইনস্টাগ্রাম এক্সপ্লোর ব্লক করা হয়েছে"
+        val isBn = BlockerStore.popupLanguage(service) == "bn"
+        BlockedFullPageOverlay.show(
+            service = service,
+            heading = if (isBn) "রিলস ও এক্সপ্লোর ব্লক করা হয়েছে" else "Access Blocked",
+            subtitle = if (isBn) {
+                if (reason.contains("Reels")) "ইনস্টাগ্রাম রিলস ব্লক করা হয়েছে।" else "ইনস্টাগ্রাম এক্সপ্লোর ব্লক করা হয়েছে।"
             } else {
                 reason
             },
-            4,
-            BlockReason(category, reason)
+            subheading = if (isBn) "সুরক্ষা সক্রিয়" else "Protection Active",
+            blockReason = BlockReason(category, reason),
+            isWarningAccent = true,
+            isLockIcon = false,
+            foregroundPackage = pkg
         )
         BlockerStore.incr(service, "blocked_apps")
         BlockerStore.incr(service, "reels_block")

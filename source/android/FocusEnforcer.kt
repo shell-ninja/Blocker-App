@@ -225,23 +225,25 @@ object FocusEnforcer {
             "Blocked by Focus Mode: $appLabel"
         }
 
-        // 1. Immediately show curtain/shield + notice
-        TamperShieldManager.showInstantShield(service)
-        if (isPenaltyFocusActive) {
-            TamperCurtainOverlay.showBriefly(
-                context = service,
-                title = "Stage 4 Total Focus Active",
-                message = reason,
-                onGoHome = { runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) } }
-            )
-        }
-        OverlayHudManager.show(
-            service,
-            if (BlockerStore.popupLanguage(service) == "bn") {
-                if (isPenaltyFocusActive) "স্টেজ ৪ টোটাল ফোকাস সক্রিয় ($remFormatted বাকি) — $appLabel বন্ধ" else "ফোকাস মোড দ্বারা ব্লক করা হয়েছে: $appLabel"
-            } else reason,
-            5,
-            BlockReason(BlockCategory.STUDY_LOCKDOWN, reason)
+        // 1. Show strict 5s buttonless full-page Clay popup
+        val isBn = BlockerStore.popupLanguage(service) == "bn"
+        BlockedFullPageOverlay.show(
+            service = service,
+            heading = if (isBn) {
+                if (isPenaltyFocusActive) "স্টেজ ৪ টোটাল ফোকাস সক্রিয়" else "ফোকাস মোড সক্রিয়"
+            } else {
+                if (isPenaltyFocusActive) "Stage 4 Total Focus Active" else "Focus Mode Active"
+            },
+            subtitle = if (isBn) {
+                if (isPenaltyFocusActive) "স্টেজ ৪ টোটাল ফোকাস ($remFormatted বাকি) — $appLabel বন্ধ" else "ফোকাস মোড চলাকালীন $appLabel ব্যবহার করা যাবে না।"
+            } else {
+                reason
+            },
+            subheading = if (isBn) "ফোকাস সুরক্ষা" else "Focus Protection",
+            blockReason = BlockReason(BlockCategory.STUDY_LOCKDOWN, reason),
+            isWarningAccent = isPenaltyFocusActive,
+            isLockIcon = true,
+            foregroundPackage = foregroundPkg
         )
 
         // Set grace period and dispatch GLOBAL_ACTION_HOME via live foregroundPkg (never raw CATEGORY_HOME)
@@ -340,20 +342,17 @@ object FocusEnforcer {
             "Blocked by Focus Mode: $appLabel"
         }
 
-        if (isPenaltyFocusActive) {
-            TamperCurtainOverlay.showBriefly(
-                context = context,
-                title = "Stage 4 Total Focus Active",
-                message = reason
-            )
-        }
-
-        if (context is AccessibilityService) {
-            OverlayHudManager.show(
-                context,
-                if (isBn) "ফোকাস মোড দ্বারা ব্লক করা হয়েছে: $appLabel" else reason,
-                4,
-                BlockReason(BlockCategory.STUDY_LOCKDOWN, reason)
+        val a11ySvc = (context as? AccessibilityService) ?: BlockerAccessibilityService.instance
+        if (a11ySvc != null) {
+            BlockedFullPageOverlay.show(
+                service = a11ySvc,
+                heading = if (isBn) "ফোকাস মোড সক্রিয়" else if (isPenaltyFocusActive) "Stage 4 Total Focus Active" else "Focus Mode Active",
+                subtitle = if (isBn) "ফোকাস মোড চলাকালীন $appLabel বন্ধ রাখা হয়েছে।" else reason,
+                subheading = if (isBn) "ফোকাস সুরক্ষা" else "Focus Protection",
+                blockReason = BlockReason(BlockCategory.STUDY_LOCKDOWN, reason),
+                isWarningAccent = isPenaltyFocusActive,
+                isLockIcon = true,
+                foregroundPackage = topPkg
             )
         } else if (context is BlockerForegroundService) {
             context.showTamperAlert(

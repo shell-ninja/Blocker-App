@@ -14,6 +14,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
@@ -102,6 +103,7 @@ class BlockerForegroundService : Service {
                     TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this@BlockerForegroundService)
                     DeviceOwnerController.applyMaxLockdown(this@BlockerForegroundService)
                     DebuggingEnforcementController.enforceOnTimerExpiryOrLock(this@BlockerForegroundService)
+                    AccessibilityAutoRestoreWatchdog.checkAndHeal(this@BlockerForegroundService)
                     checkStandardModeTamperRecovery()
                 }
                 Intent.ACTION_SCREEN_OFF -> {
@@ -109,12 +111,19 @@ class BlockerForegroundService : Service {
                     MonotonicClockGuard.checkpointAll(this@BlockerForegroundService, fromShutdown = true)
                     TamperCurtainOverlay.dismissImmediately(this@BlockerForegroundService)
                     AccessibilityToggleMuteOverlay.hide()
+                    BlockedFullPageOverlay.dismissImmediately()
                 }
             }
         }
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private var a11yObserverRegistered = false
+    private val a11ySettingsObserver = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) {
+            AccessibilityAutoRestoreWatchdog.checkAndHeal(this@BlockerForegroundService)
+        }
+    }
     private val updateCheckRunnable = object : Runnable {
         override fun run() {
             checkUpdateSchedule()
@@ -137,6 +146,16 @@ class BlockerForegroundService : Service {
         handler.postDelayed(updateCheckRunnable, 30_000L) // initial check 30s after service launch
         registerScreenReceiver()
         registerTimeReceiver()
+        if (!a11yObserverRegistered) {
+            runCatching {
+                contentResolver.registerContentObserver(
+                    Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+                    false,
+                    a11ySettingsObserver
+                )
+                a11yObserverRegistered = true
+            }
+        }
         startWatchdog()
     }
 
@@ -144,8 +163,14 @@ class BlockerForegroundService : Service {
         MonotonicClockGuard.checkpointAll(this, fromShutdown = true)
         TamperCurtainOverlay.dismissImmediately(this)
         TamperCurtainOverlay.cleanup(this)
+        BlockedFullPageOverlay.dismissImmediately()
+        BlockedFullPageOverlay.cleanup()
         handler.removeCallbacks(updateCheckRunnable)
         stopWatchdog()
+        if (a11yObserverRegistered) {
+            runCatching { contentResolver.unregisterContentObserver(a11ySettingsObserver) }
+            a11yObserverRegistered = false
+        }
         unregisterScreenReceiver()
         unregisterTimeReceiver()
         runCatching { updateExecutor.shutdownNow() }
@@ -235,6 +260,7 @@ class BlockerForegroundService : Service {
                 }
                 runCatching { BlockerStore.syncPrayerAutoDnd(this) }
                 runCatching { FocusNotificationManager.onTick(this) }
+                runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsed) }
                 runCatching {
                     val snap = com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
                     val sessionNow = snap.isManualFocusRunningNow() ||
@@ -549,24 +575,7 @@ class BlockerForegroundService : Service {
     }
 
     private fun checkAndNotifyIfAccessibilityDisabled() {
-        runCatching {
-            val cr = contentResolver
-            val enabledServices = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-            val isA11yEnabled = enabledServices.contains(packageName)
-            if (!isA11yEnabled) {
-                // Auto-restore Accessibility Service if WRITE_SECURE_SETTINGS is granted
-                if (BlockerStore.active(this) && BlockerStore.shield(this)) {
-                    val serviceComponent = "$packageName/${BlockerAccessibilityService::class.java.name}"
-                    val newServices = if (enabledServices.isEmpty()) serviceComponent else "$enabledServices:$serviceComponent"
-                    val success = runCatching {
-                        Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, newServices)
-                        Settings.Secure.putString(cr, Settings.Secure.ACCESSIBILITY_ENABLED, "1")
-                    }.getOrDefault(false)
-                    if (success) return
-                }
-                showAccessibilityReEnableNotification()
-            }
-        }
+        AccessibilityAutoRestoreWatchdog.checkAndHeal(this)
     }
 
     private fun showAccessibilityReEnableNotification() {

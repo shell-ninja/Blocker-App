@@ -18,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
@@ -75,18 +77,8 @@ fun BrandTopBar(
             fontWeight = FontWeight.SemiBold
         )
 
-        // Right live status pill with smooth breathing status dot
-        val pillBg by animateColorAsState(
-            targetValue = if (isProtected) NordicColors.CardSurfaceSecondary else Color(0xFF1F131A),
-            animationSpec = tween(180),
-            label = "topbar_pill_bg"
-        )
-        val pillBorder by animateColorAsState(
-            targetValue = if (isProtected) NordicColors.ActiveBorder else Color(0xFFF43F5E).copy(alpha = 0.42f),
-            animationSpec = tween(180),
-            label = "topbar_pill_border"
-        )
-        val dotColor = if (isProtected) Color(0xFF10B981) else Color(0xFFF43F5E)
+        // Right live matte clay status pill with breathing status dot (zero outline borders)
+        val dotColor = if (isProtected) ClayColors.EmeraldText else ClayColors.CrimsonText
         val statusText = if (isProtected) "Protected" else "Standby"
         val pulseTransition = rememberInfiniteTransition(label = "status_dot_breath")
         val dotAlpha by pulseTransition.animateFloat(
@@ -99,31 +91,13 @@ fun BrandTopBar(
             label = "dot_alpha"
         )
 
-        Row(
-            modifier = Modifier
-                .clip(CircleShape)
-                .background(pillBg)
-                .border(1.dp, pillBorder, CircleShape)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(6.dp)
-                    .alpha(dotAlpha)
-                    .clip(CircleShape)
-                    .background(dotColor)
-            )
-            Text(
-                text = statusText,
-                color = NordicColors.TextPrimary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        ClayPill(
+            label = statusText,
+            tone = if (isProtected) ClayPillTone.EMERALD else ClayPillTone.CRIMSON,
+            dotColor = dotColor,
+            dotAlpha = dotAlpha,
+            small = true
+        )
     }
 }
 
@@ -490,42 +464,90 @@ fun NordicSwitch(
 ) {
     val haptics = LocalHapticFeedback.current
     val thumbOffset by animateDpAsState(
-        targetValue = if (checked) 22.dp else 2.dp,
+        targetValue = if (checked) 22.dp else 3.dp,
         animationSpec = tween(durationMillis = 180),
         label = "switch_thumb"
     )
-    val trackColor by animateColorAsState(
-        targetValue = if (checked) NordicColors.AccentPrimary else NordicColors.CardSurfaceSecondary,
+    val trackTop by animateColorAsState(
+        targetValue = if (checked) ClayColors.PrimaryTopLeft else ClayColors.WellBody,
         animationSpec = tween(durationMillis = 180),
-        label = "switch_track"
+        label = "switch_track_top"
     )
-    val trackBorder by animateColorAsState(
-        targetValue = if (checked) NordicColors.AccentSecondary.copy(alpha = 0.65f) else NordicColors.HairlineBorder,
+    val trackBottom by animateColorAsState(
+        targetValue = if (checked) ClayColors.PrimaryBottomRight else Color(0xFF100F1A),
         animationSpec = tween(durationMillis = 180),
-        label = "switch_border"
+        label = "switch_track_bot"
     )
+    val thumbBrush = remember(checked) {
+        if (checked) {
+            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFE6DEFF)))
+        } else {
+            Brush.verticalGradient(listOf(Color(0xFFD6CFF2), Color(0xFF9F96C9)))
+        }
+    }
 
     val capsuleShape = CircleShape
 
     Box(
         modifier = modifier
-            .size(width = 46.dp, height = 26.dp)
+            .size(width = 50.dp, height = 28.dp)
             .clip(capsuleShape)
-            .background(trackColor)
-            .border(1.dp, trackBorder, capsuleShape)
+            .background(Brush.verticalGradient(listOf(trackTop, trackBottom)))
+            .then(
+                if (checked) {
+                    Modifier.matteClayCushion(
+                        topAlpha = 0.22f,
+                        leftAlpha = 0.12f,
+                        bottomAlpha = 0.42f,
+                        rightAlpha = 0.20f,
+                        highlightColor = Color.White,
+                        shadowColor = ClayColors.PrimaryInnerShadow,
+                        topSpreadDp = 10.dp,
+                        bottomSpreadDp = 12.dp
+                    )
+                } else {
+                    Modifier.matteClayCushion(
+                        topAlpha = 0.42f,
+                        leftAlpha = 0.26f,
+                        bottomAlpha = 0.10f,
+                        rightAlpha = 0.06f,
+                        highlightColor = Color.Black,
+                        shadowColor = ClayColors.CushionLight,
+                        topSpreadDp = 10.dp,
+                        bottomSpreadDp = 8.dp
+                    )
+                }
+            )
             .clickable(enabled = enabled) {
                 haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onCheckedChange(!checked)
             }
-            .padding(horizontal = 1.dp),
+            .padding(horizontal = 2.dp),
         contentAlignment = Alignment.CenterStart
     ) {
         Box(
             modifier = Modifier
                 .offset(x = thumbOffset)
-                .size(20.dp)
+                .size(22.dp)
+                .shadow(
+                    elevation = 4.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = ClayColors.OuterShadowAmbient,
+                    spotColor = ClayColors.OuterShadowSpot
+                )
                 .clip(CircleShape)
-                .background(if (checked) Color.White else NordicColors.TextSecondary)
+                .background(thumbBrush)
+                .matteClayCushion(
+                    topAlpha = 0.35f,
+                    leftAlpha = 0.20f,
+                    bottomAlpha = 0.28f,
+                    rightAlpha = 0.16f,
+                    highlightColor = Color.White,
+                    shadowColor = Color(0xFF473E73),
+                    topSpreadDp = 8.dp,
+                    bottomSpreadDp = 8.dp
+                )
         )
     }
 }

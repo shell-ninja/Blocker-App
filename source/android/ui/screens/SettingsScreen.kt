@@ -1,14 +1,11 @@
 package com.blocker.ui.screens
 
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import com.blocker.BlockerAccessibilityService
-import com.blocker.BlockerDeviceAdminReceiver
 import com.blocker.MainActivity
 import com.blocker.PermissionFlowTracker
 import com.blocker.data.BlockerBackupManager
@@ -206,73 +203,7 @@ fun SettingsScreen(
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        SectionHeader(
-            title = "Hardware & Tamper Defense",
-            icon = CyberIcons.ShieldCheck,
-            subtitle = "Parental safety, 24-hour covenant lock, and hardware protection"
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 1. Strict 24-Hour Delay Period Card
-        NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f).padding(end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(11.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.Clock,
-                            contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "Protection Delay Period",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "24-Hour Fixed Covenant Timer",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                StatusPillBadge(label = "24h Locked", tone = BadgeTone.ACCENT, small = true)
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "Disarming protection or removing restrictions enforces a strict 24-hour waiting countdown. Instant bypass or shorter timers are permanently removed.",
-                color = NordicColors.TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 2. Parental Security & App Lock
+        // 1. Parental Security & App Lock
         SectionHeader(
             title = "Parental & Child Safety Lock",
             icon = CyberIcons.Lock,
@@ -293,18 +224,11 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f).padding(end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(11.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    ClayIconBadge(size = 42.dp, cornerRadius = 14.dp) {
                         Icon(
                             imageVector = CyberIcons.Lock,
                             contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
+                            tint = NordicColors.AccentSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -361,160 +285,6 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-
-        // 3. Hardware & System Defense
-        SectionHeader(
-            title = "Hardware & Admin Protection",
-            icon = CyberIcons.ShieldCheck,
-            subtitle = "Low-level system enforcement preventing circumvention and background termination"
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // One-tap Unrestricted Battery Button
-        NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.Power,
-                            contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Unrestricted Battery",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (permissions.batteryOptimizationsIgnored) "Exemption active — system cannot kill service" else "OEM battery optimization may stop protection",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
-                StatusPillBadge(
-                    label = if (permissions.batteryOptimizationsIgnored) "Exempted" else "Optimized",
-                    tone = if (permissions.batteryOptimizationsIgnored) BadgeTone.OK else BadgeTone.WARN,
-                    small = true
-                )
-            }
-
-            if (!permissions.batteryOptimizationsIgnored) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Btn(
-                    label = "Grant Unrestricted Battery",
-                    icon = CyberIcons.Check,
-                    onClick = { repo.openPermissionSettings(context, "battery", returnRoute = "settings") },
-                    kind = BtnKind.PRIMARY,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Device Administrator Card
-        NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.ShieldCheck,
-                            contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Device Administrator",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (permissions.deviceAdmin) "Admin active — uninstall attempts are guarded" else "Activate to prevent tampering and instant uninstall",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
-                StatusPillBadge(
-                    label = if (permissions.deviceAdmin) "Active" else "Inactive",
-                    tone = if (permissions.deviceAdmin) BadgeTone.OK else BadgeTone.WARN,
-                    small = true
-                )
-            }
-
-            if (!permissions.deviceAdmin) {
-                val deviceAdminLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.StartActivityForResult()
-                ) {
-                    PermissionFlowTracker.clearGrantWindow()
-                    com.blocker.PermissionAutoReturnMonitor.cancel()
-                    repo.refreshPermissions()
-                    if (com.blocker.PermissionAutoReturnMonitor.isPermissionGranted(context, com.blocker.PermissionType.DEVICE_ADMIN)) {
-                        com.blocker.PermissionAutoReturnMonitor.reportGrantedFeedback(com.blocker.PermissionType.DEVICE_ADMIN)
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Btn(
-                    label = "Set Device Admin",
-                    icon = CyberIcons.ShieldCheck,
-                    onClick = {
-                        PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.DEVICE_ADMIN)
-                        val adminComponent = ComponentName(context, BlockerDeviceAdminReceiver::class.java)
-                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-                            putExtra(
-                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                "Blocker requires Device Administrator permission to prevent unauthorized uninstallation while protection is active."
-                            )
-                        }
-                        val ok = runCatching {
-                            deviceAdminLauncher.launch(intent)
-                            true
-                        }.getOrDefault(false)
-                        if (!ok) {
-                            repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "settings")
-                        }
-                    },
-                    kind = BtnKind.PRIMARY,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         // Prevent Power Off
         PreventPowerOffCard(
@@ -677,12 +447,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Background & RAM Protection (Universal across all Android OEMs)
-        BackgroundSurvivalCard()
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Nuclear Protection (Device Owner)
+        // Device Ownership (Device Owner)
         DeviceOwnerSetupCard(
             repo = repo,
             isProtectionLocked = protection.isActive || focus.active || study.active,
@@ -707,41 +472,18 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 val isBn = protection.popupLanguage == "bn"
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (!isBn) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                        .border(1.dp, if (!isBn) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(12.dp))
-                        .clickable { repo.setPopupLanguage("en") }
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "English",
-                        color = if (!isBn) NordicColors.OnAccentPrimary else NordicColors.TextSecondary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isBn) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                        .border(1.dp, if (isBn) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(12.dp))
-                        .clickable { repo.setPopupLanguage("bn") }
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "বাংলা (Bengali)",
-                        color = if (isBn) NordicColors.OnAccentPrimary else NordicColors.TextSecondary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
+                ClayPill(
+                    label = "English",
+                    tone = if (!isBn) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                    onClick = { repo.setPopupLanguage("en") },
+                    modifier = Modifier.weight(1f)
+                )
+                ClayPill(
+                    label = "বাংলা (Bengali)",
+                    tone = if (isBn) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                    onClick = { repo.setPopupLanguage("bn") },
+                    modifier = Modifier.weight(1f)
+                )
             }
         }
 
@@ -2185,7 +1927,7 @@ private fun DeviceOwnerSetupCard(
                     modifier = Modifier.size(20.dp)
                 )
                 Text(
-                    text = "Nuclear Protection",
+                    text = "Device Ownership",
                     color = NordicColors.TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -2647,46 +2389,29 @@ private fun DebuggingTypingChallengeDialog(
             dismissOnClickOutside = true
         )
     ) {
-        ApplyAccentGlassWindowBlur(56)
-        Box(
+        DimmedPopupScrim(
+            onDismissRequest = onDismiss,
             modifier = Modifier
-                .fillMaxSize()
-                .background(AccentGlassColors.BackdropScrim)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onDismiss() }
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            val modalShape = RoundedCornerShape(20.dp)
-            Box(
+            ClayCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(modalShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) {}
-                    .drawWithCache {
-                        val dstSize = IntSize(size.width.toInt(), size.height.toInt())
-                        onDrawBehind {
-                            if (bgBitmap != null && dstSize.width > 0 && dstSize.height > 0) {
-                                drawImage(image = bgBitmap, dstSize = dstSize, alpha = 0.14f)
-                            }
-                            drawRect(brush = modalGradient, alpha = 0.93f)
-                            drawRect(brush = modalSheen)
-                        }
-                    }
-                    .border(1.dp, Color(0x3D9B72FF), modalShape)
+                    ) {},
+                cornerRadius = 26.dp,
+                tone = ClayTone.HERO,
+                active = true,
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp),
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     // Header Row: custom SVG emblem, title/subtitle, monotonic countdown pill
@@ -2695,18 +2420,11 @@ private fun DebuggingTypingChallengeDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x2E7C4DFF))
-                                .border(1.dp, Color(0x4DB89BFF), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
+                        ClayIconTile(size = 44.dp, cornerRadius = 15.dp) {
+                            ClayVectorIcon(
                                 painter = painterResource(id = R.drawable.ic_keyboard_shield),
-                                contentDescription = null,
-                                tint = Color(0xFFF8F6FF),
+                                topColor = Color(0xFFF5F3FF),
+                                bottomColor = Color(0xFFA78BFA),
                                 modifier = Modifier.size(21.dp)
                             )
                         }

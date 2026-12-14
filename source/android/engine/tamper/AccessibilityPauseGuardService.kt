@@ -1,7 +1,7 @@
 package com.blocker.engine.tamper
 
 import com.blocker.BlockerAccessibilityService
-import com.blocker.OverlayBackdropBlur
+import com.blocker.ClayAndroidDrawable
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -336,13 +336,10 @@ class AccessibilityPauseGuardService : Service() {
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                    WindowManager.LayoutParams.FLAG_DIM_BEHIND or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                dimAmount = 0.22f
-                OverlayBackdropBlur.applyCrossWindowBlur(this@AccessibilityPauseGuardService, this, 56)
             }
             runCatching {
                 wm.addView(view, params)
@@ -374,7 +371,7 @@ class AccessibilityPauseGuardService : Service() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x78070312 else 0xB8070312.toInt())
+            setBackgroundColor(ClayAndroidDrawable.DIALOG_DIM_SCRIM)
             setPadding(dp(24), dp(32), dp(24), dp(32))
         }
 
@@ -382,10 +379,9 @@ class AccessibilityPauseGuardService : Service() {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
             setPadding(dp(22), dp(26), dp(22), dp(24))
-            background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
-                cornerRadiusPx = dp(22).toFloat(),
-                strokeWidthPx = resources.displayMetrics.density * 1.0f,
-                hasBlurredBackdrop = OverlayBackdropBlur.isCrossWindowBlurSupported(this@AccessibilityPauseGuardService),
+            background = ClayAndroidDrawable.createClayCardDrawable(
+                cornerRadiusPx = dp(24).toFloat(),
+                density = resources.displayMetrics.density,
                 isWarningAccent = false
             )
         }

@@ -11,13 +11,10 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.BlockerAppRoot
-import com.blocker.ui.components.GlassBackdropState
 import com.blocker.ui.components.RoyalObsidianBackground
 import com.blocker.ui.theme.BlockerTheme
 import com.blocker.ui.theme.NordicColors
@@ -190,13 +187,7 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             BlockerTheme {
-                val blurRadius = GlassBackdropState.rememberAnimatedBlurRadius()
-                val blurMod = if (blurRadius > 0.dp && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
-                    Modifier.blur(blurRadius)
-                } else {
-                    Modifier
-                }
-                RoyalObsidianBackground(modifier = Modifier.fillMaxSize().then(blurMod)) {
+                RoyalObsidianBackground(modifier = Modifier.fillMaxSize()) {
                     Surface(
                         modifier = Modifier.fillMaxSize(),
                         color = Color.Transparent

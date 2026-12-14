@@ -279,6 +279,7 @@ if ! adb -s "$SERIAL" shell pm path com.blocker 2>/dev/null | tr -d '\r' | grep 
 fi
 
 printf '%bVerified: com.blocker installed cleanly on %s.%b\n' "$C_GREEN" "$SERIAL" "$C_RESET"
+adb -s "$SERIAL" shell pm grant com.blocker android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1 || true
 
 # ---------- 3. Interactive Device Owner Prompt ----------
 echo

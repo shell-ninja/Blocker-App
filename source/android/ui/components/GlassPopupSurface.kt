@@ -1,8 +1,13 @@
 package com.blocker.ui.components
 
-import android.view.Window
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -14,16 +19,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-
-fun applyGlassDialogBlur(window: Window?, blurRadiusPx: Int = 56) {
-    if (window == null) return
-    runCatching {
-        window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(android.graphics.Color.TRANSPARENT))
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND)
-        window.setDimAmount(0.22f)
-        com.blocker.OverlayBackdropBlur.applyCrossWindowBlur(window.context, window, blurRadiusPx)
-    }
-}
 
 @Composable
 fun GlassPopupSurface(
@@ -57,10 +52,9 @@ fun GlassModalBottomSheet(
         onDismissRequest = onDismissRequest,
         containerColor = Color.Transparent,
         tonalElevation = 0.dp,
-        scrimColor = AccentGlassColors.BackdropScrim,
+        scrimColor = ClayColors.DimmedPopupScrim,
         dragHandle = null
     ) {
-        ApplyAccentGlassWindowBlur(56)
         AccentGlassSurface(
             isBottomSheet = true,
             contentPadding = PaddingValues(horizontal = 20.dp, vertical = 16.dp)
@@ -73,7 +67,7 @@ fun GlassModalBottomSheet(
             ) {
                 Box(
                     modifier = Modifier
-                        .width(40.dp)
+                        .width(42.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
                         .background(Color(0x66B89BFF))

@@ -149,10 +149,14 @@ fun PulsingHaloShield(
                     scaleX = scale
                     scaleY = scale
                 }
-                .border(
-                    width = 1.5.dp,
-                    color = NordicColors.AccentPrimary.copy(alpha = alpha),
-                    shape = RoundedCornerShape(14.dp)
+                .background(
+                    Brush.radialGradient(
+                        listOf(
+                            Color(0xFF8F6BFF).copy(alpha = alpha * 0.35f),
+                            Color.Transparent
+                        )
+                    ),
+                    shape = RoundedCornerShape(20.dp)
                 )
         )
         content()
@@ -217,37 +221,27 @@ fun GlowCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val shape = RoundedCornerShape(18.dp)
-    val clickModifier = if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier
-
-    val borderColor by animateColorAsState(
-        targetValue = when {
-            active || tone == CardTone.OK || tone == CardTone.ACCENT -> NordicColors.ActiveBorder
-            tone == CardTone.DANGER -> NordicColors.AlertMuted.copy(alpha = 0.55f)
-            tone == CardTone.WARN -> Color(0xFFEBCB8B).copy(alpha = 0.55f)
-            else -> NordicColors.HairlineBorder
-        },
-        animationSpec = tween(180),
-        label = "card_border"
-    )
-    val cardBrush = remember {
-        Brush.verticalGradient(listOf(NordicColors.CardSurfaceHero, NordicColors.CardSurfaceBottom))
+    val clayTone = when (tone) {
+        CardTone.DANGER -> ClayTone.DANGER
+        CardTone.WARN -> ClayTone.WARN
+        CardTone.OK -> ClayTone.SUCCESS
+        CardTone.ACCENT -> ClayTone.ACCENT
+        CardTone.DEFAULT -> ClayTone.DARK
     }
-
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(cardBrush)
-            .border(1.dp, borderColor, shape)
-            .then(clickModifier)
-            .padding(18.dp),
+    ClayCard(
+        modifier = modifier,
+        cornerRadius = 22.dp,
+        bevelHeight = 3.5.dp,
+        tone = clayTone,
+        active = active || tone == CardTone.ACCENT,
+        onClick = onClick,
+        contentPadding = PaddingValues(18.dp),
         content = content
     )
 }
 
 /**
- * Flagship Nordic Status Pill Badge.
- * Active states feature solid Nordic Light Gray / Ice White pill with Dark Nordic ink.
+ * Flagship Clay Status Pill Badge.
  */
 @Composable
 fun StatusPillBadge(
@@ -262,7 +256,7 @@ fun StatusPillBadge(
     val alphaAnim by if (breathing) {
         infiniteTransition.animateFloat(
             initialValue = 1f,
-            targetValue = 0.70f,
+            targetValue = 0.72f,
             animationSpec = infiniteRepeatable(
                 animation = tween(1200, easing = FastOutSlowInEasing),
                 repeatMode = RepeatMode.Reverse
@@ -273,74 +267,25 @@ fun StatusPillBadge(
         remember { mutableStateOf(1f) }
     }
 
-    val (targetBg, targetBorder, targetText) = when (tone) {
-        BadgeTone.OK -> Triple(NordicColors.AccentPrimary, NordicColors.AccentPrimary, NordicColors.OnAccentPrimary)
-        BadgeTone.WARN -> Triple(Color(0x33EBCB8B), Color(0x66EBCB8B), Color(0xFFEBCB8B))
-        BadgeTone.DANGER -> Triple(Color(0x33BF616A), Color(0x88BF616A), NordicColors.AlertMuted)
-        BadgeTone.ACCENT -> Triple(NordicColors.AccentPrimary, NordicColors.AccentPrimary, NordicColors.OnAccentPrimary)
-        BadgeTone.IDLE -> Triple(NordicColors.CardSurfaceSecondary, NordicColors.InsetBorder, NordicColors.TextSecondary)
+    val clayTone = when (tone) {
+        BadgeTone.OK, BadgeTone.ACCENT -> ClayPillTone.ACCENT
+        BadgeTone.WARN -> ClayPillTone.AMBER
+        BadgeTone.DANGER -> ClayPillTone.CRIMSON
+        BadgeTone.IDLE -> ClayPillTone.NEUTRAL
     }
-    val bg by animateColorAsState(targetBg, tween(180), label = "pill_bg")
-    val border by animateColorAsState(targetBorder, tween(180), label = "pill_border")
-    val textClr by animateColorAsState(targetText, tween(180), label = "pill_text")
-
-    val shape = CircleShape
-    val padH = if (small) 8.dp else 12.dp
-    val padV = if (small) 3.dp else 5.dp
-    val fontSz = if (small) 10.5.sp else 11.5.sp
-
-    val hasGlow = breathing || tone == BadgeTone.OK || tone == BadgeTone.ACCENT
-    Row(
-        modifier = modifier
-            .alpha(alphaAnim)
-            .then(
-                if (hasGlow) {
-                    Modifier.graphicsLayer {
-                        shadowElevation = 2.dp.toPx()
-                        spotShadowColor = Color(0xFF8B5CF6).copy(alpha = 0.22f)
-                    }
-                } else Modifier
-            )
-            .clip(shape)
-            .background(bg)
-            .border(1.dp, border, shape)
-            .padding(horizontal = padH, vertical = padV),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (icon != null) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = textClr,
-                modifier = Modifier.size(if (small) 11.dp else 13.dp)
-            )
-            Spacer(modifier = Modifier.width(5.dp))
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(if (small) 5.dp else 6.dp)
-                    .clip(CircleShape)
-                    .background(textClr)
-            )
-            Spacer(modifier = Modifier.width(6.dp))
-        }
-
-        Text(
-            text = label,
-            color = textClr,
-            fontSize = fontSz,
-            fontWeight = FontWeight.SemiBold,
-            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            letterSpacing = 0.2.sp,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
-    }
+    ClayPill(
+        label = label,
+        modifier = modifier.alpha(alphaAnim),
+        tone = clayTone,
+        icon = icon,
+        dotColor = if (icon == null) Color.White else null,
+        dotAlpha = if (icon == null) alphaAnim else 1f,
+        small = small
+    )
 }
 
 /**
- * Flagship Bento Stat Card with Light/Regular Tabular Numerals.
+ * Flagship Bento Stat Card with 3D Clay container & icon badge.
  */
 @Composable
 fun BentoStatCard(
@@ -350,17 +295,13 @@ fun BentoStatCard(
     modifier: Modifier = Modifier,
     onClick: (() -> Unit)? = null
 ) {
-    val shape = RoundedCornerShape(20.dp)
-    val clickModifier = if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier
-
-    Column(
-        modifier = modifier
-            .clip(shape)
-            .background(NordicColors.CardSurface)
-            .border(1.dp, NordicColors.HairlineBorder, shape)
-            .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
-            .then(clickModifier)
-            .padding(18.dp)
+    ClayCard(
+        modifier = modifier.animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
+        cornerRadius = 22.dp,
+        bevelHeight = 3.5.dp,
+        tone = ClayTone.DARK,
+        onClick = onClick,
+        contentPadding = PaddingValues(18.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -377,19 +318,10 @@ fun BentoStatCard(
                 )
             )
 
-            Box(
-                modifier = Modifier
-                    .size(34.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(NordicColors.CardSurfaceHero)
-                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp)),
-                contentAlignment = Alignment.Center
-            ) {
-                Icon(
+            ClayIconTile(size = 44.dp, cornerRadius = 15.dp) {
+                ClayVectorIcon(
                     imageVector = icon,
-                    contentDescription = null,
-                    tint = NordicColors.AccentPrimary,
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }
@@ -406,7 +338,7 @@ fun BentoStatCard(
 }
 
 /**
- * Flagship Nordic Button (Primary solid light-gray, Secondary slate outline, Ghost, Danger).
+ * Flagship 3D Clay Button wrapper preserving BtnKind API.
  */
 @Composable
 fun Btn(
@@ -418,54 +350,47 @@ fun Btn(
     enabled: Boolean = true,
     compact: Boolean = false
 ) {
-    val shape = RoundedCornerShape(14.dp)
-
-    val (bgColor, borderColor, textClr) = when (kind) {
-        BtnKind.PRIMARY -> Triple(NordicColors.AccentPrimary, null, NordicColors.OnAccentPrimary)
-        BtnKind.SECONDARY -> Triple(NordicColors.CardSurface, NordicColors.HairlineBorder, NordicColors.TextPrimary)
-        BtnKind.GHOST -> Triple(Color.Transparent, NordicColors.HairlineBorder, NordicColors.TextSecondary)
-        BtnKind.DANGER -> Triple(NordicColors.AlertMuted, null, NordicColors.TextPrimary)
-    }
-
-    val borderModifier = if (borderColor != null) Modifier.border(1.dp, borderColor, shape) else Modifier
-    val horizPad = if (compact) 10.dp else 14.dp
-    val vertPad = if (compact) 9.dp else 11.dp
-    val iconSize = if (compact) 15.dp else 16.dp
-    val spacerWidth = if (compact) 6.dp else 7.dp
-    val textSize = if (compact) 12.5.sp else 13.sp
-
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(if (enabled) bgColor else NordicColors.CardSurface)
-            .then(borderModifier)
-            .pressScaleClickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = horizPad, vertical = vertPad),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (icon != null) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = if (enabled) textClr else NordicColors.TextSecondary,
-                    modifier = Modifier.size(iconSize)
-                )
-                Spacer(modifier = Modifier.width(spacerWidth))
-            }
-            Text(
-                text = label,
-                color = if (enabled) textClr else NordicColors.TextSecondary,
-                fontSize = textSize,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
+    when (kind) {
+        BtnKind.PRIMARY -> ClayPrimaryButton(
+            text = label,
+            onClick = onClick,
+            modifier = modifier,
+            icon = icon,
+            destructive = false,
+            enabled = enabled,
+            compact = compact,
+            shape = RoundedCornerShape(50)
+        )
+        BtnKind.DANGER -> ClayPrimaryButton(
+            text = label,
+            onClick = onClick,
+            modifier = modifier,
+            icon = icon,
+            destructive = true,
+            enabled = enabled,
+            compact = compact,
+            shape = RoundedCornerShape(50)
+        )
+        BtnKind.SECONDARY -> ClaySecondaryButton(
+            text = label,
+            onClick = onClick,
+            modifier = modifier,
+            icon = icon,
+            enabled = enabled,
+            compact = compact,
+            ghost = false,
+            shape = RoundedCornerShape(50)
+        )
+        BtnKind.GHOST -> ClaySecondaryButton(
+            text = label,
+            onClick = onClick,
+            modifier = modifier,
+            icon = icon,
+            enabled = enabled,
+            compact = compact,
+            ghost = true,
+            shape = RoundedCornerShape(50)
+        )
     }
 }
 
@@ -557,32 +482,29 @@ fun LockBar(
             "Ready to turn off"
         }
 
-        Column(
+        ClayCard(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(NordicColors.CardSurface)
-                .border(1.dp, NordicColors.SuccessMuted, shape)
-                .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
-                .padding(16.dp)
+                .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
+            cornerRadius = 26.dp,
+            tone = ClayTone.SUCCESS,
+            active = true,
+            contentPadding = PaddingValues(18.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(NordicColors.CardSurfaceHero)
-                        .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
+                ClayIconTile(
+                    size = 46.dp,
+                    cornerRadius = 16.dp,
+                    accentTint = NordicColors.SuccessMuted
                 ) {
-                    Icon(
+                    ClayVectorIcon(
                         imageVector = CyberIcons.Check,
-                        contentDescription = null,
-                        tint = NordicColors.SuccessMuted,
-                        modifier = Modifier.size(19.dp)
+                        topColor = ClayColors.EmeraldText,
+                        bottomColor = Color(0xFF10B981),
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -645,32 +567,22 @@ fun LockBar(
         val totalSpan = if (BlockerStore.isTimerDebug()) BlockerStore.resolveUnlockDelayDurationMs().toFloat() else 86_400_000f
         val progress = (1f - (remainingMs.toFloat() / totalSpan)).coerceIn(0f, 1f)
 
-        Column(
+        ClayCard(
             modifier = modifier
                 .fillMaxWidth()
-                .clip(shape)
-                .background(NordicColors.CardSurface)
-                .border(1.dp, NordicColors.HairlineBorder, shape)
-                .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
-                .padding(16.dp)
+                .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow)),
+            cornerRadius = 26.dp,
+            tone = ClayTone.DARK,
+            contentPadding = PaddingValues(18.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(36.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(NordicColors.CardSurfaceHero)
-                        .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
+                ClayIconTile(size = 46.dp, cornerRadius = 16.dp) {
+                    ClayVectorIcon(
                         imageVector = CyberIcons.Lock,
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
-                        modifier = Modifier.size(18.dp)
+                        modifier = Modifier.size(21.dp)
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
@@ -771,21 +683,13 @@ fun SectionHeader(
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (icon != null) {
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(NordicColors.AccentPrimary.copy(alpha = 0.12f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
+                ClayIconTile(size = 44.dp, cornerRadius = 15.dp) {
+                    ClayVectorIcon(
                         imageVector = icon,
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
-                        modifier = Modifier.size(16.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(8.dp))
+                Spacer(modifier = Modifier.width(12.dp))
             }
             Text(
                 text = title,
@@ -841,19 +745,16 @@ fun PreventPowerOffCard(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
+                    ClayIconTile(
+                        size = 46.dp,
+                        cornerRadius = 16.dp,
+                        accentTint = if (hasPowerCooldown) NordicColors.AlertMuted else NordicColors.AccentPrimary
                     ) {
-                        Icon(
+                        ClayVectorIcon(
                             imageVector = CyberIcons.Power,
-                            contentDescription = null,
-                            tint = if (hasPowerCooldown) NordicColors.AlertMuted else NordicColors.AccentPrimary,
-                            modifier = Modifier.size(19.dp)
+                            topColor = if (hasPowerCooldown) Color(0xFFFFA5BA) else Color(0xFFC4B5FD),
+                            bottomColor = if (hasPowerCooldown) ClayColors.CrimsonText else ClayColors.PrimaryMid,
+                            modifier = Modifier.size(21.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))

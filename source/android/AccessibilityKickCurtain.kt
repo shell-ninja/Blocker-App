@@ -22,8 +22,7 @@ import android.widget.TextView
  * during Accessibility Settings exits so rapid repeated taps cannot slip past the Back/Home
  * transition animation and reach "Blocker", "Use Blocker", or "Stop".
  *
- * Strictly single-instance, non-focusable, non-blurring (never uses `FLAG_BLUR_BEHIND` or
- * `blurBehindRadius`), and zero-polling: relies purely on a single resettable delayed
+ * Strictly single-instance, non-focusable, non-blurring (zero window blur flags), and zero-polling: relies purely on a single resettable delayed
  * `removeViewImmediate` call plus explicit lifecycle dismissal hooks.
  */
 object AccessibilityKickCurtain {
@@ -212,7 +211,7 @@ object AccessibilityKickCurtain {
         val density = context.resources.displayMetrics.density
 
         val scrim = FrameLayout(context).apply {
-            setBackgroundColor(SCRIM_COLOR)
+            setBackgroundColor(ClayAndroidDrawable.FULL_PAGE_DIM_SCRIM)
             isClickable = true
             isFocusable = false
             isFocusableInTouchMode = false
@@ -224,17 +223,16 @@ object AccessibilityKickCurtain {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
             setPadding(
-                (20f * density).toInt(),
-                (14f * density).toInt(),
-                (20f * density).toInt(),
-                (14f * density).toInt()
+                (22f * density).toInt(),
+                (16f * density).toInt(),
+                (22f * density).toInt(),
+                (18f * density).toInt()
             )
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.RECTANGLE
-                cornerRadius = 18f * density
-                setColor(CARD_BG_COLOR)
-                setStroke((1.2f * density).toInt().coerceAtLeast(1), CARD_BORDER_COLOR)
-            }
+            background = ClayAndroidDrawable.createClayPillDrawable(
+                cornerRadiusPx = 24f * density,
+                density = density,
+                isWarningAccent = false
+            )
         }
 
         val icon = ImageView(context).apply {

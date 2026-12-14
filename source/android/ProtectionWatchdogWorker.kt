@@ -17,6 +17,7 @@ class ProtectionWatchdogService : JobService() {
         runCatching {
             if (BlockerStore.active(applicationContext) || BlockerStore.focusActive(applicationContext)) {
                 BlockerForegroundService.start(applicationContext)
+                AccessibilityAutoRestoreWatchdog.checkAndHeal(applicationContext)
                 if (DeviceOwnerController.isDeviceOwner(applicationContext)) {
                     DeviceOwnerController.applyProtectionPolicies(
                         applicationContext,

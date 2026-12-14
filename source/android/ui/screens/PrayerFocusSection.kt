@@ -540,18 +540,20 @@ private fun PrayerSlotConfigDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        ApplyAccentGlassWindowBlur(56)
-        Box(
+        DimmedPopupScrim(
+            onDismissRequest = onDismiss,
             modifier = Modifier
-                .fillMaxSize()
-                .background(AccentGlassColors.BackdropScrim)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
+                .padding(16.dp)
         ) {
             AccentGlassSurface(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {},
                 cornerRadius = 24.dp
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {

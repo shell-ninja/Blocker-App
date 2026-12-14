@@ -15,6 +15,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
@@ -230,12 +232,16 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f).padding(end = 12.dp)
                 ) {
                     PulsingHaloShield(isActive = protection.isActive) {
-                        RaisedSquirclePedestal(size = 46.dp) {
-                            Icon(
+                        ClayIconTile(
+                            size = 50.dp,
+                            cornerRadius = 16.dp,
+                            accentTint = if (protection.isActive) NordicColors.AccentPrimary else ClayColors.NeutralChipBody
+                        ) {
+                            ClayVectorIcon(
                                 imageVector = if (protection.isActive) CyberIcons.Check else CyberIcons.Shield,
-                                contentDescription = null,
-                                tint = if (protection.isActive) NordicColors.AccentPrimary else NordicColors.TextSecondary,
-                                modifier = Modifier.size(22.dp)
+                                topColor = if (protection.isActive) Color(0xFFC4B5FD) else Color(0xFFD6CFF2),
+                                bottomColor = if (protection.isActive) ClayColors.PrimaryMid else Color(0xFF7B73A8),
+                                modifier = Modifier.size(23.dp)
                             )
                         }
                     }
@@ -267,32 +273,15 @@ fun HomeScreen(
                             targetState = statusLabel,
                             label = "hero_status_pill"
                         ) { labelText ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(
-                                        when {
-                                            isFilteringPaused && protection.isActive -> Color(0xFFF59E0B).copy(alpha = 0.2f)
-                                            protection.isActive -> NordicColors.AccentPrimary.copy(alpha = 0.2f)
-                                            else -> Color(0xFF2A1D42)
-                                        }
-                                    )
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = labelText,
-                                    color = when {
-                                        isFilteringPaused && protection.isActive -> Color(0xFFFBBF24)
-                                        protection.isActive -> Color(0xFFC4B5FD)
-                                        else -> NordicColors.TextSecondary
-                                    },
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            ClayPill(
+                                label = labelText,
+                                tone = when {
+                                    isFilteringPaused && protection.isActive -> ClayPillTone.AMBER
+                                    protection.isActive -> ClayPillTone.EMERALD
+                                    else -> ClayPillTone.CRIMSON
+                                },
+                                small = true
+                            )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -385,8 +374,9 @@ fun HomeScreen(
         ) {
             // Tile 1: Today's Blocks
             Elevated3DCard(
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Text(
                     text = "Today's Blocks",
@@ -418,8 +408,9 @@ fun HomeScreen(
 
             // Tile 2: Active Mode
             Elevated3DCard(
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Text(
                     text = "Active Mode",
@@ -450,8 +441,9 @@ fun HomeScreen(
 
             // Tile 3: Active Rules
             Elevated3DCard(
+                shape = RoundedCornerShape(22.dp),
                 modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Text(
                     text = "Active Rules",
@@ -484,9 +476,9 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. 3D Daily Blocked Activity Chart in Recessed3DWell
+        // 3. Matte-Satin 3D Daily Blocked Activity Chart in Recessed ClayWell
         Elevated3DCard(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -495,13 +487,13 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = CyberIcons.ShieldCheck,
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
+                    ClayIconTile(size = 38.dp, cornerRadius = 13.dp) {
+                        ClayVectorIcon(
+                            imageVector = CyberIcons.ShieldCheck,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
                     Text(
                         text = "Daily Blocked Activity",
                         color = NordicColors.TextPrimary,
@@ -510,18 +502,19 @@ fun HomeScreen(
                     )
                 }
 
-                StatusPillBadge(
+                ClayPill(
                     label = "Last 7 Days",
-                    tone = BadgeTone.OK,
+                    tone = ClayPillTone.ACCENT,
                     small = true
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Recessed3DWell(
+            ClayWell(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
             ) {
                 DailyBlockedActivityGraph(
                     history = stats.dailyHistory
@@ -539,12 +532,10 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RaisedSquirclePedestal(size = 36.dp) {
-                        Icon(
+                    ClayIconTile(size = 46.dp, cornerRadius = 16.dp) {
+                        ClayVectorIcon(
                             imageVector = CyberIcons.EyeOff,
-                            contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
-                            modifier = Modifier.size(18.dp)
+                            modifier = Modifier.size(20.dp)
                         )
                     }
                     Spacer(modifier = Modifier.width(10.dp))
@@ -688,25 +679,6 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // System Safeguards
-        SectionHeader(
-            title = "System Safeguards",
-            subtitle = "Protects against hardware key tampering and unauthorized shutdowns",
-            icon = CyberIcons.Power
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Prevent Power Off Card
-        PreventPowerOffCard(
-            preventPowerOff = protection.preventPowerOff,
-            powerShieldCooldownUntil = protection.powerShieldCooldownUntil,
-            onCheckedChange = { repo.setPreventPowerOff(it) },
-            onCancelCooldown = { repo.cancelPowerOffCooldown() }
-        )
-
         Spacer(modifier = Modifier.height(24.dp))
     }
 
@@ -776,11 +748,9 @@ private fun QuickShieldRow(
                 modifier = Modifier.weight(1f).padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RaisedSquirclePedestal(size = 42.dp) {
-                    Icon(
+                ClayIconTile(size = 46.dp, cornerRadius = 16.dp) {
+                    ClayVectorIcon(
                         imageVector = icon,
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -856,23 +826,15 @@ fun DailyBlockedActivityGraph(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(top = 2.dp, bottom = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         if (selectedItem != null) {
-            Surface(
-                color = NordicColors.CardSurfaceSecondary,
-                shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, NordicColors.AccentPrimary)
-            ) {
-                Text(
-                    text = "${selectedItem.count} blocks on ${selectedItem.dayLabel} (${selectedItem.dateIso})",
-                    color = NordicColors.TextPrimary,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
+            ClayPill(
+                label = "${selectedItem.count} blocks on ${selectedItem.dayLabel} (${selectedItem.dateIso})",
+                tone = ClayPillTone.ACCENT,
+                small = true
+            )
             Spacer(modifier = Modifier.height(8.dp))
         } else {
             Spacer(modifier = Modifier.height(26.dp))
@@ -881,7 +843,8 @@ fun DailyBlockedActivityGraph(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(130.dp),
+                .height(148.dp)
+                .padding(bottom = 2.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom
         ) {
@@ -889,9 +852,9 @@ fun DailyBlockedActivityGraph(
                 val isSelected = selectedIndex == index
                 val isToday = point.isToday
                 val barFraction = if (maxCount > 0) {
-                    (point.count.toFloat() / maxCount.toFloat()).coerceIn(0.06f, 1f)
+                    (point.count.toFloat() / maxCount.toFloat()).coerceIn(0.08f, 1f)
                 } else {
-                    0.06f
+                    0.08f
                 }
                 val animBarFraction by animateFloatAsState(
                     targetValue = barFraction,
@@ -901,6 +864,16 @@ fun DailyBlockedActivityGraph(
                     ),
                     label = "bar_anim_$index"
                 )
+                val barShape = RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 4.dp, bottomEnd = 4.dp)
+                val todayBrush = remember {
+                    Brush.linearGradient(listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight))
+                }
+                val activeHistBrush = remember {
+                    Brush.verticalGradient(listOf(Color(0xFF5D4B9E), Color(0xFF423279)))
+                }
+                val emptyBrush = remember {
+                    Brush.verticalGradient(listOf(Color(0xFF28243E), Color(0xFF201D33)))
+                }
 
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -909,56 +882,66 @@ fun DailyBlockedActivityGraph(
                         .fillMaxHeight()
                         .clickable {
                             selectedIndex = if (selectedIndex == index) null else index
-                        },
-                    verticalArrangement = Arrangement.Bottom
+                        }
                 ) {
                     // Count above bar
                     Text(
                         text = "${point.count}",
                         color = when {
                             isSelected -> NordicColors.TextPrimary
-                            isToday -> NordicColors.AccentSecondary
+                            isToday -> ClayColors.PrimaryTopLeft
                             point.count > 0 -> NordicColors.TextSecondary
-                            else -> NordicColors.TextSecondary.copy(alpha = 0.5f)
+                            else -> NordicColors.TextSecondary.copy(alpha = 0.58f)
                         },
-                        fontSize = 10.sp,
-                        fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                        fontSize = 10.5.sp,
+                        fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Medium,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(bottom = 5.dp)
                     )
 
-                    // Vertical Bar
+                    // Flexible Bar Chamber (guarantees zero overlap/clipping on bottom day labels)
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .fillMaxHeight(animBarFraction * 0.72f)
-                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
-                            .background(
-                                when {
-                                    isSelected -> NordicColors.TextPrimary
-                                    isToday -> NordicColors.AccentPrimary
-                                    point.count > 0 -> Color(0xFF4C3B87)
-                                    else -> Color(0xFF231B45)
-                                }
-                            )
-                            .then(
-                                if (isToday) {
-                                    Modifier.border(
-                                        1.dp,
-                                        NordicColors.AccentSecondary,
-                                        RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
-                                    )
-                                } else Modifier
-                            )
-                    )
+                            .weight(1f)
+                            .fillMaxWidth(),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth(0.56f)
+                                .fillMaxHeight(animBarFraction)
+                                .clip(barShape)
+                                .background(
+                                    when {
+                                        isSelected -> Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFD6CFF2)))
+                                        isToday -> todayBrush
+                                        point.count > 0 -> activeHistBrush
+                                        else -> emptyBrush
+                                    }
+                                )
+                                .matteClayCushion(
+                                    topAlpha = if (isToday || isSelected) 0.22f else 0.10f,
+                                    leftAlpha = 0.08f,
+                                    bottomAlpha = 0.36f,
+                                    rightAlpha = 0.18f,
+                                    topSpreadDp = 6.dp,
+                                    bottomSpreadDp = 6.dp
+                                )
+                        )
+                    }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(7.dp))
 
-                    // Day label at bottom
+                    // Day label cleanly inside recessed ClayWell with generous bottom room
                     Text(
                         text = if (isToday) "Today" else point.dayLabel,
-                        color = if (isToday) NordicColors.AccentPrimary else NordicColors.TextSecondary,
+                        color = if (isToday) ClayColors.PrimaryTopLeft else NordicColors.TextSecondary,
                         fontSize = 10.5.sp,
-                        fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal,
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -974,35 +957,13 @@ private fun HealthPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (ok) Color(0xFF10B981).copy(alpha = 0.14f) else Color(0xFFF59E0B).copy(alpha = 0.16f)
-    val borderColor = if (ok) Color(0xFF10B981).copy(alpha = 0.4f) else Color(0xFFF59E0B).copy(alpha = 0.5f)
-    val textColor = if (ok) Color(0xFF34D399) else Color(0xFFFBBF24)
-
-    Row(
+    ClayPill(
+        label = label,
+        tone = if (ok) ClayPillTone.EMERALD else ClayPillTone.CRIMSON,
+        icon = if (ok) CyberIcons.Check else CyberIcons.Shield,
+        onClick = onClick,
         modifier = modifier
-            .clip(CircleShape)
-            .background(bgColor)
-            .border(0.8.dp, borderColor, CircleShape)
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = if (ok) CyberIcons.Check else CyberIcons.Shield,
-            contentDescription = null,
-            tint = textColor,
-            modifier = Modifier.size(13.dp)
-        )
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-            text = label,
-            color = textColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-    }
+    )
 }
 
 @Composable
@@ -1010,28 +971,29 @@ private fun ProtectionOffStatusCard(
     onReviewAndActivate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Elevated3DCard(
+    ClayCard(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(16.dp)
+        cornerRadius = 26.dp,
+        tone = ClayTone.HERO,
+        active = true,
+        contentPadding = PaddingValues(18.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                RaisedSquirclePedestal(size = 40.dp) {
-                    Icon(
+                ClayIconTile(size = 48.dp, cornerRadius = 16.dp) {
+                    ClayVectorIcon(
                         painter = painterResource(id = R.drawable.ic_shield_cyber),
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Protection Mode is Off",
                         color = NordicColors.TextPrimary,
-                        fontSize = 15.5.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1046,30 +1008,12 @@ private fun ProtectionOffStatusCard(
                 }
             }
 
-            Button(
+            ClayPrimaryButton(
+                text = "Review & Activate",
+                icon = CyberIcons.ChevronRight,
                 onClick = onReviewAndActivate,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF7C4DFF),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-            ) {
-                Text(
-                    text = "Review & Activate",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = CyberIcons.ChevronRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

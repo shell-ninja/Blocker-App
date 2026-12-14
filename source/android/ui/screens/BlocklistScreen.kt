@@ -203,22 +203,17 @@ fun BlocklistScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 2-Tab Pill Switcher in Recessed Well
+            // 2-Tab Pill Switcher in Recessed ClayWell (zero wireframe borders)
             val activeTabBrush = remember {
-                Brush.verticalGradient(
-                    listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
-                )
-            }
-            val activeTabBorder = remember {
-                Brush.verticalGradient(
-                    listOf(Color(0xFFA78BFA).copy(alpha = 0.85f), Color(0xFF4C1D95).copy(alpha = 0.35f))
+                Brush.linearGradient(
+                    listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight)
                 )
             }
 
             Recessed3DWell(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(3.dp)
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -227,18 +222,27 @@ fun BlocklistScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .then(
                                 if (rulesTab == 0) {
                                     Modifier
                                         .background(activeTabBrush)
-                                        .border(1.dp, activeTabBorder, RoundedCornerShape(9.dp))
+                                        .matteClayCushion(
+                                            topAlpha = 0.24f,
+                                            leftAlpha = 0.12f,
+                                            bottomAlpha = 0.42f,
+                                            rightAlpha = 0.22f,
+                                            highlightColor = Color.White,
+                                            shadowColor = ClayColors.PrimaryInnerShadow,
+                                            topSpreadDp = 8.dp,
+                                            bottomSpreadDp = 10.dp
+                                        )
                                 } else {
                                     Modifier.background(Color.Transparent)
                                 }
                             )
                             .clickable { rulesTab = 0 }
-                            .padding(vertical = 7.dp),
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -254,18 +258,27 @@ fun BlocklistScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .then(
                                 if (rulesTab == 1) {
                                     Modifier
                                         .background(activeTabBrush)
-                                        .border(1.dp, activeTabBorder, RoundedCornerShape(9.dp))
+                                        .matteClayCushion(
+                                            topAlpha = 0.24f,
+                                            leftAlpha = 0.12f,
+                                            bottomAlpha = 0.42f,
+                                            rightAlpha = 0.22f,
+                                            highlightColor = Color.White,
+                                            shadowColor = ClayColors.PrimaryInnerShadow,
+                                            topSpreadDp = 8.dp,
+                                            bottomSpreadDp = 10.dp
+                                        )
                                 } else {
                                     Modifier.background(Color.Transparent)
                                 }
                             )
                             .clickable { rulesTab = 1 }
-                            .padding(vertical = 7.dp),
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(

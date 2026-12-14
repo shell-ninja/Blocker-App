@@ -133,152 +133,126 @@ fun ProtectionBriefingScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                val cardShape = RoundedCornerShape(22.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .background(cardFillGradient)
-                        .background(AccentGlassColors.SpecularTopSheen)
-                        .border(1.dp, cardRimGradient, cardShape)
-                        .padding(18.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                com.blocker.ui.components.ClayCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 24.dp,
+                    bevelHeight = 4.dp,
+                    tone = com.blocker.ui.components.ClayTone.HERO,
+                    active = true,
+                    contentPadding = PaddingValues(18.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .clip(RoundedCornerShape(14.dp))
-                                .background(Color(0x2E7C4DFF))
-                                .border(1.dp, Color(0x4DB89BFF), RoundedCornerShape(14.dp)),
-                            contentAlignment = Alignment.Center
+                    Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                painter = painterResource(id = R.drawable.ic_shield_cyber),
-                                contentDescription = null,
-                                tint = Color(0xFFF8F6FF),
-                                modifier = Modifier.size(22.dp)
-                            )
+                            com.blocker.ui.components.ClayIconBadge(
+                                size = 46.dp,
+                                cornerRadius = 14.dp,
+                                filledAccent = true
+                            ) {
+                                Icon(
+                                    painter = painterResource(id = R.drawable.ic_shield_cyber),
+                                    contentDescription = null,
+                                    tint = Color(0xFFF8F6FF),
+                                    modifier = Modifier.size(23.dp)
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "Before You Activate",
+                                    color = AccentGlassColors.Title,
+                                    fontSize = 16.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "Protection stays OFF until your final confirmation.",
+                                    color = AccentGlassColors.Caption,
+                                    fontSize = 12.sp
+                                )
+                            }
                         }
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = "Before You Activate",
-                                color = AccentGlassColors.Title,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                            Text(
-                                text = "Protection stays OFF until your final confirmation.",
-                                color = AccentGlassColors.Caption,
-                                fontSize = 12.sp
-                            )
-                        }
+
+                        Divider(color = Color(0xFF33265A), thickness = 0.8.dp)
+
+                        BriefingDetailRow(
+                            drawableRes = R.drawable.ic_shield_cyber,
+                            title = "Always-On Content Filtering",
+                            description = "Blocks adult websites, restricted keywords, short-form feeds, and unapproved browsers automatically."
+                        )
+                        BriefingDetailRow(
+                            imageVector = CyberIcons.Clock,
+                            title = "24-Hour Anti-Tamper Waiting Period",
+                            description = "Once enabled, turning Protection Mode off or unblocking a locked app requires completing a tamper-proof 24-hour monotonic cooldown."
+                        )
+                        BriefingDetailRow(
+                            drawableRes = R.drawable.ic_lock_cyber,
+                            title = "Uninstall & Settings Lock",
+                            description = "Prevents force-stopping, clearing data, disabling Accessibility/Device Admin, or uninstalling Blocker while protected."
+                        )
+                        BriefingDetailRow(
+                            imageVector = CyberIcons.Clock,
+                            title = "10-Minute Filtering Pause",
+                            description = "Lets you pause filtering briefly when needed without weakening uninstall or anti-tamper protection."
+                        )
                     }
-
-                    Divider(color = Color(0xFF33265A), thickness = 0.8.dp)
-
-                    BriefingDetailRow(
-                        drawableRes = R.drawable.ic_shield_cyber,
-                        title = "Always-On Content Filtering",
-                        description = "Blocks adult websites, restricted keywords, short-form feeds, and unapproved browsers automatically."
-                    )
-                    BriefingDetailRow(
-                        imageVector = CyberIcons.Clock,
-                        title = "24-Hour Anti-Tamper Waiting Period",
-                        description = "Once enabled, turning Protection Mode off or unblocking a locked app requires completing a tamper-proof 24-hour monotonic cooldown."
-                    )
-                    BriefingDetailRow(
-                        drawableRes = R.drawable.ic_lock_cyber,
-                        title = "Uninstall & Settings Lock",
-                        description = "Prevents force-stopping, clearing data, disabling Accessibility/Device Admin, or uninstalling Blocker while protected."
-                    )
-                    BriefingDetailRow(
-                        imageVector = CyberIcons.Clock,
-                        title = "10-Minute Filtering Pause",
-                        description = "Lets you pause filtering briefly when needed without weakening uninstall or anti-tamper protection."
-                    )
                 }
 
                 // Optional Device Owner setup card
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = Color(0xFF1A1335).copy(alpha = 0.85f),
-                    border = BorderStroke(1.dp, Color(0xFF4C3B87).copy(alpha = 0.7f)),
-                    modifier = Modifier.fillMaxWidth()
+                com.blocker.ui.components.ClayCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 20.dp,
+                    bevelHeight = 3.5.dp,
+                    tone = com.blocker.ui.components.ClayTone.DARK,
+                    contentPadding = PaddingValues(14.dp)
                 ) {
-                    Column(
-                        modifier = Modifier.padding(14.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         BriefingDetailRow(
                             imageVector = CyberIcons.Code,
                             title = "Optional Kernel Lock (Tip)",
                             description = "USB Debugging is still unlocked right now if you want to set up optional ADB Device Owner first."
                         )
-                        OutlinedButton(
+                        com.blocker.ui.components.ClaySecondaryButton(
+                            text = "Set Up Device Owner First",
+                            icon = CyberIcons.ChevronRight,
                             onClick = onSetupDeviceOwnerFirst,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(42.dp),
-                            shape = RoundedCornerShape(12.dp),
-                            border = BorderStroke(1.dp, Color(0xFF7C4DFF).copy(alpha = 0.75f)),
-                            contentPadding = PaddingValues(horizontal = 12.dp)
-                        ) {
-                            Text(
-                                text = "Set Up Device Owner First",
-                                color = Color(0xFFC4B5FD),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Icon(
-                                imageVector = CyberIcons.ChevronRight,
-                                contentDescription = null,
-                                tint = Color(0xFFC4B5FD),
-                                modifier = Modifier.size(16.dp)
-                            )
-                        }
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
                 // Acknowledgment checkbox
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(AccentGlassColors.RecessedSurface)
-                        .border(
-                            1.dp,
-                            if (understoodChecked) NordicColors.AccentPrimary.copy(alpha = 0.75f)
-                            else AccentGlassColors.RecessedBorder,
-                            RoundedCornerShape(14.dp)
-                        )
-                        .clickable { understoodChecked = !understoodChecked }
-                        .padding(horizontal = 12.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                com.blocker.ui.components.ClayCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 18.dp,
+                    bevelHeight = 3.dp,
+                    tone = if (understoodChecked) com.blocker.ui.components.ClayTone.ACCENT else com.blocker.ui.components.ClayTone.DARK,
+                    active = understoodChecked,
+                    onClick = { understoodChecked = !understoodChecked },
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
                 ) {
-                    Checkbox(
-                        checked = understoodChecked,
-                        onCheckedChange = { understoodChecked = it },
-                        colors = CheckboxDefaults.colors(
-                            checkedColor = NordicColors.AccentPrimary,
-                            uncheckedColor = Color(0xFF8C80B8),
-                            checkmarkColor = Color.White
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Checkbox(
+                            checked = understoodChecked,
+                            onCheckedChange = { understoodChecked = it },
+                            colors = CheckboxDefaults.colors(
+                                checkedColor = NordicColors.AccentPrimary,
+                                uncheckedColor = Color(0xFF8C80B8),
+                                checkmarkColor = Color.White
+                            )
                         )
-                    )
-                    Text(
-                        text = "I have read and understand how Protection Mode and the 24-hour waiting period work.",
-                        color = AccentGlassColors.Body,
-                        fontSize = 12.5.sp,
-                        lineHeight = 17.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
+                        Text(
+                            text = "I have read and understand how Protection Mode and the 24-hour waiting period work.",
+                            color = AccentGlassColors.Body,
+                            fontSize = 12.5.sp,
+                            lineHeight = 17.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -287,40 +261,15 @@ fun ProtectionBriefingScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Bottom primary Continue button (disabled until checkbox ticked)
-            val buttonGradient = if (understoodChecked) {
-                Brush.horizontalGradient(listOf(Color(0xFF5B32C7), Color(0xFF43209E)))
-            } else {
-                Brush.horizontalGradient(listOf(Color(0xFF2B224D).copy(alpha = 0.55f), Color(0xFF211A3D).copy(alpha = 0.55f)))
-            }
-            val buttonBorder = if (understoodChecked) {
-                AccentGlassColors.SecondaryPillBorder
-            } else {
-                Color(0xFF4C3B87).copy(alpha = 0.35f)
-            }
-
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(buttonGradient)
-                    .border(1.dp, buttonBorder, RoundedCornerShape(14.dp))
-                    .clickable(enabled = understoodChecked) {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onContinue()
-                    }
-                    .padding(horizontal = 16.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Continue",
-                    color = if (understoodChecked) Color(0xFFF8F6FF) else Color(0xFF9E94C4).copy(alpha = 0.65f),
-                    fontSize = 15.5.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
+            com.blocker.ui.components.ClayPrimaryButton(
+                text = "Continue",
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onContinue()
+                },
+                enabled = understoodChecked,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
@@ -337,26 +286,22 @@ private fun BriefingDetailRow(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(32.dp)
-                .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xFF8B5CF6).copy(alpha = 0.16f))
-                .border(0.8.dp, Color(0x3DB89BFF), RoundedCornerShape(9.dp)),
-            contentAlignment = Alignment.Center
+        com.blocker.ui.components.ClayIconBadge(
+            size = 40.dp,
+            cornerRadius = 13.dp
         ) {
             when {
                 drawableRes != null -> Icon(
                     painter = painterResource(id = drawableRes),
                     contentDescription = null,
                     tint = Color(0xFFD0C4FF),
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(18.dp)
                 )
                 imageVector != null -> Icon(
                     imageVector = imageVector,
                     contentDescription = null,
                     tint = Color(0xFFD0C4FF),
-                    modifier = Modifier.size(17.dp)
+                    modifier = Modifier.size(18.dp)
                 )
             }
         }
