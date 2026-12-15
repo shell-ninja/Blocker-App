@@ -70,6 +70,7 @@
 -keep class com.blocker.FocusEnforcer { *; }
 -keep class com.blocker.FocusNotificationManager { *; }
 -keep class com.blocker.SystemExemptions { *; }
+-keep class com.blocker.BackupRestoreFlowGuard { *; }
 -keep class com.blocker.MessagingAppExclusions { *; }
 -keep class com.blocker.SystemSettingsTamperObserver { *; }
 -keep class com.blocker.ShortFormDetector { *; }

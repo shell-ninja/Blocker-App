@@ -1,6 +1,7 @@
 package com.blocker
 
 import android.accessibilityservice.AccessibilityService
+import android.animation.ValueAnimator
 import android.app.KeyguardManager
 import android.content.Context
 import android.graphics.PixelFormat
@@ -40,7 +41,8 @@ import android.widget.TextView
  */
 object BlockedFullPageOverlay {
 
-    const val STRICT_DURATION_MS: Long = 5_000L
+    const val POPUP_DURATION_MS: Long = 5_000L
+    const val STRICT_DURATION_MS: Long = POPUP_DURATION_MS
     private const val COUNTDOWN_TICK_MS: Long = 250L
     const val BACKDROP_SCRIM_COLOR: Int = ClayAndroidDrawable.FULL_PAGE_DIM_SCRIM // 0xD906060C (~85% dark dim)
 
@@ -178,6 +180,8 @@ object BlockedFullPageOverlay {
     private val mainHandler: Handler by lazy { Handler(Looper.getMainLooper()) }
     private var dismissRunnable: Runnable? = null
     private var tickRunnable: Runnable? = null
+    private var progressAnimator: ValueAnimator? = null
+    internal const val progressSliderDurationMs: Long = POPUP_DURATION_MS
 
     @Volatile
     private var activeService: AccessibilityService? = null
@@ -219,24 +223,26 @@ object BlockedFullPageOverlay {
             scheduleAutoDismiss = { delayMs, _ ->
                 val r = Runnable {
                     dismissRunnable = null
-                    runtimeController.dismissImmediately()
+                    runCatching { runtimeController.dismissImmediately() }
                 }
                 dismissRunnable = r
-                mainHandler.postDelayed(r, delayMs)
+                runCatching { mainHandler.postDelayed(r, delayMs) }
             },
             scheduleCountdownTick = { intervalMs, _ ->
                 val ticker = object : Runnable {
                     override fun run() {
-                        if (!runtimeController.isVisible) {
-                            tickRunnable = null
-                            return
-                        }
-                        updateCountdownViewsOnMain()
-                        mainHandler.postDelayed(this, intervalMs)
+                        runCatching {
+                            if (!runtimeController.isVisible) {
+                                tickRunnable = null
+                                return
+                            }
+                            updateCountdownViewsOnMain()
+                            mainHandler.postDelayed(this, intervalMs)
+                        }.onFailure { tickRunnable = null }
                     }
                 }
                 tickRunnable = ticker
-                mainHandler.postDelayed(ticker, intervalMs)
+                runCatching { mainHandler.postDelayed(ticker, intervalMs) }
             }
         )
     }
@@ -400,9 +406,11 @@ object BlockedFullPageOverlay {
     }
 
     private fun detachOnMainImmediate() {
+        runCatching { progressAnimator?.cancel() }
+        progressAnimator = null
         val root = rootContainer ?: return
-        progressFill?.animate()?.cancel()
-        cardLayout?.animate()?.cancel()
+        runCatching { progressFill?.animate()?.cancel() }
+        runCatching { cardLayout?.animate()?.cancel() }
         val wm = attachedWindowManager ?: activeService?.let {
             runCatching { it.getSystemService(Context.WINDOW_SERVICE) as? WindowManager }.getOrNull()
         }
@@ -413,7 +421,8 @@ object BlockedFullPageOverlay {
     }
 
     private fun updateCardOnMain(isInitialShow: Boolean) {
-        val service = activeService ?: return
+        try {
+            val service = activeService ?: return
         val density = service.resources.displayMetrics.density
         val isWarning = runtimeController.currentIsWarningAccent
         val isLock = runtimeController.currentIsLockIcon
@@ -494,14 +503,21 @@ object BlockedFullPageOverlay {
             }
         }
 
-        progressFill?.apply {
-            animate().cancel()
-            scaleX = 1f
-            animate()
-                .scaleX(0f)
-                .setDuration(STRICT_DURATION_MS)
-                .setInterpolator(LinearInterpolator())
-                .start()
+        progressAnimator?.cancel()
+        progressAnimator = null
+        progressFill?.let { bar ->
+            bar.scaleX = 1f
+            progressAnimator = ValueAnimator.ofFloat(1f, 0f).apply {
+                duration = POPUP_DURATION_MS
+                interpolator = LinearInterpolator()
+                addUpdateListener { anim ->
+                    bar.scaleX = (anim.animatedValue as? Float) ?: 0f
+                }
+                start()
+            }
+        }
+        } catch (_: Throwable) {
+            // Never allow OEM view/animator errors to crash AccessibilityService
         }
     }
 

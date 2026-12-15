@@ -39,6 +39,29 @@ object SystemExemptions {
 
     internal val DIALER_PACKAGES = OemPackageResolver.CORE_EMERGENCY_CALL_PACKAGES + OemPackageResolver.DIALER_APP_PACKAGES
 
+    /**
+     * Explicit app store package set: NEVER implicitly exempt from Focus Mode blocking even if an
+     * OEM preinstalls them under system/privileged flags or launcher categories.
+     */
+    internal val APP_STORE_PACKAGES_LOWER: Set<String> = setOf(
+        "com.android.vending",
+        "com.sec.android.app.samsungapps",
+        "com.xiaomi.mipicks",
+        "com.heytap.market",
+        "com.bbk.appstore",
+        "com.transsion.phoenix",
+        "com.afmobi.palmplay",
+        "com.huawei.appmarket",
+        "com.hihonor.appmarket",
+        "com.oppo.market",
+        "com.oneplus.market"
+    )
+
+    fun isAppStorePackage(rawPkg: String?): Boolean {
+        val pkg = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        return pkg.isNotEmpty() && pkg in APP_STORE_PACKAGES_LOWER
+    }
+
     // All Major OEM & Custom Launchers (lowercase)
     internal val KNOWN_LAUNCHERS = OemPackageResolver.FALLBACK_LAUNCHER_PACKAGES
 
@@ -160,28 +183,42 @@ object SystemExemptions {
         isVoiceCallInProgress = isVoiceCallInProgress
     )
 
-    fun isNeverBlockPackage(context: Context, rawPkg: String?): Boolean {
-        // 1. rawPkg.isNullOrBlank()
+    fun isNeverBlockPackagePure(
+        rawPkg: String?,
+        ownPackage: String = "com.blocker",
+        launcherPackagesLower: Set<String> = KNOWN_LAUNCHERS,
+        imePackagesLower: Set<String> = emptySet(),
+        emergencyAndDialerLower: Set<String> = DIALER_PACKAGES,
+        isPermissionGrantLaunching: Boolean = false
+    ): Boolean {
         if (rawPkg.isNullOrBlank()) return true
-
         val pkg = rawPkg.trim().lowercase(Locale.ROOT)
-
-        // 2. pkg == context.packageName.lowercase(Locale.ROOT) (Blocker itself)
-        if (pkg == context.packageName.lowercase(Locale.ROOT)) return true
-
-        // 3. pkg == "android" || pkg == "com.android.systemui"
+        if (pkg in APP_STORE_PACKAGES_LOWER) return false
+        if (pkg == ownPackage.trim().lowercase(Locale.ROOT)) return true
         if (pkg == "android" || pkg == "com.android.systemui") return true
+        if (OemPackageResolver.isLauncherPackagePure(pkg, launcherPackagesLower)) return true
+        if (pkg in imePackagesLower) return true
+        if (pkg in emergencyAndDialerLower) return true
+        if (isPermissionGrantLaunching) {
+            if (pkg == "com.android.permissioncontroller" ||
+                pkg == "com.google.android.permissioncontroller" ||
+                pkg == "com.android.settings") {
+                return true
+            }
+        }
+        return false
+    }
 
-        // 4. Launcher checks (CATEGORY_HOME probe, OEM lists, safe patterns)
+    fun isNeverBlockPackage(context: Context, rawPkg: String?): Boolean {
+        if (rawPkg.isNullOrBlank()) return true
+        val pkg = rawPkg.trim().lowercase(Locale.ROOT)
+        if (pkg in APP_STORE_PACKAGES_LOWER) return false
+        if (pkg == context.packageName.lowercase(Locale.ROOT)) return true
+        if (pkg == "android" || pkg == "com.android.systemui") return true
         if (isLauncherPackage(context, rawPkg)) return true
-
-        // 5. Enabled Keyboards / IMEs
         if (pkg in getImePackages(context)) return true
-
-        // 6. Active Phone / Dialer UI
         if (pkg in DIALER_PACKAGES) return true
-
-        // 7. System Permission Controller ONLY when PermissionFlowTracker is launching permission intent
+        if (BackupRestoreFlowGuard.isAllowedSafPackage(pkg)) return true
         if (PermissionFlowTracker.isLaunchingPermissionIntent) {
             if (pkg == "com.android.permissioncontroller" ||
                 pkg == "com.google.android.permissioncontroller" ||
@@ -189,7 +226,6 @@ object SystemExemptions {
                 return true
             }
         }
-
         return false
     }
 

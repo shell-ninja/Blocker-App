@@ -156,6 +156,7 @@ class MainActivity : ComponentActivity() {
     private fun isLeavingForAllowedSystemFlow(): Boolean =
         PermissionFlowTracker.isLaunchingPermissionIntent ||
             PermissionFlowTracker.isGrantWindowActive() ||
+            BackupRestoreFlowGuard.isActive() ||
             (BlockerStore.studyActive(this) && StudyModeEmergencyState.isPhoneAllowedNow())
 
     private fun enforceRecentsExclusion() {

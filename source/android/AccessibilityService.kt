@@ -1656,8 +1656,15 @@ class BlockerAccessibilityService : AccessibilityService() {
     override fun onUnbind(intent: Intent?): Boolean {
         isServiceConnected = false
         AccessibilityAutoRestoreWatchdog.onServiceDisconnected(this)
+        runCatching {
+            if (ProtectionStateCache.isProtectionActiveNow(this)) {
+                AccessibilityAutoRestoreWatchdog.checkAndHeal(this)
+            }
+        }
         try {
             cancelPendingStrikeAndUnlockRunnables()
+            pendingFocusVerifyRunnable?.let { main.removeCallbacks(it) }
+            pendingFocusVerifyRunnable = null
             stopAutoDisableAdbFlow()
             tamperObserver?.unregister()
             tamperObserver = null
@@ -1797,9 +1804,16 @@ class BlockerAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         isServiceConnected = false
         AccessibilityAutoRestoreWatchdog.onServiceDisconnected(this)
+        runCatching {
+            if (ProtectionStateCache.isProtectionActiveNow(this)) {
+                AccessibilityAutoRestoreWatchdog.checkAndHeal(this)
+            }
+        }
         try {
             main.removeCallbacks(appLimitWatchdog)
             main.removeCallbacks(appBlockWatchdog)
+            pendingFocusVerifyRunnable?.let { main.removeCallbacks(it) }
+            pendingFocusVerifyRunnable = null
             cancelPendingStrikeAndUnlockRunnables()
             stopAutoDisableAdbFlow()
             if (instance === this) instance = null
@@ -3815,8 +3829,28 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    @Volatile
+    private var pendingFocusVerifyRunnable: Runnable? = null
+
+    private fun scheduleFocusVerifyKick() {
+        pendingFocusVerifyRunnable?.let { main.removeCallbacks(it) }
+        val verify = Runnable {
+            pendingFocusVerifyRunnable = null
+            runCatching {
+                val interactive = powerManager?.isInteractive != false
+                if (!interactive || isDeviceKeyguardLocked()) return@runCatching
+                val liveFg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+                if (!liveFg.isNullOrBlank() && FocusEnforcer.isPackageBlockedByFocusNow(this@BlockerAccessibilityService, liveFg)) {
+                    runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+                }
+            }
+        }
+        pendingFocusVerifyRunnable = verify
+        main.postDelayed(verify, 160L)
+    }
+
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
-        runCatching {
+        try {
             val ev = e ?: return
             if (powerManager == null) {
                 powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
@@ -4015,6 +4049,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                     return
                 }
             }
+            if (!isSettingsPkg(pkg) &&
+                FocusEnforcer.evaluateMainThreadFastPath(
+                    service = this,
+                    evPkg = evPkg,
+                    cachedRootPkg = liveRootPkgCache,
+                    scheduleVerifyKick = { scheduleFocusVerifyKick() }
+                )
+            ) {
+                return
+            }
             if (activeNow && isDeviceOwner) {
                 if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
                     eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
@@ -4027,6 +4071,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                 AccessibilityToggleMuteOverlay.hide()
             }
             scanChannel.trySend(req)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Safely handled AccessibilityEvent error", t)
         }
     }
 
@@ -5685,6 +5731,8 @@ class BlockerAccessibilityService : AccessibilityService() {
      * - Essential Telecom, In-Call UI, Dialer
      */
     fun isEssentialSystemOrNavigationPackage(pkg: String, label: String = ""): Boolean {
+        if (SystemExemptions.isAppStorePackage(pkg)) return false
+        if (BackupRestoreFlowGuard.isAllowedSafPackage(pkg)) return true
         if (SystemExemptions.isNeverBlockPackage(this, pkg)) return true
         if (pkg.isEmpty() || pkg == packageName) return true
         val lowerPkg = pkg.lowercase()
