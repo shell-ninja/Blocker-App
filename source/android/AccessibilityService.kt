@@ -1690,6 +1690,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             instance = this
             isServiceConnected = true
             lastConnectedElapsedMs = SystemClock.elapsedRealtime()
+            hasExitedSettingsSinceConnect = false
             AccessibilityAutoRestoreWatchdog.onServiceConnected(this)
             keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
             val pendingA11yReturn = PermissionAutoReturnMonitor.consumeIfWaitingFor(PermissionType.ACCESSIBILITY)
@@ -3830,6 +3831,21 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     @Volatile
+    private var hasExitedSettingsSinceConnect: Boolean = false
+
+    private fun isTamperEngineArmedNow(): Boolean {
+        val isSetupComplete = ProtectionStateCache.hasCompletedPermissionsNow(this)
+        val isProtActive = ProtectionStateCache.isProtectionActiveNow(this)
+        val elapsedSinceConnect = (SystemClock.elapsedRealtime() - lastConnectedElapsedMs).coerceAtLeast(0L)
+        return ScopedTamperGuard.isTamperEngineArmedPure(
+            isSetupComplete = isSetupComplete,
+            isProtectionActive = isProtActive,
+            hasExitedSettingsSinceConnect = hasExitedSettingsSinceConnect,
+            elapsedSinceConnectMs = elapsedSinceConnect
+        )
+    }
+
+    @Volatile
     private var pendingFocusVerifyRunnable: Runnable? = null
 
     private fun scheduleFocusVerifyKick() {
@@ -3852,6 +3868,9 @@ class BlockerAccessibilityService : AccessibilityService() {
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
         try {
             val ev = e ?: return
+            if (ev.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+                return
+            }
             if (powerManager == null) {
                 powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
             }
@@ -3864,14 +3883,18 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             val evPkg = ev.packageName?.toString()
+            if (!evPkg.isNullOrBlank() && !isSettingsPkg(evPkg) && evPkg != "android" && evPkg != "com.android.systemui") {
+                hasExitedSettingsSinceConnect = true
+            }
             if ((evPkg != null && OemPackageResolver.isEmergencyOrActiveCallPackage(this, evPkg)) ||
                 OemPackageResolver.isVoiceCallInProgressNow(this)
             ) {
                 BlockedFullPageOverlay.dismissImmediately()
             }
             val activeNow = ProtectionStateCache.isProtectionActiveNow(this)
+            val tamperArmedNow = isTamperEngineArmedNow()
             val studyActiveNow = BlockerStore.studyActive(this)
-            val settingsLockActiveNow = activeNow && AccessibilityPenaltyController.isSettingsLockActive(this)
+            val settingsLockActiveNow = tamperArmedNow && AccessibilityPenaltyController.isSettingsLockActive(this)
 
             var liveRootPkgCache: String? = null
             var isRootInstallerDialog = false
@@ -4271,6 +4294,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         evCls: String,
         textSnap: String
     ): Boolean {
+        if (!isTamperEngineArmedNow()) return false
         val evPkgLower = evPkg.trim().lowercase()
         val rootNow = runCatching { rootInActiveWindow }.getOrNull()
         try {
@@ -4283,20 +4307,13 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             val quickLower = textSnap.lowercase()
-            val maybeThirdPartyUninstaller = !isBrowserForScanning(evPkg) &&
-                !isLauncherPkg(evPkg) &&
-                !isImePkg(evPkg) &&
-                ("uninstall" in quickLower || "আনইনস্টল" in quickLower ||
-                    (("remove" in quickLower || "delete" in quickLower) && ("blocker" in quickLower || packageName.lowercase() in quickLower)) ||
-                    (("dialog" in evCls.lowercase() || "alert" in evCls.lowercase()) && ("blocker" in quickLower || packageName.lowercase() in quickLower)))
-
-            val isTamperHost = ScopedTamperGuard.isVerifiedSettingsPackage(evPkgLower) ||
-                ScopedTamperGuard.isVerifiedSettingsPackage(rootPkgLower) ||
-                ScopedTamperGuard.isVerifiedInstallerPackage(evPkgLower) ||
-                ScopedTamperGuard.isVerifiedInstallerPackage(rootPkgLower) ||
-                evPkgLower == "android" || rootPkgLower == "android" ||
-                evPkgLower == "com.android.systemui" || rootPkgLower == "com.android.systemui" ||
-                maybeThirdPartyUninstaller
+            if (ScopedTamperGuard.hasApkFileReference(quickLower)) return false
+            val isTamperHost = ScopedTamperGuard.isExplicitSystemTamperHost(
+                eventPkg = evPkgLower,
+                rootPkg = rootPkgLower,
+                className = evCls,
+                textLower = quickLower
+            )
             if (!isTamperHost) return false
 
             val appNameLower = appLabel.ifBlank { "blocker" }.lowercase()
@@ -5513,9 +5530,10 @@ class BlockerAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // ── 5. Any confirmation dialog for clearing/deleting data ───────────────
+            // ── 5. Any confirmation dialog for clearing app data ────────────────────
             //    These dialogs appear on top of Settings and might come from system UI
-            val isDangerDialog = ("clear" in winTitle || "delete" in winTitle || "erase" in winTitle) &&
+            val isDangerDialog = !ScopedTamperGuard.hasApkFileReference(winTitle) &&
+                ("clear" in winTitle || "erase" in winTitle || "delete app data" in winTitle) &&
                 "tamper" !in winTitle && "shield" !in winTitle
             if (isDangerDialog && now < viewingBlockerSettingsUntil) {
                 lockOutOfSettings("App data deletion for Blocker is locked while Protection Mode is active.")
@@ -7036,16 +7054,18 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun checkDangerDialog(pkg: String, ev: AccessibilityEvent): Boolean {
         if (pkg == packageName) return false
-        if (!isSettingsPkg(pkg) && !isInstallerPkg(pkg) && pkg != "android") return false
+        if (!isTamperEngineArmedNow()) return false
+        if (!ScopedTamperGuard.isExplicitSystemTamperHost(pkg, null, ev.className?.toString().orEmpty())) return false
         if (!selfProtectionActive()) return false
         val root = rootInActiveWindow ?: ev.source ?: return false
         val rootPkg = root.packageName?.toString().orEmpty()
         if (rootPkg == packageName) return false
-        if (rootPkg.isNotEmpty() && !isSettingsPkg(rootPkg) && !isInstallerPkg(rootPkg) && rootPkg != "android") return false
+        if (rootPkg.isNotEmpty() && !ScopedTamperGuard.isExplicitSystemTamperHost(pkg, rootPkg, root.className?.toString().orEmpty())) return false
 
         val sb = StringBuilder()
         collectText(root, sb, 0, intArrayOf(250))
         val rawT = sb.toString().lowercase()
+        if (ScopedTamperGuard.hasApkFileReference(rawT)) return false
         if ("tamper protection" in rawT || "uninstall protected" in rawT || "power off locked" in rawT || "focus mode" in rawT || "নিরাপত্তা সুরক্ষা" in rawT) return false
         val t = rawT.replace("prevents blocker from being uninstalled.", "")
         val rootCls = root.className?.toString()?.lowercase().orEmpty()
@@ -7063,7 +7083,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (isInstallerPkg(pkg) || isInstallerPkg(rootPkg) || (!isSettingsPkg(pkg) && isInstallOrUpdateDialog(ev, root))) {
             val evCls = ev.className?.toString().orEmpty().lowercase()
             val isUninstall = "do you want to uninstall" in t || "uninstall this app" in t ||
-                ("uninstall" in t && ("cancel" in t || "ok" in t || "app" in t || "delete" in t || "বাতিল" in t)) ||
+                ("uninstall" in t && ("cancel" in t || "ok" in t || "app" in t || "বাতিল" in t)) ||
                 "uninstall" in evCls
             if (!isUninstall) {
                 // This is an install or update dialog (e.g. "Do you want to update this app?")
@@ -7097,7 +7117,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         // 1. Uninstall attempt (package installer or confirmation dialog)
         val isUninstallDialog = ("do you want to uninstall" in t || "uninstall this app" in t ||
-            ("uninstall" in t && ("cancel" in t || "ok" in t || "app" in t || "delete" in t || "বাতিল" in t))) && !isDeviceAdminActivation
+            ("uninstall" in t && ("cancel" in t || "ok" in t || "app" in t || "বাতিল" in t))) && !isDeviceAdminActivation
         val isUninstall = isUninstallDialog && isOurApp
         if (isUninstall) {
             viewingBlockerSettingsUntil = now + 45_000L
@@ -7520,13 +7540,15 @@ class BlockerAccessibilityService : AccessibilityService() {
             // Case 1B: Clicking destructive shortcut on launcher popup menu
             if (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 val clickText = (ev.text.joinToString(" ") + " " + (ev.contentDescription ?: "")).trim().lowercase()
-                val isDestructiveShortcut = clickText.contains("app info") || clickText.contains("app details") ||
+            val isDestructiveShortcut = !ScopedTamperGuard.hasApkFileReference(clickText) && (
+                clickText.contains("app info") || clickText.contains("app details") ||
                     clickText.contains("application info") || clickText.contains("application details") ||
                     clickText.contains("uninstall") || clickText.contains("disable") ||
                     clickText.contains("freeze") || clickText.contains("hide") ||
-                    clickText.contains("delete") || clickText.contains("remove") ||
+                    clickText.contains("remove") ||
                     clickText.contains("আনইনস্টল") || clickText.contains("অ্যাপের বিবরণ") ||
                     clickText.contains("অ্যাপ তথ্য")
+                )
 
                 if (isDestructiveShortcut) {
                     val recentlyLongPressedSelf = (nowElapsed - lastBlockerLongPressElapsed < 3000L)
@@ -7810,11 +7832,13 @@ class BlockerAccessibilityService : AccessibilityService() {
                 ev.contentDescription?.let { sb.append(' ').append(it) }
                 val dialogText = sb.toString().lowercase()
 
-                val isUninstallDialog = "do you want to uninstall" in dialogText ||
-                    "uninstall this app" in dialogText ||
-                    "আনইনস্টল করতে চান" in dialogText ||
-                    ("uninstall" in dialogText && ("cancel" in dialogText || "ok" in dialogText || "delete" in dialogText || "বাতিল" in dialogText)) ||
-                    ("আনইনস্টল" in dialogText && ("বাতিল" in dialogText || "ঠিক আছে" in dialogText))
+                val isUninstallDialog = !ScopedTamperGuard.hasApkFileReference(dialogText) && (
+                    "do you want to uninstall" in dialogText ||
+                        "uninstall this app" in dialogText ||
+                        "আনইনস্টল করতে চান" in dialogText ||
+                        ("uninstall" in dialogText && ("cancel" in dialogText || "ok" in dialogText || "বাতিল" in dialogText)) ||
+                        ("আনইনস্টল" in dialogText && ("বাতিল" in dialogText || "ঠিক আছে" in dialogText))
+                    )
 
                 if (isUninstallDialog) {
                     val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
@@ -8581,11 +8605,12 @@ class BlockerAccessibilityService : AccessibilityService() {
             fun isDestructiveWord(cs: CharSequence?): Boolean {
                 if (cs.isNullOrBlank()) return false
                 val lower = cs.toString().lowercase()
+                if (ScopedTamperGuard.hasApkFileReference(lower)) return false
                 return lower.contains("app info") || lower.contains("app details") ||
                     lower.contains("application info") || lower.contains("application details") ||
                     lower.contains("uninstall") || lower.contains("disable") ||
                     lower.contains("freeze") || lower.contains("hide") ||
-                    lower.contains("delete") || lower.contains("remove") ||
+                    lower.contains("remove") ||
                     lower.contains("আনইনস্টল") || lower.contains("অ্যাপের বিবরণ") ||
                     lower.contains("অ্যাপ তথ্য")
             }

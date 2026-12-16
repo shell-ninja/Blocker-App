@@ -399,8 +399,40 @@ class BlockerForegroundService : Service {
         if (!hasUsageStatsPermission()) return
 
         val topPkg = getLatestUsageForegroundPackage() ?: return
+
+        // Enforce active 15-minute System Settings lock via UsageStats fallback even when Accessibility is down
+        if (AccessibilityPenaltyController.isSettingsLockActive(this, elapsedMs) &&
+            (topPkg.equals("com.android.settings", ignoreCase = true) || OemPackageResolver.isSettingsPackage(this, topPkg))
+        ) {
+            if ((elapsedMs - lastUsageFallbackBringToFrontElapsedMs) >= USAGE_FOCUS_FALLBACK_COOLDOWN_MS) {
+                lastUsageFallbackBringToFrontElapsedMs = elapsedMs
+                runCatching {
+                    val intent = Intent(this, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        )
+                    }
+                    startActivity(intent)
+                }
+            }
+            if (!BlockerAccessibilityService.isServiceConnected) {
+                runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsedMs) }
+            }
+            return
+        }
+
         val isSafAllowed = !isPenaltyFocus && BackupRestoreFlowGuard.isAllowedSafPackage(topPkg)
         val isBlocked = !isSafAllowed && FocusEnforcer.isPackageBlockedByFocusNow(this, topPkg)
+        val isVivoPlayStore = FocusEnforcer.shouldTriggerVivoPlayStoreSettingsLock(
+            isVivoOrIqoo = FocusEnforcer.isVivoOrIqooDevice(),
+            isFocusActive = true,
+            pkg = topPkg
+        )
+        if (isVivoPlayStore) {
+            runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(this, elapsedMs) }
+        }
 
         val decision = evaluateUsageFocusFallbackPure(
             isProtectionActive = true,

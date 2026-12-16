@@ -442,7 +442,8 @@ object AccessibilityPenaltyController {
 
     private fun isGuardActiveAndNotUnlocked(context: Context): Boolean {
         val appCtx = context.applicationContext
-        return ProtectionStateCache.isProtectionActiveNow(appCtx) &&
+        return ProtectionStateCache.hasCompletedPermissionsNow(appCtx) &&
+            ProtectionStateCache.isProtectionActiveNow(appCtx) &&
             BlockerStore.active(appCtx) &&
             !BlockerStore.guardOpen(appCtx, "protection")
     }
@@ -464,6 +465,24 @@ object AccessibilityPenaltyController {
             syncStage4LockoutNotification(appCtx, forceUpdate = true, nowElapsedMs = nowElapsedMs)
         }
         return outcome
+    }
+
+    /**
+     * Directly activates and persists the 15-minute System Settings lock (`now + 15 * 60_000L`)
+     * without incrementing tamper warning counters (used by Vivo/iQOO Play Store Focus guard).
+     */
+    fun activateSettingsLock15Min(
+        context: Context,
+        nowElapsedMs: Long = SystemClock.elapsedRealtime()
+    ): Long {
+        val appCtx = context.applicationContext
+        val store = PrefsStateStore(appCtx)
+        val cur = store.load()
+        val durationMs = 15L * 60_000L
+        val targetEnd = maxOf(cur.settingsLockEndElapsedMs, nowElapsedMs + durationMs)
+        store.save(cur.copy(settingsLockEndElapsedMs = targetEnd))
+        runCatching { MonotonicClockGuard.startTimer(appCtx, "a11y_penalty_settings_lock", durationMs) }
+        return targetEnd
     }
 
     fun reconcile(context: Context, nowElapsedMs: Long = SystemClock.elapsedRealtime()): PenaltyState {

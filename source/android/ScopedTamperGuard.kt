@@ -42,6 +42,56 @@ object ScopedTamperGuard {
         "com.miui.packageinstaller"
     )
 
+    val EXPLICIT_SYSTEM_TAMPER_PACKAGES = setOf(
+        "com.android.settings",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.vivo.permissionmanager",
+        "com.iqoo.secure",
+        "com.vivo.appfilter",
+        "com.android.systemui"
+    ) + VERIFIED_SYSTEM_SETTINGS_PACKAGES + VERIFIED_INSTALLER_PACKAGES
+
+    const val POST_SETUP_GRACE_WINDOW_MS = 20_000L
+
+    fun hasApkFileReference(textLower: String): Boolean = ".apk" in textLower
+
+    fun isExplicitSystemTamperHost(
+        eventPkg: String?,
+        rootPkg: String?,
+        className: String = "",
+        textLower: String = ""
+    ): Boolean {
+        val r = rootPkg?.trim()?.lowercase().orEmpty()
+        val e = eventPkg?.trim()?.lowercase().orEmpty()
+        val active = if (r.isNotEmpty()) r else e
+        if (active.isEmpty() || active !in EXPLICIT_SYSTEM_TAMPER_PACKAGES) return false
+        if (active == "com.android.systemui") {
+            val clsLower = className.lowercase()
+            return "device admin" in textLower ||
+                "permission" in textLower ||
+                "uninstall" in textLower ||
+                "force stop" in textLower ||
+                "deactivate" in textLower ||
+                "dialog" in clsLower ||
+                "alert" in clsLower
+        }
+        return true
+    }
+
+    fun isTamperEngineArmedPure(
+        isSetupComplete: Boolean,
+        isProtectionActive: Boolean,
+        hasExitedSettingsSinceConnect: Boolean,
+        elapsedSinceConnectMs: Long,
+        postSetupGraceWindowMs: Long = POST_SETUP_GRACE_WINDOW_MS
+    ): Boolean {
+        if (!isSetupComplete || !isProtectionActive) return false
+        return hasExitedSettingsSinceConnect || elapsedSinceConnectMs >= postSetupGraceWindowMs
+    }
+
     enum class TamperRule {
         RULE_A_APP_INFO,
         RULE_B_UNINSTALL,
@@ -742,12 +792,11 @@ object ScopedTamperGuard {
             return TamperDecision.Allow
         }
 
-        // Rule B: PackageInstaller Uninstall Lock (APK updates & fresh installs allowed)
-        if (inVerifiedInstaller && selfInWindow) {
+        // Rule B: PackageInstaller Uninstall Lock (APK updates & fresh installs allowed; never trigger on .apk file deletions)
+        if (inVerifiedInstaller && selfInWindow && !hasApkFileReference(combinedText)) {
             val hasUninstall = "uninstall" in combinedText ||
                 "do you want to uninstall" in combinedText ||
-                "delete" in combinedText ||
-                "remove" in combinedText ||
+                "remove this app" in combinedText ||
                 "আনইনস্টল" in combinedText
             if (hasUninstall) {
                 return TamperDecision.Block(TamperRule.RULE_B_UNINSTALL)

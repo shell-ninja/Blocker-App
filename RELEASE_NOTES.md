@@ -6,12 +6,22 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ## v1.0.7.2 (Current Release)
 
-**Release Date:** December 8, 2026  
+**Release Date:** December 16, 2026  
 **Version:** 1.0.7.2  
 **Build:** `versionCode`: `1007387` debug / `1107387` release (`versionName`: `"1.0.7.2"`)  
-**Release SHA-256:** `75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5` (**0 detections** on VirusTotal)
+**Release SHA-256:** `53d0ccb0551c65e5884bedd30a63598a24f92b74f57645ccbab696553d610c4c` (prior v1.0.7.2 build: **0 detections** on VirusTotal, checked December 8, 2026)
 
 ### Final Release Highlights:
+- **Zero-Blur Matte-Satin Claymorphism UI & 5-Second Blocked Popup:**
+  - Redesigned the app with a 60/120 Hz zero-blur matte-satin Claymorphism design system (`ClaySurface.kt`), dimmed popup backdrops, and a strict 5-second buttonless full-page blocked overlay.
+  - Streamlined the Settings screen, renamed ADB lockdown to **Device Ownership**, and styled **Backup & Restore**, **Device Ownership**, and **Bangla/English** controls in matte-satin clay.
+- **Vivo/iQOO Play Store Focus Guard, Timer Fix & Silent Chronometer Notification:**
+  - Added a Vivo/iQOO-scoped Play Store Focus Mode guard in both `BlockerAccessibilityService` and the `UsageStatsManager` fallback poller that immediately exits `com.android.vending`, activates the 15-minute `com.android.settings` lock, and triggers `AccessibilityAutoRestoreWatchdog`.
+  - Fixed Focus Mode `00:00` countdown display using a single authoritative `focus_end_time_millis` timestamp, replaced repeated 5-second notification updates with a silent `IMPORTANCE_LOW` chronometer notification (`blocker_focus_timer_v2`), and separated Instant Focus app toggles from the 24-hour schedule cooldown.
+- **False-Positive Tamper Fixes, Safe Compound Whitelist & Backup/Restore Hardening:**
+  - Restricted tamper text scanning strictly to system/installer packages, excluded `.apk` and generic `"delete"` false triggers, ignored `TYPE_NOTIFICATION_STATE_CHANGED`, and added a Setup Completion + Settings-exit / 20-second post-setup grace gate.
+  - Added `SAFE_COMPOUND_WHITELIST` whole-word compound sanitization in `EncryptedBlocklistLoader` (allowing SFW terms like `unixporn` / `linuxporn` without creating keyword-bypass loopholes).
+  - Hardened Backup & Restore with `BackupRestoreFlowGuard` for system SAF file pickers and pure-Kotlin JSON serialization.
 - **Universal Unchangeable SafeSearch & Browser Policy Lock (`SafeSearchGuard`, `DeviceOwnerController`):**
   - Enforces strict SafeSearch parameters across all allowed browsers (`Google`, `Bing`, `DuckDuckGo`, `Brave Search`, `Yahoo`, `Yandex`, `Ecosia`, and `Qwant`) with 3,000 ms per-query anti-loop protection, silent rewrites when absent, and a `"SafeSearch Enforced"` HUD when explicitly relaxed.
   - Blocks SafeSearch settings URLs (including `Startpage` and `Qwant`), in-page SafeSearch Filter/Blur/Off pickers and `"SafeSearch is off"` banners across `Vivaldi`, `Brave`, `Opera`, `Firefox`, `Chrome`, `Edge`, `Samsung Internet`, and `DuckDuckGo`, and native browser SafeSearch / Secure DNS settings screens without false-positiving on regular web articles.
@@ -45,10 +55,8 @@ This document contains release notes, changelogs, and notable changes for all re
 - **Progressive (Just-in-Time) Permissions & Universal Background Survival:**
   - Scoped initial onboarding to the 4 core permissions with a `"Why are these permissions needed?"` Privacy & Permission Guide, and added Just-in-Time permission sheets for Focus, Study, Prayer, Notification Suppressor, and Daily Usage with `PermissionFlowTracker.beginFeatureGrant` safe grant whitelisting.
   - Added brand-adaptive `BackgroundSurvivalHelper` (Infinix/Transsion, Samsung, Xiaomi, OPPO/Realme/OnePlus, Vivo/iQOO, Huawei/Honor, Stock Android) and `ProtectionWatchdogService` (`JobScheduler`).
-- **Royal Purple Frosted-Glass UI & Expanded Blocklists:**
-  - Applied `AccentGlassPopup` / `GlassModalBottomSheet` royal-violet frosted-glass surfaces, specular rims, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop blur across all dialogs, bottom sheets, and floating overlays.
-  - Added `OverlayBackdropBlur` (`AccessibilityService.takeScreenshot` with `canTakeScreenshot="true"`) to render real frosted-glass backdrop blur behind blocking modals and status pills on Android 11+ devices (including Infinix XOS and devices where cross-window blur is disabled), while suppressing duplicate HUD pills during full-screen blocking modals.
-  - Expanded `bl_k.enc` to **226** encrypted keywords and cleaned version displays to `Version 1.0.7.2`.
+- **Expanded Blocklists & Heuristic Cleanup:**
+  - Expanded `bl_k.enc` to **226** encrypted keywords, removed `canTakeScreenshot="true"` and `FLAG_BLUR_BEHIND` / `Modifier.blur` across overlays, and cleaned version displays to `Version 1.0.7.2`.
 - **Two-Step Protection Activation & Dedicated Full-Screen NavHost Routes:**
   - Moved Protection Mode briefing and final confirmation into dedicated full-screen `NavHost` destinations (`protection_briefing` -> `protection_final_confirm` with **Confirm** and **Quit**), keeping `HomeScreen` clean with a compact `"Protection Mode is Off"` card.
 - **Encrypted Adult APK/Clone Blocklist (`bl_p.enc`), WebAPK Filtering & DO Sideload Lock:**

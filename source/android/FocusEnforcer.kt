@@ -24,6 +24,24 @@ object FocusEnforcer {
 
     private const val FAST_PATH_KICK_COOLDOWN_MS = 250L
 
+    fun isVivoOrIqooDevice(
+        manufacturer: String = Build.MANUFACTURER.orEmpty(),
+        brand: String = Build.BRAND.orEmpty()
+    ): Boolean {
+        val m = manufacturer.lowercase(java.util.Locale.ROOT)
+        val b = brand.lowercase(java.util.Locale.ROOT)
+        return m.contains("vivo") || m.contains("iqoo") || b.contains("vivo") || b.contains("iqoo")
+    }
+
+    fun shouldTriggerVivoPlayStoreSettingsLock(
+        isVivoOrIqoo: Boolean,
+        isFocusActive: Boolean,
+        pkg: String?
+    ): Boolean {
+        if (!isVivoOrIqoo || !isFocusActive) return false
+        return pkg?.trim()?.equals("com.android.vending", ignoreCase = true) == true
+    }
+
     fun getDefaultLauncher(context: Context): String? {
         return SystemExemptions.getHomePackages(context).firstOrNull()
     }
@@ -246,6 +264,9 @@ object FocusEnforcer {
 
                         runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
                         runCatching { scheduleVerifyKick(candidatePkg) }
+                        if (shouldTriggerVivoPlayStoreSettingsLock(isVivoOrIqooDevice(), true, candidatePkg)) {
+                            runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(service) }
+                        }
 
                         val isDuplicate = (candidatePkg == lastEnforcedPackage && nowElapsed - lastEnforcedElapsedMs < 250L)
                         lastEnforcedPackage = candidatePkg
@@ -419,6 +440,9 @@ object FocusEnforcer {
 
         // Set grace period and dispatch GLOBAL_ACTION_HOME via live foregroundPkg (never raw CATEGORY_HOME)
         SystemExemptions.lastFocusHomeKickElapsedMs = SystemClock.elapsedRealtime()
+        if (shouldTriggerVivoPlayStoreSettingsLock(isVivoOrIqooDevice(), true, foregroundPkg)) {
+            runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(service) }
+        }
         TamperKickDispatcher.dispatchKick(
             service = service,
             currentForegroundPkg = foregroundPkg,

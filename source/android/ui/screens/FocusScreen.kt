@@ -2641,11 +2641,17 @@ private fun FocusStatusHeroCard(
     onStopWaitExpired: () -> Unit
 ) {
     val context = LocalContext.current
-    var manualRemMs by remember(focus.focusUntil, isManualActive) {
-        mutableLongStateOf(
-            if (isManualActive) com.blocker.BlockerStore.getTimerRemainingMs(context, "focus_until", focus.focusUntil, 30L * com.blocker.BlockerStore.DAY_MS)
-            else 0L
-        )
+    val focusEndTimeMillis = remember(focus.focusUntil, activeSchedule, activePrayer, isManualActive) {
+        when {
+            isManualActive -> com.blocker.BlockerStore.normalizeEpochMillis(focus.focusUntil)
+                .takeIf { it > System.currentTimeMillis() }
+                ?: com.blocker.BlockerStore.getAuthoritativeFocusEndTimeMillis(context)
+            activeSchedule != null -> System.currentTimeMillis() + activeSchedule.getRemainingMillisNow()
+            else -> System.currentTimeMillis() + (activePrayer?.getRemainingMillisNow(LocalDateTime.now(), jumuahEnabled) ?: 0L)
+        }
+    }
+    var remainingFocusMs by remember(focusEndTimeMillis) {
+        mutableLongStateOf(com.blocker.BlockerStore.computeRemainingMs(focusEndTimeMillis))
     }
     var pendingUnlockRemMs by remember(focus.pendingUnlockUntil) {
         mutableLongStateOf(
@@ -2653,11 +2659,9 @@ private fun FocusStatusHeroCard(
             else 0L
         )
     }
-    LaunchedEffect(focus.focusUntil, activeSchedule, activePrayer, focus.pendingUnlockUntil) {
+    LaunchedEffect(focusEndTimeMillis, focus.pendingUnlockUntil) {
         while (isActive) {
-            if (isManualActive) {
-                manualRemMs = com.blocker.BlockerStore.getTimerRemainingMs(context, "focus_until", focus.focusUntil, 30L * com.blocker.BlockerStore.DAY_MS)
-            }
+            remainingFocusMs = com.blocker.BlockerStore.computeRemainingMs(focusEndTimeMillis)
             if (focus.pendingUnlockUntil > 0L) {
                 val rem = com.blocker.FocusStopController.getStopWaitRemainingMs(context)
                 pendingUnlockRemMs = rem
@@ -2665,20 +2669,17 @@ private fun FocusStatusHeroCard(
                     onStopWaitExpired()
                     break
                 }
+                delay(250L)
+            } else {
+                delay(1000L)
             }
-            delay(250L)
         }
     }
-    val nowDt = LocalDateTime.now()
-    val remainingSec = when {
-        isManualActive -> (manualRemMs / 1000L).coerceAtLeast(0L)
-        activeSchedule != null -> (activeSchedule.getRemainingMillisNow() / 1000L).coerceAtLeast(0L)
-        else -> (activePrayer?.getRemainingMillisNow(nowDt, jumuahEnabled) ?: 0L) / 1000L
-    }.coerceAtLeast(0L)
+    val remainingSec = (remainingFocusMs / 1000L).coerceAtLeast(0L)
 
     val timeStr = formatHms(remainingSec)
     val finishClock = when {
-        isManualActive -> formatClockTime(focus.focusUntil)
+        focusEndTimeMillis > 0L -> formatClockTime(focusEndTimeMillis)
         activeSchedule != null -> clock12(activeSchedule.endMin)
         else -> activePrayer?.let { clock12(it.endTotalMinutes()) } ?: ""
     }
