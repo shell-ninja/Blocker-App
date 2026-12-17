@@ -81,25 +81,6 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 
 ---
 
-## What's New in 1.0.7.1
-
-- **Zero-Race Tamper Guard & Anti-Bypass Hardening:**
-  - **0ms Tamper Curtain & Home Kick:** Instant `TamperCurtainOverlay` + `GLOBAL_ACTION_HOME` kick on Developer Options, USB/Wireless Debugging, and Date & Time settings, backed by `android:notificationTimeout="0"` and native single-IPC detection.
-  - **Forceful USB & Wireless Debugging Auto-Disabler:** Automatically disables USB Debugging and Wireless Debugging via `SystemSettingsTamperObserver` while preserving full Uninstall Protection.
-  - **Monotonic Clock Guard:** Added `MonotonicClockGuard` and `TimeTamperReceiver` to prevent clock-rollback bypasses on covenant unlock timers.
-  - **0ms Recents Exclusion:** Eliminated the Recents/minimize uninstall gap (`excludeFromRecents` + `finishAndRemoveTask()`).
-  - **Strict System Settings Gate for Date & Time:** Locked Date & Time protection exclusively to verified System Settings packages (`VERIFIED_SYSTEM_SETTINGS_PACKAGES`), preventing false triggers in Messenger (`com.facebook.orca`) and other apps/keyboards.
-- **Browser Whitelisting Compatibility:**
-  - Excluded MX Player (`com.mxtech.videoplayer.*`) from `BrowserRegistry` discovery and enforcement so video playback is never blocked as an unapproved browser.
-- **Encrypted & Expanded Blocklists (`bl_d.enc` & `bl_k.enc`):**
-  - Migrated blocklist assets to AES-256-GCM encryption: **67,218** unique domains (including StevenBlack `porn-only`, existing domains, and 153 curated Japanese/Arabic/Anime domains) and **148** keywords.
-- **WhatsApp Contact Integration:**
-  - Added a WhatsApp "Contact Me" button with a custom SVG icon (`ic_whatsapp.xml`).
-
----
-
-## What's New in v1.0.7
-
 - **Opt-in 10-Minute Temporary Accessibility Pause (Banking App Compatibility & Tamper Shield):**
   - **Permission Setup Opt-In & Seamless Upgrade Migration:** Added an optional toggle during initial setup ("Temporary Accessibility Pause") to allow users to enable a 10-minute accessibility pause for banking applications that flag active accessibility services. Defaults to OFF; when OFF, the feature remains completely hidden from Settings. Existing users upgrading to v1.0.7 receive an automatic one-time 3D migration prompt on HomeScreen to choose whether to enable the option or keep it permanently hidden.
   - **Strict 10-Minute Timer & Real-Time Countdown:** In Settings, users who opted in can trigger a 10-minute temporary accessibility pause with an active countdown display.
