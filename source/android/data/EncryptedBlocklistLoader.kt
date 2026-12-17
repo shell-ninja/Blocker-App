@@ -74,6 +74,38 @@ object EncryptedBlocklistLoader {
         "bisexual", "sexual", "sexism", "sexist", "sexton", "sextant",
         "sextet", "sextuple", "intersex", "transex", "transsex", "homosex", "heterosex"
     )
+
+    val SAFE_COMPOUND_WHITELIST: Set<String> = setOf(
+        "unixporn", "linuxporn", "cableporn", "serverporn", "earthporn",
+        "foodporn", "spaceporn", "designporn", "mapporn", "cityporn",
+        "architectureporn", "engineeringporn", "machineporn", "powerwashingporn",
+        "roomporn", "historyporn", "artporn", "carporn", "bookporn",
+        "skyporn", "waterporn", "natureporn", "penmanshipporn",
+        "shittyfoodporn", "abandonedporn", "itookapicture"
+    )
+
+    /**
+     * Normalizes a temporary copy of [rawInput] to lowercase and replaces whole-word occurrences of
+     * [SAFE_COMPOUND_WHITELIST] plus any user-added [userWhitelist] terms with a space, without
+     * early-returning `false` so bypass attempts like `"unixporn porn"` are still caught.
+     */
+    fun sanitizeSafeCompounds(rawInput: String, userWhitelist: Set<String> = emptySet()): String {
+        if (rawInput.isEmpty()) return rawInput
+        var sanitized = rawInput.lowercase(Locale.ROOT)
+        val merged = LinkedHashSet<String>(SAFE_COMPOUND_WHITELIST.size + userWhitelist.size)
+        merged.addAll(SAFE_COMPOUND_WHITELIST)
+        for (w in userWhitelist) {
+            val clean = w.trim().lowercase(Locale.ROOT)
+            if (clean.isNotEmpty()) merged.add(clean)
+        }
+        val sorted = merged.sortedByDescending { it.length }
+        for (safeWord in sorted) {
+            if (safeWord !in sanitized) continue
+            val regex = Regex("(?<![a-z0-9])${Regex.escape(safeWord)}(?![a-z0-9])")
+            sanitized = regex.replace(sanitized, " ")
+        }
+        return sanitized
+    }
     private val RETIRED_KEYWORDS = setOf(
         "usb debugging",
         "wireless debugging",
@@ -471,14 +503,10 @@ object EncryptedBlocklistLoader {
         customKeywords: Set<String> = emptySet(),
         whitelist: Set<String> = emptySet()
     ): String? {
-        val lowerHost = host.trim().lowercase(Locale.ROOT)
-        if (lowerHost.isEmpty()) return null
-        if (whitelist.any { it.isNotEmpty() && lowerHost.contains(it.lowercase(Locale.ROOT)) }) {
-            val normAll = lowerHost.replace("-", "").replace("_", "")
-            val hit = findBlockedKeywordInText(lowerHost, customKeywords, whitelist)
-            if (hit != null) return hit
-            if (isMatchShieldedByWhitelist(normAll, normAll, whitelist)) return null
-        }
+        val rawLowerHost = host.trim().lowercase(Locale.ROOT)
+        if (rawLowerHost.isEmpty()) return null
+        val lowerHost = sanitizeSafeCompounds(rawLowerHost, whitelist)
+        if (lowerHost.isBlank()) return null
 
         val state = current
         // 1. O(1) check on host segments split by dots, hyphens, underscores
@@ -588,16 +616,17 @@ object EncryptedBlocklistLoader {
             return null
         }
 
-        scanNormalized(textLower)?.let { return it }
+        val sanitizedInput = sanitizeSafeCompounds(textLower, whitelist)
+        scanNormalized(sanitizedInput)?.let { return it }
 
         // If raw text contains URL escapes (%XX), +, -, or _, also check decoded & space-separated forms
         if ('%' in textLower || '+' in textLower || '-' in textLower || '_' in textLower) {
-            val decoded = safeUrlDecode(textLower, plusAsSpace = true).lowercase(Locale.ROOT)
-            if (decoded != textLower) {
+            val decoded = sanitizeSafeCompounds(safeUrlDecode(textLower, plusAsSpace = true).lowercase(Locale.ROOT), whitelist)
+            if (decoded != sanitizedInput) {
                 scanNormalized(decoded)?.let { return it }
             }
-            val spaceNormalized = decoded.replace('-', ' ').replace('_', ' ')
-            if (spaceNormalized != decoded && spaceNormalized != textLower) {
+            val spaceNormalized = sanitizeSafeCompounds(decoded.replace('-', ' ').replace('_', ' '), whitelist)
+            if (spaceNormalized != decoded && spaceNormalized != sanitizedInput) {
                 scanNormalized(spaceNormalized)?.let { return it }
             }
         }
@@ -627,10 +656,17 @@ object EncryptedBlocklistLoader {
     }
 
     fun isMatchShieldedByWhitelist(fullTextLower: String, matchedRule: String, whitelist: Set<String>): Boolean {
+        val ruleLower = matchedRule.trim().lowercase(Locale.ROOT)
+        if (ruleLower.isEmpty()) return false
+        val rawLower = fullTextLower.lowercase(Locale.ROOT)
+        if (ruleLower in rawLower) {
+            val sanitized = sanitizeSafeCompounds(rawLower, whitelist)
+            if (ruleLower !in sanitized) return true
+        }
         if (whitelist.isEmpty()) return false
         val safe = buildWhitelistRanges(fullTextLower, whitelist)
         if (safe.isEmpty()) return false
-        return isIndexRangeShielded(fullTextLower, matchedRule.lowercase(Locale.ROOT), safe)
+        return isIndexRangeShielded(fullTextLower, ruleLower, safe)
     }
 
     fun checkInputOrText(

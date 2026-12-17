@@ -203,22 +203,17 @@ fun BlocklistScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // 2-Tab Pill Switcher in Recessed Well
+            // 2-Tab Pill Switcher in Recessed ClayWell (zero wireframe borders)
             val activeTabBrush = remember {
-                Brush.verticalGradient(
-                    listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
-                )
-            }
-            val activeTabBorder = remember {
-                Brush.verticalGradient(
-                    listOf(Color(0xFFA78BFA).copy(alpha = 0.85f), Color(0xFF4C1D95).copy(alpha = 0.35f))
+                Brush.linearGradient(
+                    listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight)
                 )
             }
 
             Recessed3DWell(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(3.dp)
+                shape = RoundedCornerShape(16.dp),
+                contentPadding = PaddingValues(4.dp)
             ) {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -227,18 +222,29 @@ fun BlocklistScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .then(
                                 if (rulesTab == 0) {
                                     Modifier
                                         .background(activeTabBrush)
-                                        .border(1.dp, activeTabBorder, RoundedCornerShape(9.dp))
+                                        .matteClayCushion(
+                                            topAlpha = 0.22f,
+                                            leftAlpha = 0.10f,
+                                            bottomAlpha = 0.42f,
+                                            rightAlpha = 0.22f,
+                                            highlightColor = Color.White,
+                                            shadowColor = ClayColors.PrimaryInnerShadow,
+                                            topSpreadDp = 8.dp,
+                                            bottomSpreadDp = 10.dp,
+                                            cornerRadiusDp = 12.dp,
+                                            microRimAlpha = 0.14f
+                                        )
                                 } else {
                                     Modifier.background(Color.Transparent)
                                 }
                             )
                             .clickable { rulesTab = 0 }
-                            .padding(vertical = 7.dp),
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -254,18 +260,29 @@ fun BlocklistScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(9.dp))
+                            .clip(RoundedCornerShape(12.dp))
                             .then(
                                 if (rulesTab == 1) {
                                     Modifier
                                         .background(activeTabBrush)
-                                        .border(1.dp, activeTabBorder, RoundedCornerShape(9.dp))
+                                        .matteClayCushion(
+                                            topAlpha = 0.22f,
+                                            leftAlpha = 0.10f,
+                                            bottomAlpha = 0.42f,
+                                            rightAlpha = 0.22f,
+                                            highlightColor = Color.White,
+                                            shadowColor = ClayColors.PrimaryInnerShadow,
+                                            topSpreadDp = 8.dp,
+                                            bottomSpreadDp = 10.dp,
+                                            cornerRadiusDp = 12.dp,
+                                            microRimAlpha = 0.14f
+                                        )
                                 } else {
                                     Modifier.background(Color.Transparent)
                                 }
                             )
                             .clickable { rulesTab = 1 }
-                            .padding(vertical = 7.dp),
+                            .padding(vertical = 8.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
@@ -318,14 +335,14 @@ fun BlocklistScreen(
                                     }
                                 }
                             },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFF140E29),
-                            unfocusedContainerColor = Color(0xFF140E29),
+                            focusedContainerColor = ClayColors.WellBody,
+                            unfocusedContainerColor = ClayColors.WellBody,
                             focusedTextColor = NordicColors.TextPrimary,
                             unfocusedTextColor = NordicColors.TextPrimary,
-                            focusedBorderColor = NordicColors.AccentPrimary,
-                            unfocusedBorderColor = NordicColors.HairlineBorder
+                            focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
                         )
                     )
                     Spacer(modifier = Modifier.width(8.dp))
@@ -473,14 +490,14 @@ fun BlocklistScreen(
                                     }
                                 }
                             },
-                        shape = RoundedCornerShape(10.dp),
+                        shape = RoundedCornerShape(12.dp),
                         colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = Color(0xFF140E29),
-                            unfocusedContainerColor = Color(0xFF140E29),
+                            focusedContainerColor = ClayColors.WellBody,
+                            unfocusedContainerColor = ClayColors.WellBody,
                             focusedTextColor = NordicColors.TextPrimary,
                             unfocusedTextColor = NordicColors.TextPrimary,
-                            focusedBorderColor = NordicColors.AccentPrimary,
-                            unfocusedBorderColor = NordicColors.HairlineBorder
+                            focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                            unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
                         )
                     )
                     Spacer(modifier = Modifier.width(8.dp))

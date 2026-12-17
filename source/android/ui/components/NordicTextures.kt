@@ -2,21 +2,21 @@ package com.blocker.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.spring
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
@@ -27,14 +27,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.material3.Text
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.blocker.ui.theme.NordicColors
 
 object BackgroundPatternCache {
@@ -63,41 +56,41 @@ object BackgroundPatternCache {
 }
 
 /**
- * Full-screen Deep Obsidian background backed by assets/bg-pattern.jpg at low opacity
- * plus a subtle dark purple vignette scrim so foreground cards pop with depth.
+ * Full-screen Warm Deep Obsidian canvas (#0D0C15) with ultra-clean futuristic dual radial
+ * ambient lighting matching Blocker's cross-platform dark clay canvas without photographic clutter.
  */
 @Composable
 fun RoyalObsidianBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
-    val context = LocalContext.current
-    val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
-    val scrimBrush = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color(0x55070512),
-                Color(0x22070512),
-                Color(0x66070512)
-            )
-        )
-    }
-
     Box(
         modifier = modifier
             .fillMaxSize()
             .drawWithCache {
-                val dstSize = IntSize(size.width.toInt(), size.height.toInt())
+                val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
+                val topLeftAura = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0f to Color(0xFF7C53FA).copy(alpha = 0.14f),
+                        0.45f to Color(0xFF5D34E0).copy(alpha = 0.055f),
+                        1f to Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.14f, size.height * 0.06f),
+                    radius = maxDim * 0.58f
+                )
+                val bottomRightAura = Brush.radialGradient(
+                    colorStops = arrayOf(
+                        0f to Color(0xFF38BDF8).copy(alpha = 0.065f),
+                        0.45f to Color(0xFF6339E3).copy(alpha = 0.045f),
+                        1f to Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.88f, size.height * 0.84f),
+                    radius = maxDim * 0.54f
+                )
                 onDrawBehind {
-                    drawRect(Color(0xFF08080C))
-                    if (bgBitmap != null) {
-                        drawImage(
-                            image = bgBitmap,
-                            dstSize = dstSize,
-                            alpha = 0.16f
-                        )
-                    }
-                    drawRect(scrimBrush)
+                    drawRect(ClayColors.CanvasBg)
+                    drawRect(topLeftAura)
+                    drawRect(bottomRightAura)
                 }
             }
     ) {
@@ -105,7 +98,6 @@ fun RoyalObsidianBackground(
     }
 }
 
-/** Transparent pass-through scaffold container (MainActivity renders RoyalObsidianBackground). */
 @Composable
 fun NordicTexturedScaffold(
     modifier: Modifier = Modifier,
@@ -117,12 +109,11 @@ fun NordicTexturedScaffold(
     )
 }
 
-fun Modifier.nordicBackgroundTexture(): Modifier = this.background(Color(0xFF08080C))
+fun Modifier.nordicBackgroundTexture(): Modifier = this.background(ClayColors.CanvasBg)
 
 /**
- * Flagship Hero Card with high-contrast geometric & botanical crest watermark artwork
- * rendered across the right quadrant in textured amethyst and royal violet tones (0xFF4C3596 & 0xFF6D28D9 at alpha = 0.55f).
- * Clipped to RoundedCornerShape(24.dp) with 1.dp HairlineBorder and top rim highlight.
+ * Plump matte-satin Hero Card retaining the botanical amethyst crest watermark across the right quadrant,
+ * using outer hardware shadow + inner clay pillow cushion (zero blur, zero outline borders, zero hard gloss split).
  */
 @Composable
 fun NordicFoliageHeroCard(
@@ -130,27 +121,36 @@ fun NordicFoliageHeroCard(
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val cardShape = RoundedCornerShape(24.dp)
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val cardShape = RoundedCornerShape(26.dp)
+    val clickModifier = if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier
+    val bodyGradient = remember {
+        Brush.linearGradient(listOf(ClayColors.HeroTopLeft, ClayColors.HeroBottomRight))
+    }
 
     Column(
         modifier = modifier
+            .shadow(
+                elevation = 14.dp,
+                shape = cardShape,
+                clip = false,
+                ambientColor = ClayColors.OuterShadowAmbient,
+                spotColor = ClayColors.OuterShadowSpot
+            )
             .clip(cardShape)
+            .background(bodyGradient)
             .drawWithCache {
-                val crestColorLayer1 = Color(0xFF4C3596).copy(alpha = 0.55f)
-                val crestColorLayer2 = Color(0xFF6D28D9).copy(alpha = 0.55f)
-                val stemColor = Color(0xFF8B5CF6).copy(alpha = 0.45f)
+                val crestColorLayer1 = Color(0xFF4C3596).copy(alpha = 0.48f)
+                val crestColorLayer2 = Color(0xFF6D28D9).copy(alpha = 0.48f)
+                val stemColor = Color(0xFF8B5CF6).copy(alpha = 0.40f)
 
                 val w = size.width
                 val h = size.height
 
-                // Stem curve extending from bottom right towards top center-right
                 val stemPath = Path().apply {
                     moveTo(w * 0.98f, h * 0.98f)
                     cubicTo(w * 0.92f, h * 0.65f, w * 0.85f, h * 0.35f, w * 0.72f, h * 0.08f)
                 }
 
-                // High-contrast botanical frond / crest petals branching out
                 val frondPathsLayer1 = listOf(
                     Path().apply {
                         moveTo(w * 0.95f, h * 0.85f)
@@ -193,224 +193,97 @@ fun NordicFoliageHeroCard(
                     }
                 )
 
-                val topHighlightY = 1.dp.toPx()
-                val topHighlightStartX = 24.dp.toPx()
-                val topHighlightEndX = w - 24.dp.toPx()
-
                 onDrawBehind {
-                    // Deep Charcoal Hero Surface
-                    drawRect(NordicColors.CardSurfaceHero)
-
-                    // Layer 1 Amethyst Crest Watermark
                     for (p in frondPathsLayer1) {
                         drawPath(p, crestColorLayer1)
                     }
-
-                    // Layer 2 Royal Violet Crest Watermark
                     for (p in frondPathsLayer2) {
                         drawPath(p, crestColorLayer2)
                     }
-
-                    // Stem stroke
                     drawPath(stemPath, stemColor, style = Stroke(width = 1.5.dp.toPx()))
-
-                    // Top Edge Highlight along upper rim
-                    drawLine(
-                        color = NordicColors.TopEdgeHighlight,
-                        start = Offset(topHighlightStartX, topHighlightY),
-                        end = Offset(topHighlightEndX, topHighlightY),
-                        strokeWidth = 1.dp.toPx()
-                    )
                 }
             }
-            .border(1.dp, NordicColors.HairlineBorder, cardShape)
+            .matteClayCushion(
+                topAlpha = 0.16f,
+                leftAlpha = 0.09f,
+                bottomAlpha = 0.48f,
+                rightAlpha = 0.30f
+            )
             .then(clickModifier)
             .padding(20.dp),
         content = content
     )
 }
 
-/**
- * Tactile 3D Elevated Card:
- * Hardware-accelerated graphicsLayer shadow, multi-stop deep obsidian-purple surface gradient,
- * and 1.2dp 3D beveled rim border (light top edge catching light -> deep obsidian bottom).
- * Ticks/crosshairs are removed for a modern, tactile surface.
- */
 @Composable
 fun Elevated3DCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(18.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
     active: Boolean = false,
-    onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(16.dp),
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val clickModifier = if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier
-    val surfaceGradient = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF151520),
-                Color(0xFF101017)
-            )
-        )
-    }
-    val borderClr = if (active) NordicColors.ActiveBorder else NordicColors.HairlineBorder
-
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                this.shadowElevation = 10.dp.toPx()
-                this.shape = shape
-                this.clip = false
-                this.spotShadowColor = Color(0xFF7C3AED).copy(alpha = 0.25f)
-                this.ambientShadowColor = Color.Black.copy(alpha = 0.35f)
-            }
-            .clip(shape)
-            .background(surfaceGradient)
-            .border(1.dp, borderClr, shape)
-            .then(clickModifier)
-            .padding(contentPadding),
-        content = content
-    )
-}
-
-/**
- * Tactile 3D Hero Card:
- * Flagship executive card with 22.dp radius, radial amethyst top highlight,
- * 3-tier dark gradient surface (#151520 -> #101017), and 1.dp hairline rim.
- */
-@Composable
-fun Hero3DCard(
-    modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(22.dp),
     onClick: (() -> Unit)? = null,
     contentPadding: PaddingValues = PaddingValues(18.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val clickModifier = if (onClick != null) Modifier.pressScaleClickable(onClick = onClick) else Modifier
-    val beveledRim = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF8B5CF6).copy(alpha = 0.42f),
-                Color.White.copy(alpha = 0.08f)
-            )
-        )
-    }
-    val surfaceGradient = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFF171625),
-                Color(0xFF12121A),
-                Color(0xFF0E0E15)
-            )
-        )
-    }
-
-    Column(
-        modifier = modifier
-            .graphicsLayer {
-                this.shadowElevation = 18.dp.toPx()
-                this.shape = shape
-                this.clip = false
-                this.spotShadowColor = Color(0xFF8B5CF6).copy(alpha = 0.50f)
-                this.ambientShadowColor = Color(0xFF7C3AED).copy(alpha = 0.35f)
-            }
-            .clip(shape)
-            .background(surfaceGradient)
-            .drawWithCache {
-                val highlightBrush = Brush.radialGradient(
-                    colors = listOf(Color(0x388B5CF6), Color.Transparent),
-                    center = Offset(size.width * 0.5f, -size.height * 0.2f),
-                    radius = size.width * 0.9f
-                )
-                onDrawBehind {
-                    drawRect(highlightBrush)
-                }
-            }
-            .border(1.dp, beveledRim, shape)
-            .then(clickModifier)
-            .padding(contentPadding),
+    val radius = if (shape == RoundedCornerShape(22.dp)) 22.dp else 24.dp
+    ClayCard(
+        modifier = modifier,
+        cornerRadius = radius,
+        tone = ClayTone.DARK,
+        active = active,
+        onClick = onClick,
+        contentPadding = contentPadding,
         content = content
     )
 }
 
-/**
- * Sunken 3D Well:
- * Recessed container with dark inner well fill (#080512), subtle upper shadow,
- * and bottom bevel highlight. Perfect for charts, switchers, and input fields.
- */
+@Composable
+fun Hero3DCard(
+    modifier: Modifier = Modifier,
+    @Suppress("UNUSED_PARAMETER") shape: RoundedCornerShape = RoundedCornerShape(26.dp),
+    onClick: (() -> Unit)? = null,
+    contentPadding: PaddingValues = PaddingValues(20.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    ClayCard(
+        modifier = modifier,
+        cornerRadius = 24.dp,
+        tone = ClayTone.HERO,
+        active = true,
+        onClick = onClick,
+        contentPadding = contentPadding,
+        content = content
+    )
+}
+
 @Composable
 fun Recessed3DWell(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(14.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
     contentPadding: PaddingValues = PaddingValues(12.dp),
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .clip(shape)
-            .background(NordicColors.CardSurfaceSecondary)
-            .border(1.dp, NordicColors.InsetBorder, shape)
-            .padding(contentPadding),
+    ClayWell(
+        modifier = modifier,
+        shape = shape,
+        contentPadding = contentPadding,
         content = content
     )
 }
 
-/**
- * Tactile 3D Button:
- * Raised convex purple button with vibrant top rim reflection and rich gradient.
- */
 @Composable
 fun Tactile3DButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: RoundedCornerShape = RoundedCornerShape(14.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(50),
     content: @Composable RowScope.() -> Unit
 ) {
-    val interactionSource = remember { MutableInteractionSource() }
-    val isPressed by interactionSource.collectIsPressedAsState()
-    val scale by animateFloatAsState(
-        targetValue = if (isPressed) 0.975f else 1f,
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-        label = "tactile_scale"
-    )
-
-    val buttonGrad = remember {
-        Brush.verticalGradient(
-            listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
-        )
-    }
-    val topHighlight = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color(0xFFA78BFA).copy(alpha = 0.85f),
-                Color(0xFF4C1D95).copy(alpha = 0.35f)
-            )
-        )
-    }
-
-    Row(
-        modifier = modifier
-            .graphicsLayer {
-                this.scaleX = scale
-                this.scaleY = scale
-                this.shadowElevation = if (isPressed) 4.dp.toPx() else 8.dp.toPx()
-                this.shape = shape
-                this.spotShadowColor = Color(0xFF7C3AED)
-            }
-            .clip(shape)
-            .background(buttonGrad)
-            .border(1.2.dp, topHighlight, shape)
-            .clickable(
-                interactionSource = interactionSource,
-                indication = null,
-                enabled = enabled,
-                onClick = onClick
-            )
-            .padding(horizontal = 16.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
+    ClayButton(
+        onClick = onClick,
+        modifier = modifier,
+        style = ClayButtonStyle.PRIMARY,
+        enabled = enabled,
+        shape = shape,
         content = content
     )
 }
@@ -421,65 +294,55 @@ fun Tactile3DButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    shape: RoundedCornerShape = RoundedCornerShape(14.dp)
+    shape: RoundedCornerShape = RoundedCornerShape(50)
 ) {
-    Tactile3DButton(
+    ClayPrimaryButton(
+        text = text,
         onClick = onClick,
         modifier = modifier,
         enabled = enabled,
         shape = shape
-    ) {
-        Text(
-            text = text,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = Color.White
-        )
-    }
+    )
 }
 
-/**
- * Raised Squircle Icon Pedestal:
- * 42dp tactile squircle for displaying icons with a bevel finish.
- */
 @Composable
 fun RaisedSquirclePedestal(
     modifier: Modifier = Modifier,
-    size: androidx.compose.ui.unit.Dp = 42.dp,
-    shape: RoundedCornerShape = RoundedCornerShape(12.dp),
+    size: androidx.compose.ui.unit.Dp = 48.dp,
+    @Suppress("UNUSED_PARAMETER") shape: RoundedCornerShape = RoundedCornerShape(16.dp),
     accentTint: Color = NordicColors.AccentPrimary,
     content: @Composable BoxScope.() -> Unit
 ) {
-    Box(
-        modifier = modifier
-            .size(size)
-            .clip(shape)
-            .background(accentTint.copy(alpha = 0.12f))
-            .border(1.dp, accentTint.copy(alpha = 0.24f), shape),
-        contentAlignment = Alignment.Center,
+    ClayIconTile(
+        modifier = modifier,
+        size = size,
+        cornerRadius = 16.dp,
+        accentTint = accentTint,
         content = content
     )
 }
 
-/**
- * Crisp 0.5dp subtle hairline divider inside grouped settings cards.
- */
 @Composable
 fun SoftGradientHairlineDivider(
     modifier: Modifier = Modifier
 ) {
+    val brush = remember {
+        Brush.horizontalGradient(
+            listOf(
+                Color.Transparent,
+                Color.White.copy(alpha = 0.065f),
+                Color.Transparent
+            )
+        )
+    }
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(0.5.dp)
-            .background(Color.White.copy(alpha = 0.06f))
+            .height(1.dp)
+            .background(brush)
     )
 }
 
-/**
- * Legacy compatibility alias: NordicMicroGridCard now maps to Elevated3DCard
- * with corner-bracket ticks completely removed.
- */
 @Composable
 fun NordicMicroGridCard(
     modifier: Modifier = Modifier,

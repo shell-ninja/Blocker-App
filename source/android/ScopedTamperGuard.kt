@@ -42,6 +42,56 @@ object ScopedTamperGuard {
         "com.miui.packageinstaller"
     )
 
+    val EXPLICIT_SYSTEM_TAMPER_PACKAGES = setOf(
+        "com.android.settings",
+        "com.android.packageinstaller",
+        "com.google.android.packageinstaller",
+        "com.android.permissioncontroller",
+        "com.google.android.permissioncontroller",
+        "com.vivo.permissionmanager",
+        "com.iqoo.secure",
+        "com.vivo.appfilter",
+        "com.android.systemui"
+    ) + VERIFIED_SYSTEM_SETTINGS_PACKAGES + VERIFIED_INSTALLER_PACKAGES
+
+    const val POST_SETUP_GRACE_WINDOW_MS = 20_000L
+
+    fun hasApkFileReference(textLower: String): Boolean = ".apk" in textLower
+
+    fun isExplicitSystemTamperHost(
+        eventPkg: String?,
+        rootPkg: String?,
+        className: String = "",
+        textLower: String = ""
+    ): Boolean {
+        val r = rootPkg?.trim()?.lowercase().orEmpty()
+        val e = eventPkg?.trim()?.lowercase().orEmpty()
+        val active = if (r.isNotEmpty()) r else e
+        if (active.isEmpty() || active !in EXPLICIT_SYSTEM_TAMPER_PACKAGES) return false
+        if (active == "com.android.systemui") {
+            val clsLower = className.lowercase()
+            return "device admin" in textLower ||
+                "permission" in textLower ||
+                "uninstall" in textLower ||
+                "force stop" in textLower ||
+                "deactivate" in textLower ||
+                "dialog" in clsLower ||
+                "alert" in clsLower
+        }
+        return true
+    }
+
+    fun isTamperEngineArmedPure(
+        isSetupComplete: Boolean,
+        isProtectionActive: Boolean,
+        hasExitedSettingsSinceConnect: Boolean,
+        elapsedSinceConnectMs: Long,
+        postSetupGraceWindowMs: Long = POST_SETUP_GRACE_WINDOW_MS
+    ): Boolean {
+        if (!isSetupComplete || !isProtectionActive) return false
+        return hasExitedSettingsSinceConnect || elapsedSinceConnectMs >= postSetupGraceWindowMs
+    }
+
     enum class TamperRule {
         RULE_A_APP_INFO,
         RULE_B_UNINSTALL,
@@ -412,6 +462,134 @@ object ScopedTamperGuard {
             mentionsSelf(clicked, appLabelLower, appPkgLower)
     }
 
+    fun isAppInfoDestructiveDialog(
+        combinedLower: String,
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
+        return "force stop?" in combinedLower ||
+            "if you force stop an app, it may misbehave" in combinedLower ||
+            "if you force stop" in combinedLower ||
+            "do you want to uninstall this app" in combinedLower ||
+            "do you want to uninstall" in combinedLower ||
+            "delete app data" in combinedLower ||
+            "clear storage?" in combinedLower ||
+            "clear all data?" in combinedLower
+    }
+
+    fun isAppInfoListContext(contextLower: String, classNameLower: String): Boolean =
+        "all apps" in contextLower ||
+            "app info" in contextLower ||
+            "app management" in contextLower ||
+            "manage apps" in contextLower ||
+            "installed apps" in contextLower ||
+            "apps & notifications" in contextLower ||
+            "manageapplications" in classNameLower ||
+            "applicationlist" in classNameLower ||
+            ("apps" in contextLower && ("search apps" in contextLower || "see all" in contextLower || "recently opened" in contextLower))
+
+    fun isBlockedAppInfoTap(
+        clickedTextLower: String,
+        windowContextLower: String = "",
+        classNameLower: String = "",
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        val clicked = clickedTextLower.trim()
+        if (clicked.isEmpty()) return false
+        if (isAccessibilityMainList(windowContextLower)) return false
+
+        val combined = "$clicked $windowContextLower $classNameLower".trim()
+        // Case 1: Tapping Blocker row inside Apps / All apps / Manage apps / App management list
+        if (mentionsSelf(clicked, appLabelLower, appPkgLower) &&
+            isAppInfoListContext(windowContextLower, classNameLower)
+        ) {
+            return true
+        }
+        // Case 2: Tapping Force stop / Uninstall / Storage & cache / Clear storage / Clear data on Blocker App Info
+        val hasAppInfoActionTap = "force stop" in clicked ||
+            "uninstall" in clicked ||
+            "storage & cache" in clicked ||
+            "clear storage" in clicked ||
+            "clear data" in clicked ||
+            "manage space" in clicked ||
+            "delete app data" in clicked ||
+            clicked == "disable" ||
+            "আনইনস্টল" in clicked
+        return hasAppInfoActionTap && mentionsSelf(combined, appLabelLower, appPkgLower)
+    }
+
+    fun isAppInfoBlockerPage(
+        classNameLower: String,
+        combinedTextLower: String,
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        if (!mentionsSelf(combinedTextLower, appLabelLower, appPkgLower)) return false
+        if (isAppInfoDestructiveDialog(combinedTextLower, appLabelLower, appPkgLower)) return true
+
+        val isKnownAppInfoClass = "installedappdetails" in classNameLower ||
+            "installedappdetailstop" in classNameLower ||
+            "appinfodashboardfragment" in classNameLower ||
+            "applicationsstorageactivity" in classNameLower ||
+            "storageuse" in classNameLower ||
+            "managepermissionsactivity" in classNameLower ||
+            "applicationdetails" in classNameLower ||
+            "appinfo" in classNameLower
+
+        val hasStrongDetailControl = "force stop" in combinedTextLower ||
+            "uninstall" in combinedTextLower ||
+            "disable" in combinedTextLower ||
+            "storage & cache" in combinedTextLower ||
+            "clear storage" in combinedTextLower ||
+            "clear data" in combinedTextLower ||
+            "manage space" in combinedTextLower ||
+            "mobile data & wi-fi" in combinedTextLower ||
+            "open by default" in combinedTextLower ||
+            "app battery usage" in combinedTextLower ||
+            "delete app data" in combinedTextLower ||
+            "clear app data" in combinedTextLower ||
+            ("notifications" in combinedTextLower && "permissions" in combinedTextLower) ||
+            ("open" in combinedTextLower && "force stop" in combinedTextLower)
+
+        val hasSubPageMarker = hasStrongDetailControl ||
+            "app info" in combinedTextLower ||
+            ("storage" in combinedTextLower && ("cache" in combinedTextLower || "user data" in combinedTextLower || "total" in combinedTextLower))
+
+        if (isKnownAppInfoClass) {
+            return hasSubPageMarker || "subsettings" !in classNameLower
+        }
+
+        // Prevent false positive when scrolling past "Blocker" in a general "All apps" / "Manage apps" list
+        val isGenericListScreen = isAppInfoListContext(combinedTextLower, classNameLower)
+        if (isGenericListScreen && !hasStrongDetailControl) {
+            return false
+        }
+
+        return hasStrongDetailControl || ("subsettings" in classNameLower && hasSubPageMarker)
+    }
+
+    fun isLauncherPopupTargetingSelf(
+        popupTexts: List<String>,
+        clickedTextLower: String = "",
+        appLabelLower: String = "blocker",
+        appPkgLower: String = "com.blocker"
+    ): Boolean {
+        val joined = popupTexts.joinToString(" ") { it.trim().lowercase() }.trim()
+        val combined = "$joined $clickedTextLower".trim()
+        if (!mentionsSelf(combined, appLabelLower, appPkgLower)) return false
+        return "app info" in combined ||
+            "app details" in combined ||
+            "application info" in combined ||
+            "application details" in combined ||
+            "uninstall" in combined ||
+            "remove" in combined ||
+            "অ্যাপের বিবরণ" in combined ||
+            "অ্যাপ তথ্য" in combined ||
+            "আনইনস্টল" in combined
+    }
+
     fun isDeviceAdminBlockerPage(
         classNameLower: String,
         combinedTextLower: String,
@@ -577,16 +755,48 @@ object ScopedTamperGuard {
             }
         }
 
+        // Rule A: Blocker App Info & Sub-Pages / Dialogs Lock (mirrors Accessibility & Device Admin in Standard & DO Modes)
+        if (inVerifiedSettings) {
+            val isTapHit = input.eventType == EVENT_VIEW_CLICKED &&
+                !input.isGrantWindowAllowed &&
+                isBlockedAppInfoTap(
+                    clickedTextLower = clickedLower.ifEmpty { titleLower },
+                    windowContextLower = "$clsLower $titleLower $nodesLower",
+                    classNameLower = clsLower,
+                    appLabelLower = appNameLower,
+                    appPkgLower = appPkgLower
+                )
+            if (isTapHit) {
+                return TamperDecision.Block(TamperRule.RULE_A_APP_INFO)
+            }
+            if (!input.isGrantWindowAllowed &&
+                isAppInfoBlockerPage(
+                    classNameLower = clsLower,
+                    combinedTextLower = combinedText,
+                    appLabelLower = appNameLower,
+                    appPkgLower = appPkgLower
+                )
+            ) {
+                return TamperDecision.Block(TamperRule.RULE_A_APP_INFO)
+            }
+            if (isResetAppPreferencesConfirmation(combinedText)) {
+                return TamperDecision.Block(TamperRule.RULE_A_APP_INFO)
+            }
+        }
+
+        if (inVerifiedInstaller && selfInWindow && isAppInfoDestructiveDialog(combinedText, appNameLower, appPkgLower)) {
+            return TamperDecision.Block(TamperRule.RULE_B_UNINSTALL)
+        }
+
         if (input.isDeviceOwnerLocked) {
             return TamperDecision.Allow
         }
 
-        // Rule B: PackageInstaller Uninstall Lock (APK updates & fresh installs allowed)
-        if (inVerifiedInstaller && selfInWindow) {
+        // Rule B: PackageInstaller Uninstall Lock (APK updates & fresh installs allowed; never trigger on .apk file deletions)
+        if (inVerifiedInstaller && selfInWindow && !hasApkFileReference(combinedText)) {
             val hasUninstall = "uninstall" in combinedText ||
                 "do you want to uninstall" in combinedText ||
-                "delete" in combinedText ||
-                "remove" in combinedText ||
+                "remove this app" in combinedText ||
                 "আনইনস্টল" in combinedText
             if (hasUninstall) {
                 return TamperDecision.Block(TamperRule.RULE_B_UNINSTALL)
@@ -600,36 +810,6 @@ object ScopedTamperGuard {
                 "ইনস্টল" in combinedText
             if (hasInstallOrUpdate) {
                 return TamperDecision.Allow
-            }
-        }
-
-        // Rule A: Blocker App Info Lock (never bypassed by filtering pause, ADB window, or grant flow)
-        if (inVerifiedSettings) {
-            val hasAppInfoControls = "uninstall" in combinedText ||
-                "force stop" in combinedText ||
-                "clear storage" in combinedText ||
-                "clear data" in combinedText ||
-                "storage & cache" in combinedText ||
-                "app info" in combinedText ||
-                ("notifications" in combinedText && "permissions" in combinedText) ||
-                ("open" in combinedText && "force stop" in combinedText) ||
-                "appinfo" in clsLower ||
-                "installedappdetails" in clsLower ||
-                "applicationdetails" in clsLower
-            if (selfInWindow && hasAppInfoControls) {
-                return TamperDecision.Block(TamperRule.RULE_A_APP_INFO)
-            }
-
-            val isExplicitAppListClick = input.eventType == EVENT_VIEW_CLICKED &&
-                selfInClicked &&
-                !input.isGrantWindowAllowed &&
-                !isAccessibilityMainList(combinedText)
-            if (isExplicitAppListClick) {
-                return TamperDecision.Block(TamperRule.RULE_A_APP_INFO)
-            }
-
-            if (isResetAppPreferencesConfirmation(combinedText)) {
-                return TamperDecision.Block(TamperRule.RULE_A_APP_INFO)
             }
         }
 

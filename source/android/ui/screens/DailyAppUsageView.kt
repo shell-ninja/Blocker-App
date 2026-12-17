@@ -66,24 +66,19 @@ fun DailyAppUsageView(
                 .padding(20.dp),
             contentAlignment = Alignment.Center
         ) {
-            Surface(
+            com.blocker.ui.components.ClayCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xFF110D22),
-                border = BorderStroke(1.dp, Color(0xFF2B224D))
+                cornerRadius = 22.dp,
+                bevelHeight = 4.dp,
+                tone = com.blocker.ui.components.ClayTone.HERO,
+                contentPadding = PaddingValues(20.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(48.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xFF1B1536)),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    com.blocker.ui.components.ClayIconBadge(size = 48.dp, cornerRadius = 15.dp) {
                         Icon(
                             imageVector = CyberIcons.Apps,
                             contentDescription = null,
@@ -108,24 +103,13 @@ fun DailyAppUsageView(
                         textAlign = TextAlign.Center
                     )
 
-                    Button(
+                    com.blocker.ui.components.ClayPrimaryButton(
+                        text = "Grant Usage Access",
                         onClick = {
                             repo.openPermissionSettings(context, "usageAccess", returnRoute = "apps")
                         },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
-                        contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-                        modifier = Modifier.fillMaxWidth().height(44.dp)
-                    ) {
-                        Text(
-                            text = "Grant Usage Access",
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = Color.White,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
             }
         }
@@ -152,14 +136,14 @@ fun DailyAppUsageView(
     ) {
         // Card 1: Today's Total Screen Time & Top 5 Apps Bar Chart Card
         item {
-            Surface(
+            com.blocker.ui.components.ClayCard(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(18.dp),
-                color = Color(0xFF110D22),
-                border = BorderStroke(1.dp, Color(0xFF2B224D))
+                cornerRadius = 22.dp,
+                bevelHeight = 3.5.dp,
+                tone = com.blocker.ui.components.ClayTone.HERO,
+                contentPadding = PaddingValues(16.dp)
             ) {
                 Column(
-                    modifier = Modifier.padding(16.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Text(
@@ -286,27 +270,11 @@ fun DailyAppUsageView(
                     val filters = listOf("User Apps", "System Apps", "All Apps")
                     filters.forEachIndexed { index, title ->
                         val isSelected = filterTab == index
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(if (isSelected) Color(0xFF8B5CF6) else Color(0xFF1B1536))
-                                .border(
-                                    1.dp,
-                                    if (isSelected) Color(0xFF8B5CF6) else Color(0xFF2B224D),
-                                    RoundedCornerShape(10.dp)
-                                )
-                                .clickable { filterTab = index }
-                                .padding(horizontal = 12.dp, vertical = 7.dp)
-                        ) {
-                            Text(
-                                text = title,
-                                color = if (isSelected) Color.White else Color(0xFF9E94C4),
-                                fontSize = 12.sp,
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                        com.blocker.ui.components.ClayPill(
+                            label = title,
+                            tone = if (isSelected) com.blocker.ui.components.ClayPillTone.ACCENT else com.blocker.ui.components.ClayPillTone.NEUTRAL,
+                            onClick = { filterTab = index }
+                        )
                     }
                 }
 

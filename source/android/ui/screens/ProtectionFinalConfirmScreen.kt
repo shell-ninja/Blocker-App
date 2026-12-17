@@ -93,7 +93,7 @@ fun ProtectionFinalConfirmScreen(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Centered frosted commitment card
+            // Centered sculpted Clay commitment card
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -101,136 +101,101 @@ fun ProtectionFinalConfirmScreen(
                     .verticalScroll(rememberScrollState()),
                 contentAlignment = Alignment.Center
             ) {
-                val cardShape = RoundedCornerShape(24.dp)
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(cardShape)
-                        .background(cardFillGradient)
-                        .background(AccentGlassColors.SpecularTopSheen)
-                        .border(1.dp, cardRimGradient, cardShape)
-                        .padding(horizontal = 20.dp, vertical = 24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                com.blocker.ui.components.ClayCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 24.dp,
+                    bevelHeight = 4.dp,
+                    tone = com.blocker.ui.components.ClayTone.HERO,
+                    active = true,
+                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(Color(0x2E7C4DFF))
-                            .border(1.dp, Color(0x4DB89BFF), RoundedCornerShape(16.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            painter = painterResource(id = R.drawable.ic_shield_cyber),
-                            contentDescription = null,
-                            tint = Color(0xFFF8F6FF),
-                            modifier = Modifier.size(28.dp)
-                        )
-                    }
-
                     Column(
+                        modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                        verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
-                        Text(
-                            text = "Final Confirmation",
-                            color = AccentGlassColors.Title,
-                            fontSize = 22.sp,
-                            fontWeight = FontWeight.Bold,
-                            textAlign = TextAlign.Center
-                        )
-                        Text(
-                            text = "Protection Mode will start immediately once you confirm.",
-                            color = AccentGlassColors.Caption,
-                            fontSize = 13.5.sp,
-                            lineHeight = 19.sp,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(2.dp))
-
-                    // 3 Crisp Bullet Points with SVG icons inside dark recessed rows
-                    ConfirmBulletRow(
-                        drawableRes = R.drawable.ic_shield_cyber,
-                        text = "Content, keyword, and browser filtering turns ON right away."
-                    )
-                    ConfirmBulletRow(
-                        drawableRes = R.drawable.ic_lock_cyber,
-                        text = "Uninstall, App Info, and Settings tamper locks engage immediately."
-                    )
-                    ConfirmBulletRow(
-                        imageVector = CyberIcons.Clock,
-                        text = if (BuildConfig.DEBUG) {
-                            "Turning Protection Mode off later requires completing the 5-second Debug test cooldown (24 hours in Release)."
-                        } else {
-                            "Turning Protection Mode off later requires completing the 24-hour tamper-proof waiting period."
+                        com.blocker.ui.components.ClayIconBadge(
+                            size = 58.dp,
+                            cornerRadius = 18.dp,
+                            filledAccent = true
+                        ) {
+                            Icon(
+                                painter = painterResource(id = R.drawable.ic_shield_cyber),
+                                contentDescription = null,
+                                tint = Color(0xFFF8F6FF),
+                                modifier = Modifier.size(28.dp)
+                            )
                         }
-                    )
 
-                    CriticalAntiTamperWarningBox(isDebugBuild = BuildConfig.DEBUG)
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Final Confirmation",
+                                color = AccentGlassColors.Title,
+                                fontSize = 22.sp,
+                                fontWeight = FontWeight.Bold,
+                                textAlign = TextAlign.Center
+                            )
+                            Text(
+                                text = "Protection Mode will start immediately once you confirm.",
+                                color = AccentGlassColors.Caption,
+                                fontSize = 13.5.sp,
+                                lineHeight = 19.sp,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(2.dp))
+
+                        // 3 Crisp Bullet Points with SVG icons inside dark clay rows
+                        ConfirmBulletRow(
+                            drawableRes = R.drawable.ic_shield_cyber,
+                            text = "Content, keyword, and browser filtering turns ON right away."
+                        )
+                        ConfirmBulletRow(
+                            drawableRes = R.drawable.ic_lock_cyber,
+                            text = "Uninstall, App Info, and Settings tamper locks engage immediately."
+                        )
+                        ConfirmBulletRow(
+                            imageVector = CyberIcons.Clock,
+                            text = if (BuildConfig.DEBUG) {
+                                "Turning Protection Mode off later requires completing the 5-second Debug test cooldown (24 hours in Release)."
+                            } else {
+                                "Turning Protection Mode off later requires completing the 24-hour tamper-proof waiting period."
+                            }
+                        )
+
+                        CriticalAntiTamperWarningBox(isDebugBuild = BuildConfig.DEBUG)
+                    }
                 }
             }
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            // Bottom action buttons: Confirm (Primary) & Quit (Secondary dark tinted glass)
+            // Bottom matte Clay action buttons: Confirm & Quit
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(
-                            Brush.horizontalGradient(
-                                colors = listOf(Color(0xFF5B32C7), Color(0xFF43209E))
-                            )
-                        )
-                        .border(1.dp, AccentGlassColors.SecondaryPillBorder, RoundedCornerShape(14.dp))
-                        .clickable {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onConfirm()
-                        }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Confirm",
-                        color = Color(0xFFF8F6FF),
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                com.blocker.ui.components.ClayPrimaryButton(
+                    text = "Confirm",
+                    onClick = {
+                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+                        onConfirm()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(48.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0x26A882FF))
-                        .border(1.dp, Color(0x3DB89BFF), RoundedCornerShape(14.dp))
-                        .clickable {
-                            onQuit()
-                            (context as? Activity)?.finish()
-                        }
-                        .padding(horizontal = 16.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Quit",
-                        color = AccentGlassColors.Body,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                com.blocker.ui.components.ClaySecondaryButton(
+                    text = "Quit",
+                    onClick = {
+                        onQuit()
+                        (context as? Activity)?.finish()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
         }
     }
@@ -242,40 +207,36 @@ private fun ConfirmBulletRow(
     drawableRes: Int? = null,
     imageVector: ImageVector? = null
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(AccentGlassColors.RecessedSurface)
-            .border(1.dp, AccentGlassColors.RecessedBorder, RoundedCornerShape(14.dp))
-            .padding(horizontal = 14.dp, vertical = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+    com.blocker.ui.components.ClayWell(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .size(34.dp)
-                .clip(RoundedCornerShape(10.dp))
-                .background(Color(0x2E9F7AEA))
-                .border(1.dp, Color(0x3DB89BFF), RoundedCornerShape(10.dp)),
-            contentAlignment = Alignment.Center
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            if (drawableRes != null) {
-                Icon(
-                    painter = painterResource(id = drawableRes),
-                    contentDescription = null,
-                    tint = Color(0xFFC4B5FD),
-                    modifier = Modifier.size(17.dp)
-                )
-            } else if (imageVector != null) {
-                Icon(
-                    imageVector = imageVector,
-                    contentDescription = null,
-                    tint = Color(0xFFC4B5FD),
-                    modifier = Modifier.size(17.dp)
-                )
-            }
+        com.blocker.ui.components.ClayIconBadge(
+        size = 38.dp,
+        cornerRadius = 12.dp
+    ) {
+        if (drawableRes != null) {
+            Icon(
+                painter = painterResource(id = drawableRes),
+                contentDescription = null,
+                tint = Color(0xFFC4B5FD),
+                modifier = Modifier.size(18.dp)
+            )
+        } else if (imageVector != null) {
+            Icon(
+                imageVector = imageVector,
+                contentDescription = null,
+                tint = Color(0xFFC4B5FD),
+                modifier = Modifier.size(18.dp)
+            )
         }
+    }
         Text(
             text = text,
             color = AccentGlassColors.Body,
@@ -284,6 +245,7 @@ private fun ConfirmBulletRow(
             fontWeight = FontWeight.Medium,
             modifier = Modifier.weight(1f)
         )
+        }
     }
 }
 

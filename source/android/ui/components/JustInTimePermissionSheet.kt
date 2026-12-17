@@ -36,17 +36,11 @@ fun JustInTimePermissionSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(44.dp)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0xFF8B5CF6).copy(alpha = 0.2f)),
-                    contentAlignment = Alignment.Center
-                ) {
+                ClayIconBadge(size = 44.dp, cornerRadius = 14.dp) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color(0xFFC4B5FD),
+                        tint = Color(0xFFF5F3FF),
                         modifier = Modifier.size(22.dp)
                     )
                 }

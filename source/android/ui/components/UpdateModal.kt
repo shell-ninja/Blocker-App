@@ -56,20 +56,21 @@ fun UpdateModal(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        ApplyAccentGlassWindowBlur(56)
-        Box(
+        DimmedPopupScrim(
+            onDismissRequest = onDismiss,
             modifier = Modifier
-                .fillMaxSize()
-                .background(AccentGlassColors.BackdropScrim)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
+                .padding(16.dp)
         ) {
             AccentGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f),
+                    .fillMaxHeight(0.88f)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {},
                 cornerRadius = 24.dp
             ) {
                 // Header Bar
@@ -79,14 +80,7 @@ fun UpdateModal(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(CyberAccentSoft)
-                                .border(1.dp, CyberAccent.copy(alpha = 0.4f), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
+                        ClayIconBadge(size = 42.dp, cornerRadius = 14.dp) {
                             Icon(
                                 imageVector = CyberIcons.Download,
                                 contentDescription = null,
@@ -110,21 +104,20 @@ fun UpdateModal(
                         }
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(AccentGlassColors.RecessedSurface)
-                            .border(1.dp, AccentGlassColors.RecessedBorder, CircleShape)
-                            .clickable { onDismiss() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.Close,
-                            contentDescription = "Close",
-                            tint = CyberTextSub,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    ClayIconTile(size = 36.dp, cornerRadius = 12.dp) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clickable { onDismiss() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = CyberIcons.Close,
+                                contentDescription = "Close",
+                                tint = CyberTextSub,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                     }
                 }
 
@@ -169,14 +162,12 @@ fun UpdateModal(
                 Spacer(modifier = Modifier.height(14.dp))
 
                 // Scrollable Changelog
-                Box(
+                ClayWell(
                     modifier = Modifier
                         .weight(1f)
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(AccentGlassColors.RecessedSurface)
-                        .border(1.dp, AccentGlassColors.RecessedBorder, RoundedCornerShape(14.dp))
-                        .padding(14.dp)
+                        .fillMaxWidth(),
+                    shape = RoundedCornerShape(18.dp),
+                    contentPadding = PaddingValues(14.dp)
                 ) {
                     Column(modifier = Modifier.verticalScroll(scrollState)) {
                         Text(

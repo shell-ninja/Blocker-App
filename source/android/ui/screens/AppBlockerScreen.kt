@@ -77,109 +77,61 @@ fun AppBlockerScreen(
     ) {
         // Top Sub-Tab Switcher: Block Apps vs Usage Limits vs Daily Usage
         val activeKeycapBrush = remember {
-            Brush.verticalGradient(
-                listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
-            )
-        }
-        val activeKeycapBorder = remember {
-            Brush.verticalGradient(
-                listOf(Color(0xFFA78BFA).copy(alpha = 0.85f), Color(0xFF4C1D95).copy(alpha = 0.35f))
+            Brush.linearGradient(
+                listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight)
             )
         }
 
-        Recessed3DWell(
+        ClayWell(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(bottom = 12.dp),
-            shape = RoundedCornerShape(16.dp),
-            contentPadding = PaddingValues(4.dp)
+            shape = RoundedCornerShape(20.dp),
+            contentPadding = PaddingValues(5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // 1. Block Apps
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .then(
-                            if (appsSubTab == 0) {
-                                Modifier
-                                    .background(activeKeycapBrush)
-                                    .border(1.2.dp, activeKeycapBorder, RoundedCornerShape(12.dp))
-                            } else {
-                                Modifier.background(Color.Transparent)
-                            }
+                listOf(0 to "Block Apps", 1 to "Usage Limits", 2 to "Daily Usage").forEach { (idx, label) ->
+                    val selected = appsSubTab == idx
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(15.dp))
+                            .then(
+                                if (selected) {
+                                    Modifier
+                                        .background(activeKeycapBrush)
+                                        .matteClayCushion(
+                                            topAlpha = 0.22f,
+                                            leftAlpha = 0.10f,
+                                            bottomAlpha = 0.42f,
+                                            rightAlpha = 0.22f,
+                                            highlightColor = Color.White,
+                                            shadowColor = ClayColors.PrimaryInnerShadow,
+                                            topSpreadDp = 8.dp,
+                                            bottomSpreadDp = 10.dp,
+                                            cornerRadiusDp = 15.dp,
+                                            microRimAlpha = 0.14f
+                                        )
+                                } else {
+                                    Modifier.background(Color.Transparent)
+                                }
+                            )
+                            .clickable { appsSubTab = idx }
+                            .padding(vertical = 9.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = if (selected) Color.White else NordicColors.TextSecondary,
+                            maxLines = 1,
+                            softWrap = false
                         )
-                        .clickable { appsSubTab = 0 }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Block Apps",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (appsSubTab == 0) Color.White else NordicColors.TextSecondary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-
-                // 2. Usage Limits
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .then(
-                            if (appsSubTab == 1) {
-                                Modifier
-                                    .background(activeKeycapBrush)
-                                    .border(1.2.dp, activeKeycapBorder, RoundedCornerShape(12.dp))
-                            } else {
-                                Modifier.background(Color.Transparent)
-                            }
-                        )
-                        .clickable { appsSubTab = 1 }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Usage Limits",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (appsSubTab == 1) Color.White else NordicColors.TextSecondary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
-
-                // 3. Daily Usage
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .then(
-                            if (appsSubTab == 2) {
-                                Modifier
-                                    .background(activeKeycapBrush)
-                                    .border(1.2.dp, activeKeycapBorder, RoundedCornerShape(12.dp))
-                            } else {
-                                Modifier.background(Color.Transparent)
-                            }
-                        )
-                        .clickable { appsSubTab = 2 }
-                        .padding(vertical = 9.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Daily Usage",
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (appsSubTab == 2) Color.White else NordicColors.TextSecondary,
-                        maxLines = 1,
-                        softWrap = false
-                    )
+                    }
                 }
             }
         }
@@ -210,14 +162,14 @@ fun AppBlockerScreen(
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = NordicColors.CardSurfaceHero,
-                    unfocusedContainerColor = NordicColors.CardSurfaceHero,
+                    focusedContainerColor = ClayColors.WellBody,
+                    unfocusedContainerColor = ClayColors.WellBody,
                     focusedTextColor = NordicColors.TextPrimary,
                     unfocusedTextColor = NordicColors.TextPrimary,
-                    focusedBorderColor = NordicColors.AccentPrimary,
-                    unfocusedBorderColor = NordicColors.HairlineBorder
+                    focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
                 )
             )
 
@@ -270,20 +222,20 @@ fun AppBlockerScreen(
                 },
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = NordicColors.CardSurfaceHero,
-                    unfocusedContainerColor = NordicColors.CardSurfaceHero,
+                    focusedContainerColor = ClayColors.WellBody,
+                    unfocusedContainerColor = ClayColors.WellBody,
                     focusedTextColor = NordicColors.TextPrimary,
                     unfocusedTextColor = NordicColors.TextPrimary,
-                    focusedBorderColor = NordicColors.AccentPrimary,
-                    unfocusedBorderColor = NordicColors.HairlineBorder
+                    focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
                 )
             )
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Filter Tabs
+            // Filter Tabs (borderless matte ClayPills)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -291,21 +243,12 @@ fun AppBlockerScreen(
                 val tabs = listOf("All", "Blocked (${apps.count { it.isBlocked }})", "User", "System")
                 tabs.forEachIndexed { index, label ->
                     val isSelected = filterTab == index
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(if (isSelected) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                            .border(1.dp, if (isSelected) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                            .clickable { filterTab = index }
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            text = label,
-                            color = if (isSelected) NordicColors.OnAccentPrimary else NordicColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal
-                        )
-                    }
+                    ClayPill(
+                        label = label,
+                        tone = if (isSelected) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                        small = true,
+                        onClick = { filterTab = index }
+                    )
                 }
             }
 

@@ -1,14 +1,11 @@
 package com.blocker.ui.screens
 
-import android.app.admin.DevicePolicyManager
-import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
 import com.blocker.BlockerAccessibilityService
-import com.blocker.BlockerDeviceAdminReceiver
 import com.blocker.MainActivity
 import com.blocker.PermissionFlowTracker
 import com.blocker.data.BlockerBackupManager
@@ -16,13 +13,20 @@ import com.blocker.engine.tamper.AccessibilityPauseController
 import com.blocker.engine.tamper.AccessibilityPauseState
 import androidx.compose.ui.text.style.TextOverflow
 import java.util.Locale
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import com.blocker.BackupRestoreFlowGuard
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -161,41 +165,99 @@ fun SettingsScreen(
         }
     }
 
-    val exportLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/json")
-    ) { uri ->
+    val backupScope = rememberCoroutineScope()
+    var isBackupBusy by remember { mutableStateOf(false) }
+
+    fun handleExportUri(uri: Uri?) {
+        BackupRestoreFlowGuard.end()
         PermissionFlowTracker.isLaunchingPermissionIntent = false
-        if (uri != null) {
-            runCatching {
-                val json = BlockerBackupManager.exportBackupJson(context)
-                context.contentResolver.openOutputStream(uri)?.use { os ->
-                    os.write(json.toByteArray(Charsets.UTF_8))
+        if (uri == null) return
+        isBackupBusy = true
+        backupScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                runCatching {
+                    val json = BlockerBackupManager.exportBackupJson(context)
+                    BlockerBackupManager.writeUriTextSafely(context, uri, json).getOrThrow()
                 }
-                backupStatusMessage = "Backup exported successfully"
-            }.onFailure {
-                backupStatusMessage = "Failed to export backup: ${it.localizedMessage}"
+            }
+            isBackupBusy = false
+            backupStatusMessage = if (result.isSuccess) {
+                "Backup saved successfully"
+            } else {
+                "Failed to export backup: ${result.exceptionOrNull()?.message ?: "Unable to write file"}"
             }
         }
     }
 
+    val exportLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/json")
+    ) { uri -> handleExportUri(uri) }
+
+    val exportFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("*/*")
+    ) { uri -> handleExportUri(uri) }
+
     val importLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
+        BackupRestoreFlowGuard.end()
         PermissionFlowTracker.isLaunchingPermissionIntent = false
-        if (uri != null) {
-            runCatching {
-                val json = context.contentResolver.openInputStream(uri)?.bufferedReader()?.use { it.readText() }
-                    ?: error("Could not read backup file")
-                val res = BlockerBackupManager.restoreBackupJson(context, json)
-                if (res.isSuccess) {
-                    repo.refreshAll()
-                    backupStatusMessage = "Settings restored successfully"
-                } else {
-                    backupStatusMessage = "Failed to restore: ${res.exceptionOrNull()?.message ?: "Invalid file"}"
-                }
-            }.onFailure {
-                backupStatusMessage = "Failed to restore: ${it.localizedMessage}"
+        if (uri == null) return@rememberLauncherForActivityResult
+        isBackupBusy = true
+        backupScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                BlockerBackupManager.readUriTextSafely(context, uri).fold(
+                    onSuccess = { json -> BlockerBackupManager.restoreBackupJson(context, json) },
+                    onFailure = { Result.failure(it) }
+                )
             }
+            if (result.isSuccess) {
+                repo.refreshAll()
+                backupStatusMessage = "Backup restored successfully"
+            } else {
+                backupStatusMessage = result.exceptionOrNull()?.message ?: "Invalid backup file"
+            }
+            isBackupBusy = false
+        }
+    }
+
+    fun launchBackupExport() {
+        BackupRestoreFlowGuard.begin(context)
+        PermissionFlowTracker.isLaunchingPermissionIntent = true
+        MainActivity.isLaunchingExternal = true
+        val stamp = java.time.LocalDateTime.now().format(
+            java.time.format.DateTimeFormatter.ofPattern("yyyyMMdd-HHmm", Locale.US)
+        )
+        val fileName = "blocker-backup-$stamp.json"
+        val primaryOk = runCatching {
+            exportLauncher.launch(fileName)
+            true
+        }.getOrDefault(false)
+        if (!primaryOk) {
+            val fallbackOk = runCatching {
+                exportFallbackLauncher.launch(fileName)
+                true
+            }.getOrDefault(false)
+            if (!fallbackOk) {
+                BackupRestoreFlowGuard.end()
+                PermissionFlowTracker.isLaunchingPermissionIntent = false
+                backupStatusMessage = "No file manager available to save backup"
+            }
+        }
+    }
+
+    fun launchBackupRestore() {
+        BackupRestoreFlowGuard.begin(context)
+        PermissionFlowTracker.isLaunchingPermissionIntent = true
+        MainActivity.isLaunchingExternal = true
+        val ok = runCatching {
+            importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream", "*/*"))
+            true
+        }.getOrDefault(false)
+        if (!ok) {
+            BackupRestoreFlowGuard.end()
+            PermissionFlowTracker.isLaunchingPermissionIntent = false
+            backupStatusMessage = "No file picker available to open backup"
         }
     }
 
@@ -206,73 +268,7 @@ fun SettingsScreen(
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
-        SectionHeader(
-            title = "Hardware & Tamper Defense",
-            icon = CyberIcons.ShieldCheck,
-            subtitle = "Parental safety, 24-hour covenant lock, and hardware protection"
-        )
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 1. Strict 24-Hour Delay Period Card
-        NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    modifier = Modifier.weight(1f).padding(end = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(11.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.Clock,
-                            contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(12.dp))
-                    Column {
-                        Text(
-                            text = "Protection Delay Period",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "24-Hour Fixed Covenant Timer",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                }
-                StatusPillBadge(label = "24h Locked", tone = BadgeTone.ACCENT, small = true)
-            }
-
-            Spacer(modifier = Modifier.height(10.dp))
-
-            Text(
-                text = "Disarming protection or removing restrictions enforces a strict 24-hour waiting countdown. Instant bypass or shorter timers are permanently removed.",
-                color = NordicColors.TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 17.sp
-            )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 2. Parental Security & App Lock
+        // 1. Parental Security & App Lock
         SectionHeader(
             title = "Parental & Child Safety Lock",
             icon = CyberIcons.Lock,
@@ -293,18 +289,11 @@ fun SettingsScreen(
                     modifier = Modifier.weight(1f).padding(end = 10.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(RoundedCornerShape(11.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(11.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
+                    ClayIconBadge(size = 42.dp, cornerRadius = 14.dp) {
                         Icon(
                             imageVector = CyberIcons.Lock,
                             contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
+                            tint = NordicColors.AccentSecondary,
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -361,160 +350,6 @@ fun SettingsScreen(
         }
 
         Spacer(modifier = Modifier.height(16.dp))
-
-        // 3. Hardware & System Defense
-        SectionHeader(
-            title = "Hardware & Admin Protection",
-            icon = CyberIcons.ShieldCheck,
-            subtitle = "Low-level system enforcement preventing circumvention and background termination"
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // One-tap Unrestricted Battery Button
-        NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.Power,
-                            contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Unrestricted Battery",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (permissions.batteryOptimizationsIgnored) "Exemption active — system cannot kill service" else "OEM battery optimization may stop protection",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
-                StatusPillBadge(
-                    label = if (permissions.batteryOptimizationsIgnored) "Exempted" else "Optimized",
-                    tone = if (permissions.batteryOptimizationsIgnored) BadgeTone.OK else BadgeTone.WARN,
-                    small = true
-                )
-            }
-
-            if (!permissions.batteryOptimizationsIgnored) {
-                Spacer(modifier = Modifier.height(12.dp))
-                Btn(
-                    label = "Grant Unrestricted Battery",
-                    icon = CyberIcons.Check,
-                    onClick = { repo.openPermissionSettings(context, "battery", returnRoute = "settings") },
-                    kind = BtnKind.PRIMARY,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Device Administrator Card
-        NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f).padding(end = 8.dp)) {
-                    Box(
-                        modifier = Modifier
-                            .size(36.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(NordicColors.CardSurfaceHero)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp)),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.ShieldCheck,
-                            contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
-                            modifier = Modifier.size(19.dp)
-                        )
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "Device Administrator",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(
-                            text = if (permissions.deviceAdmin) "Admin active — uninstall attempts are guarded" else "Activate to prevent tampering and instant uninstall",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp
-                        )
-                    }
-                }
-                StatusPillBadge(
-                    label = if (permissions.deviceAdmin) "Active" else "Inactive",
-                    tone = if (permissions.deviceAdmin) BadgeTone.OK else BadgeTone.WARN,
-                    small = true
-                )
-            }
-
-            if (!permissions.deviceAdmin) {
-                val deviceAdminLauncher = rememberLauncherForActivityResult(
-                    contract = ActivityResultContracts.StartActivityForResult()
-                ) {
-                    PermissionFlowTracker.clearGrantWindow()
-                    com.blocker.PermissionAutoReturnMonitor.cancel()
-                    repo.refreshPermissions()
-                    if (com.blocker.PermissionAutoReturnMonitor.isPermissionGranted(context, com.blocker.PermissionType.DEVICE_ADMIN)) {
-                        com.blocker.PermissionAutoReturnMonitor.reportGrantedFeedback(com.blocker.PermissionType.DEVICE_ADMIN)
-                    }
-                }
-                Spacer(modifier = Modifier.height(12.dp))
-                Btn(
-                    label = "Set Device Admin",
-                    icon = CyberIcons.ShieldCheck,
-                    onClick = {
-                        PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.DEVICE_ADMIN)
-                        val adminComponent = ComponentName(context, BlockerDeviceAdminReceiver::class.java)
-                        val intent = Intent(DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN).apply {
-                            putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
-                            putExtra(
-                                DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                                "Blocker requires Device Administrator permission to prevent unauthorized uninstallation while protection is active."
-                            )
-                        }
-                        val ok = runCatching {
-                            deviceAdminLauncher.launch(intent)
-                            true
-                        }.getOrDefault(false)
-                        if (!ok) {
-                            repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "settings")
-                        }
-                    },
-                    kind = BtnKind.PRIMARY,
-                    modifier = Modifier.fillMaxWidth()
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
 
         // Prevent Power Off
         PreventPowerOffCard(
@@ -677,12 +512,7 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Background & RAM Protection (Universal across all Android OEMs)
-        BackgroundSurvivalCard()
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // Nuclear Protection (Device Owner)
+        // Device Ownership (Device Owner)
         DeviceOwnerSetupCard(
             repo = repo,
             isProtectionLocked = protection.isActive || focus.active || study.active,
@@ -702,67 +532,114 @@ fun SettingsScreen(
         Spacer(modifier = Modifier.height(10.dp))
 
         NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
+            val isBn = protection.popupLanguage == "bn"
+            val langHaptics = LocalHapticFeedback.current
+            ClayWell(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                shape = RoundedCornerShape(50),
+                contentPadding = PaddingValues(5.dp)
             ) {
-                val isBn = protection.popupLanguage == "bn"
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (!isBn) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                        .border(1.dp, if (!isBn) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(12.dp))
-                        .clickable { repo.setPopupLanguage("en") }
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(
-                        text = "English",
-                        color = if (!isBn) NordicColors.OnAccentPrimary else NordicColors.TextSecondary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
-                        .background(if (isBn) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                        .border(1.dp, if (isBn) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(12.dp))
-                        .clickable { repo.setPopupLanguage("bn") }
-                        .padding(vertical = 11.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "বাংলা (Bengali)",
-                        color = if (isBn) NordicColors.OnAccentPrimary else NordicColors.TextSecondary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    listOf(false to "English", true to "বাংলা (Bengali)").forEach { (targetBn, label) ->
+                        val selected = (isBn == targetBn)
+                        val inactiveColor by animateColorAsState(
+                            targetValue = if (selected) Color.White else NordicColors.TextSecondary,
+                            animationSpec = tween(180),
+                            label = "lang_segment_$targetBn"
+                        )
+                        if (selected) {
+                            ClayPill(
+                                label = label,
+                                tone = ClayPillTone.ACCENT,
+                                onClick = {
+                                    langHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    repo.setPopupLanguage(if (targetBn) "bn" else "en")
+                                },
+                                modifier = Modifier.weight(1f)
+                            )
+                        } else {
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(50))
+                                    .clickable {
+                                        langHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        repo.setPopupLanguage(if (targetBn) "bn" else "en")
+                                    }
+                                    .padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = label,
+                                    color = inactiveColor,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
                 }
             }
         }
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Backup & Restore Card
-        SectionHeader(
-            title = "Backup & Restore Configuration",
-            icon = CyberIcons.Download,
-            subtitle = "Export or restore blocked apps, schedules, prayer slots, and safety configurations"
-        )
+        // Backup & Restore Card (Matte-Satin Claymorphism)
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 24.dp,
+            tone = ClayTone.DARK,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ClayIconTile(
+                        size = 44.dp,
+                        cornerRadius = 15.dp,
+                        accentTint = NordicColors.AccentPrimary
+                    ) {
+                        ClayVectorIcon(
+                            imageVector = CyberIcons.Download,
+                            topColor = Color(0xFFC4B5FD),
+                            bottomColor = Color(0xFF7C53FA),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Backup & Restore",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Export or restore blocked apps, rules & schedules",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
 
-        Spacer(modifier = Modifier.height(10.dp))
-
-        NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "Save all settings to a JSON backup file or restore previously saved configurations. Guarded by covenant timer when protection or focus is active.",
+                    text = "Save your configuration to a portable JSON backup file or restore from an existing backup. Guarded by unlock timer while protection or focus is active.",
                     color = NordicColors.TextSecondary,
                     fontSize = 12.sp,
-                    lineHeight = 16.sp
+                    lineHeight = 17.sp
                 )
 
                 // Restore Unlock Countdown (Monotonic Anti-Bypass Security Gate)
@@ -775,108 +652,87 @@ fun SettingsScreen(
                         onReady = {
                             MonotonicClockGuard.cancelTimer(context, "restore_backup")
                             restoreUnlockTarget = 0L
-                            PermissionFlowTracker.isLaunchingPermissionIntent = true
-                            MainActivity.isLaunchingExternal = true
-                            importLauncher.launch(arrayOf("application/json", "*/*"))
+                            launchBackupRestore()
                         }
                     )
                 }
 
-                // Two Side-by-Side Action Buttons
+                // Sculpted Matte-Satin Clay Action Buttons
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    // Left Button: Primary Royal Purple 0xFF8B5CF6
-                    Button(
-                        onClick = {
-                            PermissionFlowTracker.isLaunchingPermissionIntent = true
-                            MainActivity.isLaunchingExternal = true
-                            val todayStr = java.time.LocalDate.now().toString()
-                            exportLauncher.launch("blocker-backup-$todayStr.json")
-                        },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                    ClayButton(
+                        onClick = { launchBackupExport() },
+                        style = ClayButtonStyle.PRIMARY,
+                        enabled = !isBackupBusy && !study.active,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            .height(46.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = CyberIcons.Download,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Backup Settings",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color.White,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                        Icon(
+                            imageVector = CyberIcons.Download,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = if (isBackupBusy) "Working..." else "Backup",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Color.White,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
 
-                    // Right Button: Outlined 0xFF1B1536 with 1.dp 0xFF4C3B87 border
-                    Surface(
+                    ClayButton(
                         onClick = {
                             val isGuarded = protection.isActive || focus.active || study.active
                             if (!isGuarded) {
-                                PermissionFlowTracker.isLaunchingPermissionIntent = true
-                                MainActivity.isLaunchingExternal = true
-                                importLauncher.launch(arrayOf("application/json", "*/*"))
+                                launchBackupRestore()
                             } else {
                                 val delayMs = BlockerStore.resolveUnlockDelayDurationMs(context)
                                 MonotonicClockGuard.startTimer(context, "restore_backup", delayMs)
                                 restoreUnlockTarget = SystemClock.elapsedRealtime().coerceAtLeast(1L)
                             }
                         },
-                        shape = RoundedCornerShape(12.dp),
-                        color = Color(0xFF1B1536),
-                        border = BorderStroke(1.dp, Color(0xFF4C3B87)),
+                        style = ClayButtonStyle.SECONDARY,
+                        enabled = !isBackupBusy && !study.active,
+                        shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .weight(1f)
-                            .height(42.dp)
+                            .height(46.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.Center
-                        ) {
-                            Icon(
-                                imageVector = CyberIcons.Refresh,
-                                contentDescription = null,
-                                tint = Color(0xFFA78BFA),
-                                modifier = Modifier.size(16.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Restore Backup",
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = Color(0xFFF5F3FF),
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
+                        Icon(
+                            imageVector = CyberIcons.Refresh,
+                            contentDescription = null,
+                            tint = Color(0xFFC4B5FD),
+                            modifier = Modifier.size(16.dp)
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Restore",
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NordicColors.TextPrimary,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
                 }
 
                 if (backupStatusMessage.isNotBlank()) {
-                    Text(
-                        text = backupStatusMessage,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                        color = if (backupStatusMessage.contains("successfully", ignoreCase = true)) Color(0xFF34D399) else Color(0xFFEF4444)
+                    val isOk = backupStatusMessage.contains("successfully", ignoreCase = true)
+                    ClayPill(
+                        label = backupStatusMessage,
+                        tone = if (isOk) ClayPillTone.EMERALD else ClayPillTone.CRIMSON,
+                        dotColor = if (isOk) ClayColors.EmeraldText else ClayColors.CrimsonText,
+                        small = true
                     )
                 }
             }
@@ -2145,29 +2001,12 @@ private fun DeviceOwnerSetupCard(
     val isAdbWindowOpen = debuggingState.isWindowActive && adbSetupRemainingMs > 0L
     val adbCountdownFmt = DebuggingUnlockGate.formatCountdownMmSs(adbSetupRemainingMs)
 
-    val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
-    val cardShape = RoundedCornerShape(20.dp)
-    val layeredBgBrush = remember {
-        Brush.linearGradient(
-            colors = listOf(Color(0xFF0C0718), Color(0xFF140B29), Color(0xFF0D081B))
-        )
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(cardShape)
-            .drawWithCache {
-                val dstSize = IntSize(size.width.toInt(), size.height.toInt())
-                onDrawBehind {
-                    if (bgBitmap != null && dstSize.width > 0 && dstSize.height > 0) {
-                        drawImage(image = bgBitmap, dstSize = dstSize, alpha = 0.14f)
-                    }
-                    drawRect(brush = layeredBgBrush, alpha = 0.90f)
-                }
-            }
-            .border(1.dp, Color(0x3D9B72FF), cardShape)
-            .padding(16.dp)
+    ClayCard(
+        modifier = Modifier.fillMaxWidth(),
+        cornerRadius = 24.dp,
+        tone = if (isDeviceOwner) ClayTone.HERO else ClayTone.DARK,
+        active = isDeviceOwner,
+        contentPadding = PaddingValues(18.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
@@ -2176,16 +2015,22 @@ private fun DeviceOwnerSetupCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Icon(
-                    imageVector = CyberIcons.Shield,
-                    contentDescription = null,
-                    tint = if (isDeviceOwner) Color(0xFF6EE7B7) else Color(0xFFA78BFA),
-                    modifier = Modifier.size(20.dp)
-                )
+                ClayIconTile(
+                    size = 44.dp,
+                    cornerRadius = 15.dp,
+                    accentTint = if (isDeviceOwner) ClayColors.EmeraldText else NordicColors.AccentPrimary
+                ) {
+                    ClayVectorIcon(
+                        imageVector = CyberIcons.Shield,
+                        topColor = if (isDeviceOwner) ClayColors.EmeraldText else Color(0xFFC4B5FD),
+                        bottomColor = if (isDeviceOwner) Color(0xFF059669) else Color(0xFF7C53FA),
+                        modifier = Modifier.size(21.dp)
+                    )
+                }
                 Text(
-                    text = "Nuclear Protection",
+                    text = "Device Ownership",
                     color = NordicColors.TextPrimary,
                     fontSize = 16.sp,
                     fontWeight = FontWeight.Bold,
@@ -2193,30 +2038,12 @@ private fun DeviceOwnerSetupCard(
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(
-                            if (isDeviceOwner) Color(0xFF10B981).copy(alpha = 0.18f)
-                            else Color(0x337C4DFF)
-                        )
-                        .border(
-                            0.8.dp,
-                            if (isDeviceOwner) Color(0xFF10B981).copy(alpha = 0.5f)
-                            else Color(0x4DB89BFF),
-                            RoundedCornerShape(8.dp)
-                        )
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = if (isDeviceOwner) "ACTIVE" else "OPTIONAL",
-                        color = if (isDeviceOwner) Color(0xFF6EE7B7) else Color(0xFFC4B5FD),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                ClayPill(
+                    label = if (isDeviceOwner) "Active" else "Not Enabled",
+                    tone = if (isDeviceOwner) ClayPillTone.EMERALD else ClayPillTone.NEUTRAL,
+                    dotColor = if (isDeviceOwner) ClayColors.EmeraldText else ClayColors.NeutralChipText,
+                    small = true
+                )
             }
 
             Text(
@@ -2231,23 +2058,22 @@ private fun DeviceOwnerSetupCard(
             )
 
             if (!isDeviceOwner) {
-                Surface(
-                    onClick = { guideExpanded = !guideExpanded },
-                    shape = RoundedCornerShape(12.dp),
-                    color = Color(0xCC110924),
-                    border = BorderStroke(1.dp, Color(0x33B794F4)),
-                    modifier = Modifier.fillMaxWidth()
+                ClayWell(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable { guideExpanded = !guideExpanded },
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 11.dp)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
                         Text(
                             text = if (guideExpanded) "Hide Setup" else "Show Optional PC Setup (Advanced)",
-                            color = Color(0xFFE7DEFF),
+                            color = NordicColors.TextPrimary,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
@@ -2284,64 +2110,67 @@ private fun DeviceOwnerSetupCard(
                         )
 
                         val adbCmd = remember { com.blocker.DeviceOwnerController.getAdbCommand(context) }
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xCC110924))
-                                .border(1.dp, Color(0x33B794F4), RoundedCornerShape(12.dp))
-                                .horizontalScroll(rememberScrollState())
-                                .padding(12.dp)
+                        ClayWell(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(12.dp)
                         ) {
-                            Text(
-                                text = adbCmd,
-                                color = Color(0xFFE7DEFF),
-                                fontSize = 12.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                fontFamily = FontFamily.Monospace
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState())
+                            ) {
+                                Text(
+                                    text = adbCmd,
+                                    color = Color(0xFFE7DEFF),
+                                    fontSize = 12.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
                         }
 
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Button(
+                            ClayButton(
                                 onClick = {
                                     clipboardManager.setText(androidx.compose.ui.text.AnnotatedString(adbCmd))
                                     copiedNotice = true
                                 },
-                                modifier = Modifier.weight(1f).height(42.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5B32C7)),
-                                contentPadding = PaddingValues(horizontal = 8.dp)
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                style = ClayButtonStyle.PRIMARY,
+                                shape = RoundedCornerShape(16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                             ) {
                                 Icon(
                                     painter = painterResource(id = com.blocker.R.drawable.ic_copy),
                                     contentDescription = null,
-                                    tint = Color(0xFFF8F6FF),
+                                    tint = Color.White,
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = if (copiedNotice) "Copied!" else "Copy Command",
-                                    color = Color(0xFFF8F6FF),
-                                    fontSize = 12.sp,
+                                    color = Color.White,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
-                            OutlinedButton(
+                            ClayButton(
                                 onClick = {
                                     repo.refreshDebuggingUnlockState()
                                     repo.refreshAll()
                                 },
-                                modifier = Modifier.weight(1f).height(42.dp),
-                                shape = RoundedCornerShape(10.dp),
-                                border = BorderStroke(1.dp, Color(0x3DB89BFF)),
-                                contentPadding = PaddingValues(horizontal = 8.dp)
+                                modifier = Modifier.weight(1f).height(44.dp),
+                                style = ClayButtonStyle.SECONDARY,
+                                shape = RoundedCornerShape(16.dp),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                             ) {
                                 Icon(
                                     imageVector = CyberIcons.Refresh,
@@ -2352,11 +2181,12 @@ private fun DeviceOwnerSetupCard(
                                 Spacer(modifier = Modifier.width(6.dp))
                                 Text(
                                     text = "Verify Status",
-                                    color = Color(0xFFE7DEFF),
-                                    fontSize = 12.sp,
+                                    color = NordicColors.TextPrimary,
+                                    fontSize = 12.5.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
@@ -2377,63 +2207,45 @@ private fun DeviceOwnerSetupCard(
                         "USB & Wireless Debugging are unlocked for 5 minutes so you can activate Device Owner via ADB. App Info, Uninstall, Accessibility disable, Device Admin deactivation, and Date & Time locks remain 100% active."
                     }
 
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xCC110924))
-                            .border(1.dp, Color(0x3D9B72FF), RoundedCornerShape(14.dp))
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ClayWell(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(14.dp)
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0x2E9F7AEA))
-                                .border(0.8.dp, Color(0x669F7AEA), RoundedCornerShape(8.dp))
-                                .padding(horizontal = 10.dp, vertical = 5.dp)
-                        ) {
-                            Icon(
-                                imageVector = CyberIcons.Clock,
-                                contentDescription = null,
-                                tint = Color(0xFFE7DEFF),
-                                modifier = Modifier.size(15.dp)
+                        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                            ClayPill(
+                                label = activePillLabel,
+                                tone = ClayPillTone.ACCENT,
+                                icon = CyberIcons.Clock,
+                                small = true
                             )
                             Text(
-                                text = activePillLabel,
-                                color = Color(0xFFF8F6FF),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                                text = activeDescription,
+                                color = NordicColors.TextSecondary,
+                                fontSize = 11.5.sp,
+                                lineHeight = 16.sp
                             )
-                        }
-                        Text(
-                            text = activeDescription,
-                            color = Color(0xFFB4ABD4),
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp
-                        )
-                        OutlinedButton(
-                            onClick = { repo.lockDebuggingNow() },
-                            modifier = Modifier.fillMaxWidth().height(40.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            border = BorderStroke(1.dp, Color(0xFFF6AD55).copy(alpha = 0.55f))
-                        ) {
-                            Icon(
-                                imageVector = CyberIcons.Lock,
-                                contentDescription = null,
-                                tint = Color(0xFFF6AD55),
-                                modifier = Modifier.size(15.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "Lock Debugging Now",
-                                color = Color(0xFFF6AD55),
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            ClayButton(
+                                onClick = { repo.lockDebuggingNow() },
+                                modifier = Modifier.fillMaxWidth().height(42.dp),
+                                style = ClayButtonStyle.SECONDARY,
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                            ) {
+                                Icon(
+                                    imageVector = CyberIcons.Lock,
+                                    contentDescription = null,
+                                    tint = Color(0xFFF6AD55),
+                                    modifier = Modifier.size(15.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = "Lock Debugging Now",
+                                    color = Color(0xFFF6AD55),
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
                     }
                 } else {
@@ -2451,25 +2263,23 @@ private fun DeviceOwnerSetupCard(
                         } else {
                             "Requires completing a timed shuffled-word typing challenge before debugging can be enabled for 5 minutes."
                         }
-                        OutlinedButton(
+                        ClayButton(
                             onClick = { showTypingChallengeDialog = true },
-                            modifier = Modifier.fillMaxWidth().height(42.dp),
-                            shape = RoundedCornerShape(10.dp),
-                            colors = ButtonDefaults.outlinedButtonColors(
-                                containerColor = Color(0x26A882FF)
-                            ),
-                            border = BorderStroke(1.dp, Color(0x3DB89BFF))
+                            modifier = Modifier.fillMaxWidth().height(46.dp),
+                            style = ClayButtonStyle.SECONDARY,
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_keyboard_shield),
                                 contentDescription = null,
-                                tint = Color(0xFFE7DEFF),
+                                tint = Color(0xFFC4B5FD),
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = buttonText,
-                                color = Color(0xFFF8F6FF),
+                                color = NordicColors.TextPrimary,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
@@ -2487,16 +2297,17 @@ private fun DeviceOwnerSetupCard(
             }
 
             if (isDeviceOwner && !isProtectionLocked) {
-                OutlinedButton(
+                ClayButton(
                     onClick = { showRemoveDialog = true },
-                    modifier = Modifier.fillMaxWidth().height(42.dp),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Color(0xFFFF6B8A).copy(alpha = 0.55f))
+                    modifier = Modifier.fillMaxWidth().height(46.dp),
+                    style = ClayButtonStyle.DESTRUCTIVE,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Text(
                         text = "Remove Kernel Lock",
-                        color = Color(0xFFFF6B8A),
-                        fontSize = 12.5.sp,
+                        color = Color.White,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -2647,46 +2458,29 @@ private fun DebuggingTypingChallengeDialog(
             dismissOnClickOutside = true
         )
     ) {
-        ApplyAccentGlassWindowBlur(56)
-        Box(
+        DimmedPopupScrim(
+            onDismissRequest = onDismiss,
             modifier = Modifier
-                .fillMaxSize()
-                .background(AccentGlassColors.BackdropScrim)
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null
-                ) { onDismiss() }
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(horizontal = 16.dp, vertical = 14.dp),
-            contentAlignment = Alignment.Center
+                .padding(horizontal = 16.dp, vertical = 14.dp)
         ) {
-            val modalShape = RoundedCornerShape(20.dp)
-            Box(
+            ClayCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(modalShape)
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null
-                    ) {}
-                    .drawWithCache {
-                        val dstSize = IntSize(size.width.toInt(), size.height.toInt())
-                        onDrawBehind {
-                            if (bgBitmap != null && dstSize.width > 0 && dstSize.height > 0) {
-                                drawImage(image = bgBitmap, dstSize = dstSize, alpha = 0.14f)
-                            }
-                            drawRect(brush = modalGradient, alpha = 0.93f)
-                            drawRect(brush = modalSheen)
-                        }
-                    }
-                    .border(1.dp, Color(0x3D9B72FF), modalShape)
+                    ) {},
+                cornerRadius = 26.dp,
+                tone = ClayTone.HERO,
+                active = true,
+                contentPadding = PaddingValues(14.dp)
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(14.dp),
+                        .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(9.dp)
                 ) {
                     // Header Row: custom SVG emblem, title/subtitle, monotonic countdown pill
@@ -2695,18 +2489,11 @@ private fun DebuggingTypingChallengeDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(40.dp)
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0x2E7C4DFF))
-                                .border(1.dp, Color(0x4DB89BFF), RoundedCornerShape(12.dp)),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
+                        ClayIconTile(size = 44.dp, cornerRadius = 15.dp) {
+                            ClayVectorIcon(
                                 painter = painterResource(id = R.drawable.ic_keyboard_shield),
-                                contentDescription = null,
-                                tint = Color(0xFFF8F6FF),
+                                topColor = Color(0xFFF5F3FF),
+                                bottomColor = Color(0xFFA78BFA),
                                 modifier = Modifier.size(21.dp)
                             )
                         }

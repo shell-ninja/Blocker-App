@@ -867,8 +867,28 @@ object BlockerStore {
     fun focusApps(c: Context): Set<String> =
         prefs(c).getStringSet("focus_apps", DEFAULT_FOCUS_APPS)?.toSet() ?: DEFAULT_FOCUS_APPS
 
-    // ---- Focus mode: a one-off countdown (focus_until) plus any number of named daily schedules ----
-    fun focusUntil(c: Context) = prefs(c).getLong("focus_until", 0L)
+    // ---- Focus mode: a one-off countdown (focus_end_time_millis / focus_until) plus any number of named daily schedules ----
+    const val KEY_FOCUS_END_TIME_MILLIS = "focus_end_time_millis"
+
+    fun normalizeEpochMillis(raw: Long): Long {
+        if (raw <= 0L) return 0L
+        return if (raw < 10_000_000_000L) raw * 1000L else raw
+    }
+
+    fun computeRemainingMs(focusEndTimeMillis: Long, nowMs: Long = System.currentTimeMillis()): Long {
+        val normEnd = normalizeEpochMillis(focusEndTimeMillis)
+        if (normEnd <= 0L) return 0L
+        return (normEnd - nowMs).coerceAtLeast(0L)
+    }
+
+    fun focusEndTimeMillis(c: Context): Long {
+        val p = prefs(c)
+        val raw = p.getLong(KEY_FOCUS_END_TIME_MILLIS, 0L)
+        if (raw > 0L) return normalizeEpochMillis(raw)
+        return normalizeEpochMillis(p.getLong("focus_until", 0L))
+    }
+
+    fun focusUntil(c: Context) = focusEndTimeMillis(c)
 
     fun schedules(c: Context): List<FocusSchedule> = runCatching {
         val arr = JSONArray(prefs(c).getString("schedules_json", "[]"))
@@ -1008,22 +1028,43 @@ object BlockerStore {
         if (focusActive(c) || focusRemainingMs(c) > 0L) {
             return focusUntil(c)
         }
-        val projected = MonotonicClockGuard.startTimer(c, "focus_until", durationMs)
-        prefs(c).edit().putLong("focus_until", projected).commit()
+        val endTimeMillis = System.currentTimeMillis() + durationMs.coerceAtLeast(0L)
+        MonotonicClockGuard.startTimer(c, "focus_until", durationMs)
+        prefs(c).edit()
+            .putLong(KEY_FOCUS_END_TIME_MILLIS, endTimeMillis)
+            .putLong("focus_until", endTimeMillis)
+            .commit()
         updateIntegrityHmac(c)
-        return projected
+        return endTimeMillis
     }
 
     fun clearQuickFocusTimer(c: Context) {
         MonotonicClockGuard.cancelTimer(c, "focus_until")
-        prefs(c).edit().putLong("focus_until", 0L).commit()
+        prefs(c).edit()
+            .putLong(KEY_FOCUS_END_TIME_MILLIS, 0L)
+            .putLong("focus_until", 0L)
+            .commit()
         updateIntegrityHmac(c)
+    }
+
+    fun getAuthoritativeFocusEndTimeMillis(c: Context, nowMs: Long = System.currentTimeMillis()): Long {
+        FocusStopController.reconcileIfExpired(c)
+        val manualEnd = focusEndTimeMillis(c)
+        val manualRem = computeRemainingMs(manualEnd, nowMs)
+        val schedRem = schedules(c)
+            .filter { scheduleIsActiveNow(it, c) }
+            .map { it.getRemainingMillisNow() }
+            .maxOrNull() ?: 0L
+        val prayerRem = prayerRemainingMs(c)
+        val penaltyRem = AccessibilityPenaltyController.getPenaltyFocusRemainingMs(c)
+        val maxRem = maxOf(manualRem, schedRem, prayerRem, penaltyRem)
+        if (maxRem <= 0L) return 0L
+        return if (manualRem == maxRem && manualEnd > nowMs) manualEnd else nowMs + maxRem
     }
 
     fun focusActive(c: Context): Boolean {
         FocusStopController.reconcileIfExpired(c)
-        val fUntil = focusUntil(c)
-        val manualActive = fUntil > 0L && getTimerRemainingMs(c, "focus_until", fUntil, 30L * DAY_MS) > 0L
+        val manualActive = computeRemainingMs(focusEndTimeMillis(c)) > 0L
         val schedActive = anyScheduleActiveNow(c)
         val prayerActive = anyPrayerActiveNow(c)
         return manualActive || schedActive || prayerActive
@@ -1031,8 +1072,7 @@ object BlockerStore {
 
     fun focusRemainingMs(c: Context): Long = runCatching {
         FocusStopController.reconcileIfExpired(c)
-        val fUntil = focusUntil(c)
-        val untilMs = if (fUntil > 0L) getTimerRemainingMs(c, "focus_until", fUntil, 30L * DAY_MS) else 0L
+        val untilMs = computeRemainingMs(focusEndTimeMillis(c))
         val schedMs = schedules(c)
             .filter { scheduleIsActiveNow(it, c) }
             .map { it.getRemainingMillisNow() }

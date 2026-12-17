@@ -339,7 +339,8 @@ fun OnboardingScreen(
         val coreGranted = perms.accessibility && perms.deviceAdmin && perms.overlay && effectiveBatteryGranted
 
         if (coreGranted) {
-            Button(
+            com.blocker.ui.components.ClayPrimaryButton(
+                text = "Continue to Dashboard",
                 onClick = {
                     AccessibilityPauseState.finalizeOptInDecision(
                         context,
@@ -349,45 +350,15 @@ fun OnboardingScreen(
                     com.blocker.PermissionFlowTracker.isOnPermissionSetupScreen = false
                     onComplete()
                 },
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF8B5CF6),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text(
-                    text = "Continue to Dashboard",
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
         } else {
-            Button(
+            com.blocker.ui.components.ClayPrimaryButton(
+                text = "Enable Required Permissions Above ($grantedCount/$totalCount)",
                 onClick = { },
                 enabled = false,
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(
-                    disabledContainerColor = Color(0xFF2B224D).copy(alpha = 0.5f),
-                    disabledContentColor = Color(0xFF9E94C4).copy(alpha = 0.6f)
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-            ) {
-                Text(
-                    text = "Enable Required Permissions Above ($grantedCount/$totalCount)",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 
@@ -560,32 +531,30 @@ fun PermissionSetupCard(
     isGranted: Boolean,
     onGrantClick: () -> Unit
 ) {
-    Surface(
+    com.blocker.ui.components.ClayCard(
         modifier = Modifier.fillMaxWidth(),
-        shape = RoundedCornerShape(18.dp),
-        color = Color(0xFF110D22),
-        border = BorderStroke(1.dp, if (isGranted) Color(0xFF10B981) else Color(0xFF2B224D))
+        cornerRadius = 22.dp,
+        bevelHeight = 3.5.dp,
+        tone = if (isGranted) com.blocker.ui.components.ClayTone.SUCCESS else com.blocker.ui.components.ClayTone.DARK,
+        active = false,
+        contentPadding = PaddingValues(14.dp)
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1. Left Icon Box (Fixed 42.dp)
-            Box(
-                modifier = Modifier
-                    .size(42.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(Color(0xFF1B1536)),
-                contentAlignment = Alignment.Center
+            // 1. Left Clay Icon Tile (44.dp, 14.dp squircle)
+            com.blocker.ui.components.ClayIconBadge(
+                size = 44.dp,
+                cornerRadius = 14.dp,
+                accentTint = if (isGranted) Color(0xFF10B981) else Color(0xFF8B5CF6)
             ) {
                 Icon(
                     iconVector,
                     contentDescription = null,
-                    tint = Color(0xFFA78BFA),
-                    modifier = Modifier.size(20.dp)
+                    tint = if (isGranted) Color(0xFF34D399) else Color(0xFFA78BFA),
+                    modifier = Modifier.size(21.dp)
                 )
             }
 
@@ -613,40 +582,21 @@ fun PermissionSetupCard(
                 )
             }
 
-            // 3. Right Action Button or Granted Badge (Fixed single-line pill, never wraps!)
+            // 3. Right Action Button or Granted Matte Clay Pill
             if (isGranted) {
-                Surface(
-                    color = Color(0xFF064E3B).copy(alpha = 0.55f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, Color(0xFF10B981).copy(alpha = 0.6f))
-                ) {
-                    Text(
-                        text = "Granted",
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFF34D399),
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                com.blocker.ui.components.ClayPill(
+                    label = "Granted",
+                    tone = com.blocker.ui.components.ClayPillTone.EMERALD,
+                    icon = CyberIcons.Check,
+                    small = true
+                )
             } else {
-                Button(
+                com.blocker.ui.components.ClayPrimaryButton(
+                    text = "Enable",
                     onClick = onGrantClick,
-                    shape = RoundedCornerShape(10.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                    modifier = Modifier.height(36.dp)
-                ) {
-                    Text(
-                        text = "Enable",
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                }
+                    compact = true,
+                    modifier = Modifier.widthIn(min = 82.dp)
+                )
             }
         }
     }

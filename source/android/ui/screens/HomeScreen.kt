@@ -2,8 +2,8 @@ package com.blocker.ui.screens
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -14,14 +14,21 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
@@ -95,29 +102,32 @@ fun HomeScreen(
 
         // One-Tap Device Admin Recovery Alert (Protection active & Admin disabled in both Release & Debug)
         if (protection.isActive && !perms.deviceAdmin) {
-            Surface(
+            ClayCard(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 12.dp)
-                    .clip(RoundedCornerShape(12.dp))
-                    .clickable { repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "home") },
-                color = Color(0xFFF59E0B).copy(alpha = 0.16f),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0xFFF59E0B).copy(alpha = 0.55f))
+                    .padding(bottom = 12.dp),
+                cornerRadius = 18.dp,
+                tone = ClayTone.WARN,
+                onClick = { repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "home") },
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        imageVector = CyberIcons.Warning,
-                        contentDescription = null,
-                        tint = Color(0xFFFBBF24),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    ClayIconTile(
+                        size = 34.dp,
+                        cornerRadius = 11.dp,
+                        accentTint = Color(0xFFFBBF24)
+                    ) {
+                        Icon(
+                            imageVector = CyberIcons.Warning,
+                            contentDescription = null,
+                            tint = Color(0xFFFBBF24),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                     Text(
                         text = "Device Admin Inactive — Tap to Re-enable",
                         color = Color(0xFFFDE68A),
@@ -167,33 +177,28 @@ fun HomeScreen(
                     "Settings Lock Active: $compact left"
                 }
             }
-            Surface(
+            ClayCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 12.dp),
-                color = Color(0xFF1A0F36),
-                shape = RoundedCornerShape(12.dp),
-                border = BorderStroke(1.dp, Color(0x668B5CF6))
+                cornerRadius = 18.dp,
+                tone = ClayTone.ACCENT,
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_lock_cyber),
-                        contentDescription = null,
-                        tint = Color(0xFFC4B5FD),
-                        modifier = Modifier.size(18.dp)
-                    )
+                    ClayIconTile(size = 34.dp, cornerRadius = 11.dp) {
+                        ClayLockGlyph(modifier = Modifier.size(19.dp))
+                    }
                     Text(
                         text = statusText,
                         color = Color(0xFFEDE9FE),
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
+                        maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
@@ -230,12 +235,14 @@ fun HomeScreen(
                     modifier = Modifier.weight(1f).padding(end = 12.dp)
                 ) {
                     PulsingHaloShield(isActive = protection.isActive) {
-                        RaisedSquirclePedestal(size = 46.dp) {
-                            Icon(
-                                imageVector = if (protection.isActive) CyberIcons.Check else CyberIcons.Shield,
-                                contentDescription = null,
-                                tint = if (protection.isActive) NordicColors.AccentPrimary else NordicColors.TextSecondary,
-                                modifier = Modifier.size(22.dp)
+                        ClayIconTile(
+                            size = 54.dp,
+                            cornerRadius = 17.dp,
+                            accentTint = if (protection.isActive) NordicColors.AccentPrimary else ClayColors.NeutralChipBody
+                        ) {
+                            ClayShieldCheckGlyph(
+                                active = protection.isActive,
+                                modifier = Modifier.size(31.dp)
                             )
                         }
                     }
@@ -267,32 +274,15 @@ fun HomeScreen(
                             targetState = statusLabel,
                             label = "hero_status_pill"
                         ) { labelText ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(
-                                        when {
-                                            isFilteringPaused && protection.isActive -> Color(0xFFF59E0B).copy(alpha = 0.2f)
-                                            protection.isActive -> NordicColors.AccentPrimary.copy(alpha = 0.2f)
-                                            else -> Color(0xFF2A1D42)
-                                        }
-                                    )
-                                    .padding(horizontal = 7.dp, vertical = 2.dp)
-                            ) {
-                                Text(
-                                    text = labelText,
-                                    color = when {
-                                        isFilteringPaused && protection.isActive -> Color(0xFFFBBF24)
-                                        protection.isActive -> Color(0xFFC4B5FD)
-                                        else -> NordicColors.TextSecondary
-                                    },
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            ClayPill(
+                                label = labelText,
+                                tone = when {
+                                    isFilteringPaused && protection.isActive -> ClayPillTone.AMBER
+                                    protection.isActive -> ClayPillTone.EMERALD
+                                    else -> ClayPillTone.CRIMSON
+                                },
+                                small = true
+                            )
                         }
                         Spacer(modifier = Modifier.height(4.dp))
                         Text(
@@ -378,113 +368,131 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 2. 3-Tile 3D Bento Status Row
-        Row(
+        // 2. Futuristic Telemetry HUD Summary Strip (cross-platform summary-pill-bar rhythm)
+        Elevated3DCard(
+            shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(10.dp)
         ) {
-            // Tile 1: Today's Blocks
-            Elevated3DCard(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = "Today's Blocks",
-                    color = NordicColors.TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "$todayBlocks",
-                    color = NordicColors.TextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "intercepted",
-                    color = NordicColors.AccentSecondary,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+                ClayWell(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(17.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "TODAY",
+                            color = NordicColors.TextMuted,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.6.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "$todayBlocks",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "blocked",
+                            color = ClayColors.PrimaryTopLeft,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
 
-            // Tile 2: Active Mode
-            Elevated3DCard(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
-            ) {
-                Text(
-                    text = "Active Mode",
-                    color = NordicColors.TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = activeModeName,
-                    color = NordicColors.TextPrimary,
-                    fontSize = 17.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = if (focus.active || study.active) "enforced" else "idle",
-                    color = if (focus.active || study.active) NordicColors.SuccessMuted else NordicColors.TextSecondary,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    softWrap = false
-                )
-            }
+                ClayWell(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(17.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "MODE",
+                            color = NordicColors.TextMuted,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.6.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = activeModeName,
+                            color = NordicColors.TextPrimary,
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = if (focus.active || study.active) "enforced" else "standby",
+                            color = if (focus.active || study.active) ClayColors.EmeraldText else NordicColors.TextSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
 
-            // Tile 3: Active Rules
-            Elevated3DCard(
-                modifier = Modifier.weight(1f),
-                contentPadding = PaddingValues(12.dp)
-            ) {
-                Text(
-                    text = "Active Rules",
-                    color = NordicColors.TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = "$totalRulesCount",
-                    color = NordicColors.TextPrimary,
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Spacer(modifier = Modifier.height(2.dp))
-                Text(
-                    text = "configured",
-                    color = NordicColors.AccentSecondary,
-                    fontSize = 10.sp,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                ClayWell(
+                    modifier = Modifier.weight(1f),
+                    shape = RoundedCornerShape(17.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
+                ) {
+                    Column {
+                        Text(
+                            text = "RULES",
+                            color = NordicColors.TextMuted,
+                            fontSize = 10.sp,
+                            letterSpacing = 0.6.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            text = "$totalRulesCount",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 20.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Spacer(modifier = Modifier.height(2.dp))
+                        Text(
+                            text = "loaded",
+                            color = ClayColors.PrimaryTopLeft,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // 3. 3D Daily Blocked Activity Chart in Recessed3DWell
+        // 3. Futuristic Bezier Spline Telemetry Card (modeled after cross-platform SplineChart)
         Elevated3DCard(
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth()
@@ -494,34 +502,43 @@ fun HomeScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = CyberIcons.ShieldCheck,
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
-                        modifier = Modifier.size(17.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "Daily Blocked Activity",
-                        color = NordicColors.TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
+                    ClayIconTile(size = 42.dp, cornerRadius = 14.dp) {
+                        ClayTelemetryPulseGlyph(modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "Daily Blocked Activity",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp
+                        )
+                        Text(
+                            text = "7-day interception telemetry",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 11.5.sp
+                        )
+                    }
                 }
 
-                StatusPillBadge(
+                ClayPill(
                     label = "Last 7 Days",
-                    tone = BadgeTone.OK,
+                    tone = ClayPillTone.ACCENT,
                     small = true
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            Recessed3DWell(
+            ClayWell(
                 modifier = Modifier.fillMaxWidth(),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
+                shape = RoundedCornerShape(20.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
             ) {
                 DailyBlockedActivityGraph(
                     history = stats.dailyHistory
@@ -539,13 +556,8 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    RaisedSquirclePedestal(size = 36.dp) {
-                        Icon(
-                            imageVector = CyberIcons.EyeOff,
-                            contentDescription = null,
-                            tint = NordicColors.AccentPrimary,
-                            modifier = Modifier.size(18.dp)
-                        )
+                    ClayIconTile(size = 46.dp, cornerRadius = 15.dp) {
+                        ClayEyeShieldGlyph(modifier = Modifier.size(25.dp))
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Column {
@@ -619,7 +631,18 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(14.dp))
 
-        // System Health Card
+        // 5. System Tamper Matrix (2-column futuristic ClayWell matrix matching OverviewView)
+        val matrixItems = listOf(
+            Triple("Device Admin", perms.deviceAdmin, "deviceAdmin"),
+            Triple("Usage Access", perms.usageAccess, "usageAccess"),
+            Triple("Display Overlay", perms.overlay, "overlay"),
+            Triple("Accessibility", perms.accessibility, "accessibility"),
+            Triple("Do Not Disturb", perms.dndAccess, "dnd"),
+            Triple("Notifications", perms.notificationAccess, "notification"),
+            Triple("RAM Protection", perms.batteryOptimizationsIgnored, "battery")
+        )
+        val healthyCount = matrixItems.count { it.second }
+
         Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -627,85 +650,106 @@ fun HomeScreen(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(
-                        imageVector = CyberIcons.Shield,
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(
-                        text = "System Health",
-                        color = NordicColors.TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
+                    ClayIconTile(size = 42.dp, cornerRadius = 14.dp) {
+                        ClayLockGlyph(modifier = Modifier.size(22.dp))
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Column {
+                        Text(
+                            text = "System Tamper Matrix",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 15.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = (-0.2).sp
+                        )
+                        Text(
+                            text = "$healthyCount / ${matrixItems.size} core shields online",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
                 }
 
-                StatusPillBadge(
+                ClayPill(
                     label = if (isHealthy) "Healthy" else "Attention",
-                    tone = if (isHealthy) BadgeTone.OK else BadgeTone.WARN,
+                    tone = if (isHealthy) ClayPillTone.EMERALD else ClayPillTone.AMBER,
+                    dotColor = if (isHealthy) ClayColors.EmeraldText else ClayColors.AmberText,
                     small = true
                 )
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(14.dp))
 
-            val healthItems = listOf(
-                Triple("Device admin (uninstall guard)", perms.deviceAdmin, "deviceAdmin"),
-                Triple("Usage access", perms.usageAccess, "usageAccess"),
-                Triple("Display over other apps", perms.overlay, "overlay"),
-                Triple("Accessibility service", perms.accessibility, "accessibility"),
-                Triple("Do Not Disturb access", perms.dndAccess, "dnd"),
-                Triple("Notification access", perms.notificationAccess, "notification"),
-                Triple("Unrestricted battery", perms.batteryOptimizationsIgnored, "battery")
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                matrixItems.chunked(2).forEach { rowItems ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        rowItems.forEach { (label, ok, kind) ->
+                            val ledColor = if (ok) Color(0xFF10B981) else Color(0xFFF43F5E)
+                            ClayWell(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .clickable(enabled = !ok) {
+                                        repo.openPermissionSettings(context, kind, returnRoute = "home")
+                                    },
+                                shape = RoundedCornerShape(16.dp),
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
+                                        Text(
+                                            text = label,
+                                            color = NordicColors.TextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                        Text(
+                                            text = if (ok) "Active" else "Tap to fix",
+                                            color = if (ok) ClayColors.EmeraldText else ClayColors.CrimsonText,
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.Medium,
+                                            maxLines = 1
+                                        )
+                                    }
 
-            healthItems.forEachIndexed { idx, (label, ok, kind) ->
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .clickable(enabled = !ok) { repo.openPermissionSettings(context, kind, returnRoute = "home") }
-                        .padding(vertical = 7.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = label,
-                        color = if (ok) NordicColors.TextSecondary else NordicColors.TextPrimary,
-                        fontSize = 13.sp
-                    )
-                    StatusPillBadge(
-                        label = if (ok) "On" else "Fix",
-                        tone = if (ok) BadgeTone.OK else BadgeTone.DANGER,
-                        small = true
-                    )
-                }
-                if (idx < healthItems.size - 1) {
-                    SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 2.dp))
+                                    Box(
+                                        modifier = Modifier.size(14.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .matchParentSize()
+                                                .alpha(0.28f)
+                                                .clip(CircleShape)
+                                                .background(ledColor)
+                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .size(7.dp)
+                                                .clip(CircleShape)
+                                                .background(ledColor)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (rowItems.size == 1) {
+                            Spacer(modifier = Modifier.weight(1f))
+                        }
+                    }
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // System Safeguards
-        SectionHeader(
-            title = "System Safeguards",
-            subtitle = "Protects against hardware key tampering and unauthorized shutdowns",
-            icon = CyberIcons.Power
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Prevent Power Off Card
-        PreventPowerOffCard(
-            preventPowerOff = protection.preventPowerOff,
-            powerShieldCooldownUntil = protection.powerShieldCooldownUntil,
-            onCheckedChange = { repo.setPreventPowerOff(it) },
-            onCancelCooldown = { repo.cancelPowerOffCooldown() }
-        )
 
         Spacer(modifier = Modifier.height(24.dp))
     }
@@ -776,11 +820,9 @@ private fun QuickShieldRow(
                 modifier = Modifier.weight(1f).padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                RaisedSquirclePedestal(size = 42.dp) {
-                    Icon(
+                ClayIconTile(size = 46.dp, cornerRadius = 16.dp) {
+                    ClayVectorIcon(
                         imageVector = icon,
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -799,9 +841,9 @@ private fun QuickShieldRow(
                         text = subtitle,
                         color = NordicColors.TextSecondary,
                         fontSize = 11.5.sp,
-                        lineHeight = 17.sp,
-                        maxLines = 1,
-                        softWrap = false
+                        lineHeight = 16.sp,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -847,118 +889,209 @@ fun DailyBlockedActivityGraph(
 ) {
     if (history.isEmpty()) return
 
-    var selectedIndex by remember { mutableStateOf<Int?>(null) }
+    val todayIndex = history.indexOfLast { it.isToday }.takeIf { it >= 0 } ?: history.lastIndex
+    var selectedIndex by remember(history.size) { mutableStateOf<Int?>(null) }
+    val focusedIdx = (selectedIndex ?: todayIndex).coerceIn(0, history.lastIndex)
+    val focusedItem = history[focusedIdx]
     val maxCount = (history.maxOfOrNull { it.count } ?: 0).coerceAtLeast(1)
-
-    // Callout pill if selected
-    val selectedItem = selectedIndex?.let { history.getOrNull(it) }
 
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 4.dp),
+            .padding(top = 2.dp, bottom = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        if (selectedItem != null) {
-            Surface(
-                color = NordicColors.CardSurfaceSecondary,
-                shape = RoundedCornerShape(8.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, NordicColors.AccentPrimary)
-            ) {
-                Text(
-                    text = "${selectedItem.count} blocks on ${selectedItem.dayLabel} (${selectedItem.dateIso})",
-                    color = NordicColors.TextPrimary,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                )
-            }
-            Spacer(modifier = Modifier.height(8.dp))
-        } else {
-            Spacer(modifier = Modifier.height(26.dp))
-        }
+        val dayTitle = if (focusedItem.isToday) "Today" else focusedItem.dayLabel
+        ClayPill(
+            label = "${focusedItem.count} blocked • $dayTitle (${focusedItem.dateIso})",
+            tone = if (selectedIndex != null) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+            dotColor = if (focusedItem.count > 0) Color(0xFF38BDF8) else ClayColors.AccentChipText,
+            small = true
+        )
 
-        Row(
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(130.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
+                .height(126.dp)
         ) {
-            history.forEachIndexed { index, point ->
-                val isSelected = selectedIndex == index
-                val isToday = point.isToday
-                val barFraction = if (maxCount > 0) {
-                    (point.count.toFloat() / maxCount.toFloat()).coerceIn(0.06f, 1f)
-                } else {
-                    0.06f
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val n = history.size
+                if (n == 0) return@Canvas
+                val slotW = size.width / n.toFloat()
+                val padTop = 14.dp.toPx()
+                val padBottom = 10.dp.toPx()
+                val chartH = (size.height - padTop - padBottom).coerceAtLeast(24f)
+                val baseLineY = padTop + chartH
+
+                val points = history.mapIndexed { idx, point ->
+                    val x = slotW * (idx + 0.5f)
+                    val ratio = (point.count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
+                    val y = baseLineY - ratio * chartH
+                    Offset(x, y)
                 }
-                val animBarFraction by animateFloatAsState(
-                    targetValue = barFraction,
-                    animationSpec = spring(
-                        dampingRatio = Spring.DampingRatioLowBouncy,
-                        stiffness = Spring.StiffnessLow
-                    ),
-                    label = "bar_anim_$index"
+
+                // Subtle dashed horizontal gridlines matching cross-platform SplineChart
+                val gridEffect = PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 5.dp.toPx()), 0f)
+                listOf(0f, 0.33f, 0.66f, 1f).forEach { frac ->
+                    val gy = padTop + frac * chartH
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.075f),
+                        start = Offset(0f, gy),
+                        end = Offset(size.width, gy),
+                        strokeWidth = 1.dp.toPx(),
+                        pathEffect = gridEffect
+                    )
+                }
+
+                if (points.size >= 2) {
+                    val splinePath = Path().apply {
+                        moveTo(points.first().x, points.first().y)
+                        for (i in 0 until points.size - 1) {
+                            val p0 = points[(i - 1).coerceAtLeast(0)]
+                            val p1 = points[i]
+                            val p2 = points[i + 1]
+                            val p3 = points[(i + 2).coerceAtMost(points.lastIndex)]
+                            val cp1x = p1.x + (p2.x - p0.x) / 6f
+                            val cp1y = (p1.y + (p2.y - p0.y) / 6f).coerceIn(padTop, baseLineY)
+                            val cp2x = p2.x - (p3.x - p1.x) / 6f
+                            val cp2y = (p2.y - (p3.y - p1.y) / 6f).coerceIn(padTop, baseLineY)
+                            cubicTo(cp1x, cp1y, cp2x, cp2y, p2.x, p2.y)
+                        }
+                    }
+
+                    val areaPath = Path().apply {
+                        addPath(splinePath)
+                        lineTo(points.last().x, baseLineY)
+                        lineTo(points.first().x, baseLineY)
+                        close()
+                    }
+
+                    drawPath(
+                        path = areaPath,
+                        brush = Brush.verticalGradient(
+                            colorStops = arrayOf(
+                                0f to Color(0xFF7C53FA).copy(alpha = 0.34f),
+                                0.55f to Color(0xFF38BDF8).copy(alpha = 0.14f),
+                                1f to Color.Transparent
+                            ),
+                            startY = padTop,
+                            endY = baseLineY
+                        )
+                    )
+
+                    val strokeStops = listOf(
+                        Color(0xFF2DD4BF),
+                        Color(0xFF38BDF8),
+                        Color(0xFF8F6BFF),
+                        Color(0xFFA78BFA)
+                    )
+
+                    // Zero-blur multi-pass luminous stroke
+                    drawPath(
+                        path = splinePath,
+                        brush = Brush.horizontalGradient(strokeStops.map { it.copy(alpha = 0.14f) }),
+                        style = Stroke(width = 8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                    drawPath(
+                        path = splinePath,
+                        brush = Brush.horizontalGradient(strokeStops.map { it.copy(alpha = 0.26f) }),
+                        style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                    drawPath(
+                        path = splinePath,
+                        brush = Brush.horizontalGradient(strokeStops),
+                        style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+                }
+
+                // Active vertical crosshair guideline
+                val activePt = points[focusedIdx]
+                drawLine(
+                    color = Color(0xFF8F6BFF).copy(alpha = 0.34f),
+                    start = Offset(activePt.x, padTop),
+                    end = Offset(activePt.x, baseLineY),
+                    strokeWidth = 1.4.dp.toPx(),
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx(), 4.dp.toPx()), 0f)
                 )
 
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .clickable {
-                            selectedIndex = if (selectedIndex == index) null else index
-                        },
-                    verticalArrangement = Arrangement.Bottom
-                ) {
-                    // Count above bar
-                    Text(
-                        text = "${point.count}",
-                        color = when {
-                            isSelected -> NordicColors.TextPrimary
-                            isToday -> NordicColors.AccentSecondary
-                            point.count > 0 -> NordicColors.TextSecondary
-                            else -> NordicColors.TextSecondary.copy(alpha = 0.5f)
-                        },
-                        fontSize = 10.sp,
-                        fontWeight = if (isToday || isSelected) FontWeight.Bold else FontWeight.Normal,
-                        modifier = Modifier.padding(bottom = 4.dp)
+                // Nodes cleanly plotted on curve
+                points.forEachIndexed { idx, pt ->
+                    val isFocus = idx == focusedIdx
+                    if (isFocus) {
+                        drawCircle(
+                            color = Color(0xFF8F6BFF).copy(alpha = 0.24f),
+                            radius = 10.dp.toPx(),
+                            center = pt
+                        )
+                    }
+                    drawCircle(
+                        color = if (isFocus) Color(0xFF7C53FA) else Color(0xFF38BDF8),
+                        radius = if (isFocus) 5.dp.toPx() else 3.2.dp.toPx(),
+                        center = pt
                     )
+                    drawCircle(
+                        color = Color.White,
+                        radius = if (isFocus) 5.dp.toPx() else 3.2.dp.toPx(),
+                        center = pt,
+                        style = Stroke(width = if (isFocus) 2.2.dp.toPx() else 1.4.dp.toPx())
+                    )
+                }
+            }
 
-                    // Vertical Bar
+            // Equal tap targets aligned 1:1 with canvas spline slots
+            Row(modifier = Modifier.fillMaxSize()) {
+                history.forEachIndexed { index, _ ->
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.55f)
-                            .fillMaxHeight(animBarFraction * 0.72f)
-                            .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp))
-                            .background(
-                                when {
-                                    isSelected -> NordicColors.TextPrimary
-                                    isToday -> NordicColors.AccentPrimary
-                                    point.count > 0 -> Color(0xFF4C3B87)
-                                    else -> Color(0xFF231B45)
-                                }
-                            )
-                            .then(
-                                if (isToday) {
-                                    Modifier.border(
-                                        1.dp,
-                                        NordicColors.AccentSecondary,
-                                        RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 3.dp, bottomEnd = 3.dp)
-                                    )
-                                } else Modifier
-                            )
+                            .weight(1f)
+                            .fillMaxHeight()
+                            .clickable {
+                                selectedIndex = if (selectedIndex == index) null else index
+                            }
                     )
+                }
+            }
+        }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
-                    // Day label at bottom
+        // Aligned per-day counts + labels beneath spline
+        Row(modifier = Modifier.fillMaxWidth()) {
+            history.forEachIndexed { index, point ->
+                val isFocus = index == focusedIdx
+                val isToday = point.isToday
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable {
+                            selectedIndex = if (selectedIndex == index) null else index
+                        }
+                        .padding(vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
                     Text(
                         text = if (isToday) "Today" else point.dayLabel,
-                        color = if (isToday) NordicColors.AccentPrimary else NordicColors.TextSecondary,
+                        color = when {
+                            isFocus -> NordicColors.TextPrimary
+                            isToday -> ClayColors.PrimaryTopLeft
+                            else -> NordicColors.TextSecondary
+                        },
                         fontSize = 10.5.sp,
-                        fontWeight = if (isToday) FontWeight.SemiBold else FontWeight.Normal
+                        fontWeight = if (isFocus || isToday) FontWeight.Bold else FontWeight.Medium,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "${point.count}",
+                        color = if (point.count > 0 || isFocus) ClayColors.AccentChipText else NordicColors.TextMuted,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                        maxLines = 1,
+                        softWrap = false
                     )
                 }
             }
@@ -974,35 +1107,13 @@ private fun HealthPill(
     onClick: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val bgColor = if (ok) Color(0xFF10B981).copy(alpha = 0.14f) else Color(0xFFF59E0B).copy(alpha = 0.16f)
-    val borderColor = if (ok) Color(0xFF10B981).copy(alpha = 0.4f) else Color(0xFFF59E0B).copy(alpha = 0.5f)
-    val textColor = if (ok) Color(0xFF34D399) else Color(0xFFFBBF24)
-
-    Row(
+    ClayPill(
+        label = label,
+        tone = if (ok) ClayPillTone.EMERALD else ClayPillTone.CRIMSON,
+        icon = if (ok) CyberIcons.Check else CyberIcons.Shield,
+        onClick = onClick,
         modifier = modifier
-            .clip(CircleShape)
-            .background(bgColor)
-            .border(0.8.dp, borderColor, CircleShape)
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center
-    ) {
-        Icon(
-            imageVector = if (ok) CyberIcons.Check else CyberIcons.Shield,
-            contentDescription = null,
-            tint = textColor,
-            modifier = Modifier.size(13.dp)
-        )
-        Spacer(modifier = Modifier.width(5.dp))
-        Text(
-            text = label,
-            color = textColor,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
-            maxLines = 1
-        )
-    }
+    )
 }
 
 @Composable
@@ -1010,28 +1121,29 @@ private fun ProtectionOffStatusCard(
     onReviewAndActivate: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Elevated3DCard(
+    ClayCard(
         modifier = modifier.fillMaxWidth(),
-        contentPadding = PaddingValues(16.dp)
+        cornerRadius = 26.dp,
+        tone = ClayTone.HERO,
+        active = true,
+        contentPadding = PaddingValues(18.dp)
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                RaisedSquirclePedestal(size = 40.dp) {
-                    Icon(
+                ClayIconTile(size = 48.dp, cornerRadius = 16.dp) {
+                    ClayVectorIcon(
                         painter = painterResource(id = R.drawable.ic_shield_cyber),
-                        contentDescription = null,
-                        tint = NordicColors.AccentPrimary,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(22.dp)
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = "Protection Mode is Off",
                         color = NordicColors.TextPrimary,
-                        fontSize = 15.5.sp,
+                        fontSize = 16.sp,
                         fontWeight = FontWeight.Bold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -1046,30 +1158,12 @@ private fun ProtectionOffStatusCard(
                 }
             }
 
-            Button(
+            ClayPrimaryButton(
+                text = "Review & Activate",
+                icon = CyberIcons.ChevronRight,
                 onClick = onReviewAndActivate,
-                shape = RoundedCornerShape(12.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = Color(0xFF7C4DFF),
-                    contentColor = Color.White
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(44.dp)
-            ) {
-                Text(
-                    text = "Review & Activate",
-                    fontSize = 14.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(
-                    imageVector = CyberIcons.ChevronRight,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp)
-                )
-            }
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }

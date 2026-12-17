@@ -575,7 +575,15 @@ class BlockerAccessibilityService : AccessibilityService() {
         @Volatile
         var instance: BlockerAccessibilityService? = null
 
-        fun isBlockingOverlayVisible(): Boolean = instance?.isOverlayVisible == true
+        @Volatile
+        var isServiceConnected: Boolean = false
+            private set
+
+        @Volatile
+        var lastConnectedElapsedMs: Long = 0L
+            private set
+
+        fun isBlockingOverlayVisible(): Boolean = BlockedFullPageOverlay.isVisible()
 
         @Volatile
         var autoDisableAdbInProgress: Boolean = false
@@ -685,7 +693,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var lastHit = 0L
     private val lastScan = HashMap<String, Long>()
     private val quietUntil = HashMap<String, Long>() // after a redirect, wait briefly before re-scanning that browser
-    private val hideRunnable = Runnable { removeOverlay() }
+    // Strict 5s buttonless full-page overlay managed via BlockedFullPageOverlay
 
     // system UI and launchers are never scanned or blocked (blocking the launcher would trap the user)
     private var neverBlock: Set<String> = setOf("com.android.systemui", "android", "com.blocker") + BANKING_PACKAGES
@@ -1443,6 +1451,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     TamperCurtainOverlay.dismissImmediately(this@BlockerAccessibilityService)
                     AccessibilityToggleMuteOverlay.hide()
                     AccessibilityKickCurtain.dismissImmediately()
+                    BlockedFullPageOverlay.dismissImmediately()
                     if (currentFgPkg != null && fgStartTime > 0L) {
                         val delta = (SystemClock.elapsedRealtime() - fgStartTime).coerceAtLeast(0L)
                         if (delta > 0L) {
@@ -1645,8 +1654,17 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     override fun onUnbind(intent: Intent?): Boolean {
+        isServiceConnected = false
+        AccessibilityAutoRestoreWatchdog.onServiceDisconnected(this)
+        runCatching {
+            if (ProtectionStateCache.isProtectionActiveNow(this)) {
+                AccessibilityAutoRestoreWatchdog.checkAndHeal(this)
+            }
+        }
         try {
             cancelPendingStrikeAndUnlockRunnables()
+            pendingFocusVerifyRunnable?.let { main.removeCallbacks(it) }
+            pendingFocusVerifyRunnable = null
             stopAutoDisableAdbFlow()
             tamperObserver?.unregister()
             tamperObserver = null
@@ -1655,10 +1673,11 @@ class BlockerAccessibilityService : AccessibilityService() {
             OverlayHudManager.cleanup()
             AccessibilityToggleMuteOverlay.cleanup()
             AccessibilityKickCurtain.cleanup()
+            BlockedFullPageOverlay.dismissImmediately()
+            BlockedFullPageOverlay.cleanup()
             runCatching { scanChannel.close() }
             runCatching { engineScope.cancel() }
             TamperShieldManager.cleanup()
-            removeOverlay()
         } catch (t: Throwable) {
             Log.e(TAG, "Error in onUnbind", t)
         }
@@ -1669,6 +1688,10 @@ class BlockerAccessibilityService : AccessibilityService() {
         try {
             super.onServiceConnected()
             instance = this
+            isServiceConnected = true
+            lastConnectedElapsedMs = SystemClock.elapsedRealtime()
+            hasExitedSettingsSinceConnect = false
+            AccessibilityAutoRestoreWatchdog.onServiceConnected(this)
             keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
             val pendingA11yReturn = PermissionAutoReturnMonitor.consumeIfWaitingFor(PermissionType.ACCESSIBILITY)
             MonotonicClockGuard.onBootCompleted(this)
@@ -1769,7 +1792,6 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
             enforceAdbOff(notify = false, forceWrite = true)
             com.blocker.data.MappedBlocklistEngine.load(this)
-            initPreInflatedOverlay()
             main.post(appLimitWatchdog)
             main.post(appBlockWatchdog)
             if (pendingA11yReturn != null) {
@@ -1781,9 +1803,18 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     override fun onDestroy() {
+        isServiceConnected = false
+        AccessibilityAutoRestoreWatchdog.onServiceDisconnected(this)
+        runCatching {
+            if (ProtectionStateCache.isProtectionActiveNow(this)) {
+                AccessibilityAutoRestoreWatchdog.checkAndHeal(this)
+            }
+        }
         try {
             main.removeCallbacks(appLimitWatchdog)
             main.removeCallbacks(appBlockWatchdog)
+            pendingFocusVerifyRunnable?.let { main.removeCallbacks(it) }
+            pendingFocusVerifyRunnable = null
             cancelPendingStrikeAndUnlockRunnables()
             stopAutoDisableAdbFlow()
             if (instance === this) instance = null
@@ -1799,11 +1830,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                 appInfoBg = null
                 appInfoLoopRunning = false
             }
-            removeOverlay()
-            preInflatedOverlay?.let { v ->
-                runCatching { (getSystemService(WINDOW_SERVICE) as WindowManager).removeViewImmediate(v) }
-            }
-            preInflatedOverlay = null
+            BlockedFullPageOverlay.dismissImmediately()
+            BlockedFullPageOverlay.cleanup()
             TamperCurtainOverlay.dismissImmediately(this)
             TamperCurtainOverlay.cleanup(this)
             OverlayHudManager.cleanup()
@@ -1824,6 +1852,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             AccessibilityToggleMuteOverlay.hide()
             TamperCurtainOverlay.dismissImmediately(this)
             AccessibilityKickCurtain.dismissImmediately()
+            BlockedFullPageOverlay.dismissImmediately()
             OverlayHudManager.hide()
             TamperShieldManager.hideShield()
         } catch (t: Throwable) {
@@ -3589,7 +3618,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                     runCatching { autoCancelDialog(rootInActiveWindow) }
                     BlockerStore.incr(this, "tamper")
                     val msg = getTamperHudMessage(reason)
-                    OverlayHudManager.show(this, msg, reason)
+                    BlockedFullPageOverlay.show(
+                        service = this,
+                        heading = getTamperHeading(),
+                        subtitle = msg,
+                        subheading = getProtectionActiveSubheading(),
+                        blockReason = BlockReason(BlockCategory.TAMPER_GUARD, msg),
+                        isWarningAccent = true,
+                        isLockIcon = true,
+                        foregroundPackage = pkg
+                    )
                     return true
                 }
                 2 -> { // ACTION_BLOCK_REELS
@@ -3602,10 +3640,17 @@ class BlockerAccessibilityService : AccessibilityService() {
                     }
                     main.postDelayed({ verifyAndEscapeFacebookReels(pkg) }, 220L)
                     if (showHud) {
-                        OverlayHudManager.show(
-                            this,
-                            if (isBangla()) "ফেসবুক রিলস ব্লক করা হয়েছে" else "Facebook Reels blocked",
-                            6
+                        val fbTitle = if (isBangla()) "রিলস ব্লক করা হয়েছে" else "Access Blocked"
+                        val fbSub = if (isBangla()) "ফেসবুক রিলস ব্লক করা হয়েছে" else "Facebook Reels & Video feed is blocked."
+                        BlockedFullPageOverlay.show(
+                            service = this,
+                            heading = fbTitle,
+                            subtitle = fbSub,
+                            subheading = getProtectionActiveSubheading(),
+                            blockReason = BlockReason(BlockCategory.SHORT_FORM_VIDEO, "Facebook Reels"),
+                            isWarningAccent = true,
+                            isLockIcon = false,
+                            foregroundPackage = pkg
                         )
                     }
                     return true
@@ -3662,15 +3707,17 @@ class BlockerAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Show non-blocking reminder banner (auto-dismissed in 1300ms)
         val isBn = isBangla()
-        val msg = if (isBn) "ফেসবুক ভিডিও এবং রিলস ব্লক করা হয়েছে" else "Blocked: Facebook Video & Reels"
-        OverlayHudManager.show(
-            this,
-            msg,
-            6,
-            BlockReason(BlockCategory.SHORT_FORM_VIDEO, "Facebook Video & Reels"),
-            1300L
+        val msg = if (isBn) "ফেসবুক ভিডিও এবং রিলস ব্লক করা হয়েছে" else "Facebook Video & Reels is blocked."
+        BlockedFullPageOverlay.show(
+            service = this,
+            heading = if (isBn) "রিলস ব্লক করা হয়েছে" else "Access Blocked",
+            subtitle = msg,
+            subheading = getProtectionActiveSubheading(),
+            blockReason = BlockReason(BlockCategory.SHORT_FORM_VIDEO, "Facebook Video & Reels"),
+            isWarningAccent = true,
+            isLockIcon = false,
+            foregroundPackage = pkg
         )
         BlockerStore.incr(this, "blocked_apps")
 
@@ -3783,9 +3830,47 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
+    @Volatile
+    private var hasExitedSettingsSinceConnect: Boolean = false
+
+    private fun isTamperEngineArmedNow(): Boolean {
+        val isSetupComplete = ProtectionStateCache.hasCompletedPermissionsNow(this)
+        val isProtActive = ProtectionStateCache.isProtectionActiveNow(this)
+        val elapsedSinceConnect = (SystemClock.elapsedRealtime() - lastConnectedElapsedMs).coerceAtLeast(0L)
+        return ScopedTamperGuard.isTamperEngineArmedPure(
+            isSetupComplete = isSetupComplete,
+            isProtectionActive = isProtActive,
+            hasExitedSettingsSinceConnect = hasExitedSettingsSinceConnect,
+            elapsedSinceConnectMs = elapsedSinceConnect
+        )
+    }
+
+    @Volatile
+    private var pendingFocusVerifyRunnable: Runnable? = null
+
+    private fun scheduleFocusVerifyKick() {
+        pendingFocusVerifyRunnable?.let { main.removeCallbacks(it) }
+        val verify = Runnable {
+            pendingFocusVerifyRunnable = null
+            runCatching {
+                val interactive = powerManager?.isInteractive != false
+                if (!interactive || isDeviceKeyguardLocked()) return@runCatching
+                val liveFg = runCatching { rootInActiveWindow?.packageName?.toString() }.getOrNull()
+                if (!liveFg.isNullOrBlank() && FocusEnforcer.isPackageBlockedByFocusNow(this@BlockerAccessibilityService, liveFg)) {
+                    runCatching { performGlobalAction(GLOBAL_ACTION_HOME) }
+                }
+            }
+        }
+        pendingFocusVerifyRunnable = verify
+        main.postDelayed(verify, 160L)
+    }
+
     override fun onAccessibilityEvent(e: AccessibilityEvent?) {
-        runCatching {
+        try {
             val ev = e ?: return
+            if (ev.eventType == AccessibilityEvent.TYPE_NOTIFICATION_STATE_CHANGED) {
+                return
+            }
             if (powerManager == null) {
                 powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
             }
@@ -3793,13 +3878,23 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (!interactive || isDeviceKeyguardLocked()) {
                 AccessibilityToggleMuteOverlay.hide()
                 AccessibilityKickCurtain.dismissImmediately()
+                BlockedFullPageOverlay.dismissImmediately()
                 return
             }
 
             val evPkg = ev.packageName?.toString()
+            if (!evPkg.isNullOrBlank() && !isSettingsPkg(evPkg) && evPkg != "android" && evPkg != "com.android.systemui") {
+                hasExitedSettingsSinceConnect = true
+            }
+            if ((evPkg != null && OemPackageResolver.isEmergencyOrActiveCallPackage(this, evPkg)) ||
+                OemPackageResolver.isVoiceCallInProgressNow(this)
+            ) {
+                BlockedFullPageOverlay.dismissImmediately()
+            }
             val activeNow = ProtectionStateCache.isProtectionActiveNow(this)
+            val tamperArmedNow = isTamperEngineArmedNow()
             val studyActiveNow = BlockerStore.studyActive(this)
-            val settingsLockActiveNow = activeNow && AccessibilityPenaltyController.isSettingsLockActive(this)
+            val settingsLockActiveNow = tamperArmedNow && AccessibilityPenaltyController.isSettingsLockActive(this)
 
             var liveRootPkgCache: String? = null
             var isRootInstallerDialog = false
@@ -3977,6 +4072,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                     return
                 }
             }
+            if (!isSettingsPkg(pkg) &&
+                FocusEnforcer.evaluateMainThreadFastPath(
+                    service = this,
+                    evPkg = evPkg,
+                    cachedRootPkg = liveRootPkgCache,
+                    scheduleVerifyKick = { scheduleFocusVerifyKick() }
+                )
+            ) {
+                return
+            }
             if (activeNow && isDeviceOwner) {
                 if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
                     eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
@@ -3989,6 +4094,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                 AccessibilityToggleMuteOverlay.hide()
             }
             scanChannel.trySend(req)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Safely handled AccessibilityEvent error", t)
         }
     }
 
@@ -4187,6 +4294,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         evCls: String,
         textSnap: String
     ): Boolean {
+        if (!isTamperEngineArmedNow()) return false
         val evPkgLower = evPkg.trim().lowercase()
         val rootNow = runCatching { rootInActiveWindow }.getOrNull()
         try {
@@ -4199,20 +4307,13 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             val quickLower = textSnap.lowercase()
-            val maybeThirdPartyUninstaller = !isBrowserForScanning(evPkg) &&
-                !isLauncherPkg(evPkg) &&
-                !isImePkg(evPkg) &&
-                ("uninstall" in quickLower || "আনইনস্টল" in quickLower ||
-                    (("remove" in quickLower || "delete" in quickLower) && ("blocker" in quickLower || packageName.lowercase() in quickLower)) ||
-                    (("dialog" in evCls.lowercase() || "alert" in evCls.lowercase()) && ("blocker" in quickLower || packageName.lowercase() in quickLower)))
-
-            val isTamperHost = ScopedTamperGuard.isVerifiedSettingsPackage(evPkgLower) ||
-                ScopedTamperGuard.isVerifiedSettingsPackage(rootPkgLower) ||
-                ScopedTamperGuard.isVerifiedInstallerPackage(evPkgLower) ||
-                ScopedTamperGuard.isVerifiedInstallerPackage(rootPkgLower) ||
-                evPkgLower == "android" || rootPkgLower == "android" ||
-                evPkgLower == "com.android.systemui" || rootPkgLower == "com.android.systemui" ||
-                maybeThirdPartyUninstaller
+            if (ScopedTamperGuard.hasApkFileReference(quickLower)) return false
+            val isTamperHost = ScopedTamperGuard.isExplicitSystemTamperHost(
+                eventPkg = evPkgLower,
+                rootPkg = rootPkgLower,
+                className = evCls,
+                textLower = quickLower
+            )
             if (!isTamperHost) return false
 
             val appNameLower = appLabel.ifBlank { "blocker" }.lowercase()
@@ -4270,17 +4371,32 @@ class BlockerAccessibilityService : AccessibilityService() {
                         ScopedTamperGuard.isDeviceAdminDeactivateConfirmation(clickedLower, appNameLower, packageName.lowercase()) ||
                             ScopedTamperGuard.isDeviceAdminDeactivateConfirmation(quickContextLower, appNameLower, packageName.lowercase())
                         )
-                    if (isA11yTap || isAdminTap) {
+                    val isAppInfoTap = !quickGrantSafe && !isA11yTap && !isAdminTap &&
+                        ScopedTamperGuard.isBlockedAppInfoTap(
+                            clickedTextLower = clickedLower,
+                            windowContextLower = quickContextLower,
+                            classNameLower = rootClsLower.ifEmpty { evClsLower },
+                            appLabelLower = appNameLower,
+                            appPkgLower = packageName.lowercase()
+                        )
+                    val isAppInfoStopTap = isAppInfoTap && (
+                        ScopedTamperGuard.isAppInfoDestructiveDialog(clickedLower, appNameLower, packageName.lowercase()) ||
+                            ScopedTamperGuard.isAppInfoDestructiveDialog(quickContextLower, appNameLower, packageName.lowercase()) ||
+                            ScopedTamperGuard.isResetAppPreferencesConfirmation(quickContextLower)
+                        )
+                    if (isA11yTap || isAdminTap || isAppInfoTap) {
                         val isDetailTap = if (isAdminTap) {
                             "deviceadminadd" in rootClsLower || "deviceadminadd" in evClsLower ||
                                 "deactivate" in clickedLower || "device admin" in quickContextLower
+                        } else if (isAppInfoTap) {
+                            true
                         } else {
                             "use blocker" in clickedLower || "use $appNameLower" in clickedLower ||
                                 "toggleaccessibilityservice" in rootClsLower || "toggleaccessibilityservice" in evClsLower ||
                                 "accessibilitydetails" in rootClsLower || "accessibilitydetails" in evClsLower ||
                                 "togglefeaturepreferencefragment" in rootClsLower || "togglefeaturepreferencefragment" in evClsLower
                         }
-                        val isSubTap = isAdminTap || isDetailTap || "downloaded" in clickedLower ||
+                        val isSubTap = isAdminTap || isAppInfoTap || isDetailTap || "downloaded" in clickedLower ||
                             "installed services" in clickedLower || "accessibilityservices" in quickContextLower ||
                             "installedservices" in quickContextLower
                         val liveClickPkg = when {
@@ -4290,10 +4406,14 @@ class BlockerAccessibilityService : AccessibilityService() {
                         }
                         kickFromAccessibilityHard(
                             settingsPkg = liveClickPkg,
-                            isStopDialog = isStopTap || isAdminStopTap,
+                            isStopDialog = isStopTap || isAdminStopTap || isAppInfoStopTap,
                             isBlockerDetailPage = isDetailTap,
                             isSubPage = isSubTap,
-                            curtainLabel = if (isAdminTap) "Device Admin Locked" else null
+                            curtainLabel = when {
+                                isAdminTap -> "Device Admin Locked"
+                                isAppInfoTap -> "App Info Locked"
+                                else -> null
+                            }
                         )
                         return true
                     }
@@ -4333,23 +4453,41 @@ class BlockerAccessibilityService : AccessibilityService() {
             )
             if (decision is ScopedTamperGuard.TamperDecision.Block) {
                 if (decision.rule == ScopedTamperGuard.TamperRule.RULE_C_ACCESSIBILITY ||
-                    decision.rule == ScopedTamperGuard.TamperRule.RULE_D_DEVICE_ADMIN
+                    decision.rule == ScopedTamperGuard.TamperRule.RULE_D_DEVICE_ADMIN ||
+                    decision.rule == ScopedTamperGuard.TamperRule.RULE_A_APP_INFO ||
+                    decision.rule == ScopedTamperGuard.TamperRule.RULE_B_UNINSTALL
                 ) {
                     val combinedLower = combinedForGrant.lowercase()
                     val isAdminRule = decision.rule == ScopedTamperGuard.TamperRule.RULE_D_DEVICE_ADMIN
-                    val isStopDialog = if (isAdminRule) {
-                        ScopedTamperGuard.isDeviceAdminDeactivateConfirmation(
+                    val isAppInfoOrUninstallRule = decision.rule == ScopedTamperGuard.TamperRule.RULE_A_APP_INFO ||
+                        decision.rule == ScopedTamperGuard.TamperRule.RULE_B_UNINSTALL
+                    val isResetPrefs = decision.rule == ScopedTamperGuard.TamperRule.RULE_A_APP_INFO &&
+                        ScopedTamperGuard.isResetAppPreferencesConfirmation(combinedLower)
+                    val isStopDialog = when {
+                        isAdminRule -> ScopedTamperGuard.isDeviceAdminDeactivateConfirmation(
                             combinedLower = combinedLower,
                             appLabelLower = appNameLower,
                             appPkgLower = packageName.lowercase()
                         )
-                    } else {
-                        ScopedTamperGuard.isStopAccessibilityConfirmation(
+                        isAppInfoOrUninstallRule -> isResetPrefs ||
+                            ScopedTamperGuard.isAppInfoDestructiveDialog(
+                                combinedLower = combinedLower,
+                                appLabelLower = appNameLower,
+                                appPkgLower = packageName.lowercase()
+                            ) ||
+                            ScopedTamperGuard.isThirdPartyUninstallBlockerDialog(
+                                combinedLower = combinedLower,
+                                classNameLower = evClsLower.ifEmpty { rootClsLower },
+                                appLabelLower = appNameLower,
+                                appPkgLower = packageName.lowercase()
+                            ) ||
+                            decision.rule == ScopedTamperGuard.TamperRule.RULE_B_UNINSTALL
+                        else -> ScopedTamperGuard.isStopAccessibilityConfirmation(
                             combinedLower = combinedLower,
                             appLabelLower = appNameLower
                         )
                     }
-                    val isDetail = if (isAdminRule) {
+                    val isDetail = if (isAdminRule || isAppInfoOrUninstallRule) {
                         true
                     } else {
                         "use blocker" in combinedLower || "use $appNameLower" in combinedLower ||
@@ -4359,7 +4497,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                             "togglefeaturepreferencefragment" in rootClsLower || "togglefeaturepreferencefragment" in evClsLower ||
                             "accessibilityservicewarning" in rootClsLower || "accessibilityservicewarning" in evClsLower
                     }
-                    val isSubPage = isAdminRule || isDetail || "downloaded apps" in combinedLower || "downloaded services" in combinedLower ||
+                    val isSubPage = isAdminRule || isAppInfoOrUninstallRule || isDetail ||
+                        "downloaded apps" in combinedLower || "downloaded services" in combinedLower ||
                         "installed services" in combinedLower || ("installed apps" in combinedLower && "accessibility" in combinedLower) ||
                         "installedservices" in rootClsLower || "installedservices" in evClsLower ||
                         "accessibilityshortcut" in rootClsLower || "accessibilityshortcut" in evClsLower ||
@@ -4375,7 +4514,12 @@ class BlockerAccessibilityService : AccessibilityService() {
                         isStopDialog = isStopDialog,
                         isBlockerDetailPage = isDetail,
                         isSubPage = isSubPage,
-                        curtainLabel = if (isAdminRule) "Device Admin Locked" else null
+                        curtainLabel = when {
+                            isAdminRule -> "Device Admin Locked"
+                            isResetPrefs -> "Reset Options Locked"
+                            isAppInfoOrUninstallRule -> "App Info Locked"
+                            else -> null
+                        }
                     )
                     return true
                 }
@@ -4833,11 +4977,15 @@ class BlockerAccessibilityService : AccessibilityService() {
                         }
                         is AccessibilityPenaltyController.PenaltyOutcome.SETTINGS_ALREADY_LOCKED -> {
                             val remFormatted = AccessibilityPenaltyController.formatRemainingTime(outcome.remainingMs)
-                            TamperCurtainOverlay.showBriefly(
-                                context = this@BlockerAccessibilityService,
-                                title = "Settings Locked (15m Penalty)",
-                                message = "Settings Locked — $remFormatted remaining",
-                                onGoHome = { runCatching { performGlobalAction(GLOBAL_ACTION_HOME) } }
+                            BlockedFullPageOverlay.show(
+                                service = this@BlockerAccessibilityService,
+                                heading = if (isBangla()) "সেটিংস লক করা" else "Settings Locked",
+                                subtitle = "Settings Locked — $remFormatted remaining",
+                                subheading = getProtectionActiveSubheading(),
+                                blockReason = BlockReason(BlockCategory.TAMPER_GUARD, "Settings Locked ($remFormatted)"),
+                                isWarningAccent = true,
+                                isLockIcon = true,
+                                foregroundPackage = kickTarget
                             )
                         }
                         else -> Unit
@@ -5102,11 +5250,15 @@ class BlockerAccessibilityService : AccessibilityService() {
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     kickToHome()
                     BlockerStore.incr(this, "tamper")
-                    OverlayHudManager.show(
-                        this,
-                        if (isBangla()) "নোটিফিকেশন অ্যাক্সেস সুরক্ষিত" else "Notification access is protected",
-                        2,
-                        BlockReason(BlockCategory.TAMPER_GUARD, "Notification Access")
+                    BlockedFullPageOverlay.show(
+                        service = this,
+                        heading = getTamperHeading(),
+                        subtitle = if (isBangla()) "নোটিফিকেশন অ্যাক্সেস সুরক্ষিত" else "Notification access is protected.",
+                        subheading = getProtectionActiveSubheading(),
+                        blockReason = BlockReason(BlockCategory.TAMPER_GUARD, "Notification Access"),
+                        isWarningAccent = true,
+                        isLockIcon = true,
+                        foregroundPackage = pkg
                     )
                     pollKick(if (isBangla()) "সুরক্ষা বা ফোকাস মোড চলাকালীন নোটিফিকেশন অ্যাক্সেস পরিবর্তন করা যাবে না।" else "Notification access for Blocker cannot be modified while Protection or Focus Mode is active.")
                     return
@@ -5378,9 +5530,10 @@ class BlockerAccessibilityService : AccessibilityService() {
                 }
             }
 
-            // ── 5. Any confirmation dialog for clearing/deleting data ───────────────
+            // ── 5. Any confirmation dialog for clearing app data ────────────────────
             //    These dialogs appear on top of Settings and might come from system UI
-            val isDangerDialog = ("clear" in winTitle || "delete" in winTitle || "erase" in winTitle) &&
+            val isDangerDialog = !ScopedTamperGuard.hasApkFileReference(winTitle) &&
+                ("clear" in winTitle || "erase" in winTitle || "delete app data" in winTitle) &&
                 "tamper" !in winTitle && "shield" !in winTitle
             if (isDangerDialog && now < viewingBlockerSettingsUntil) {
                 lockOutOfSettings("App data deletion for Blocker is locked while Protection Mode is active.")
@@ -5596,6 +5749,8 @@ class BlockerAccessibilityService : AccessibilityService() {
      * - Essential Telecom, In-Call UI, Dialer
      */
     fun isEssentialSystemOrNavigationPackage(pkg: String, label: String = ""): Boolean {
+        if (SystemExemptions.isAppStorePackage(pkg)) return false
+        if (BackupRestoreFlowGuard.isAllowedSafPackage(pkg)) return true
         if (SystemExemptions.isNeverBlockPackage(this, pkg)) return true
         if (pkg.isEmpty() || pkg == packageName) return true
         val lowerPkg = pkg.lowercase()
@@ -6020,16 +6175,19 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         runCatching { startActivity(reloadIntent) }
         if (rewrite.wasExplicitlyRelaxed) {
-            OverlayHudManager.show(
+            BlockedFullPageOverlay.show(
                 service = this,
-                message = if (isBangla()) "সেফসার্চ চালু করা হয়েছে" else "SafeSearch Enforced",
-                reasonId = 8101,
+                heading = if (isBangla()) "সেফসার্চ লক করা আছে" else "SafeSearch Locked",
+                subtitle = if (isBangla()) "কঠোর সেফসার্চ সুরক্ষিত রয়েছে এবং বন্ধ করা যাবে না।" else "Strict SafeSearch is locked ON and cannot be disabled.",
+                subheading = getProtectionActiveSubheading(),
                 blockReason = BlockReason(
                     BlockCategory.SAFESEARCH,
                     "Strict SafeSearch restored",
                     "কঠোর সেফসার্চ পুনরায় চালু হয়েছে"
                 ),
-                autoDismissMs = 1500L
+                isWarningAccent = true,
+                isLockIcon = true,
+                foregroundPackage = pkg
             )
         }
         return true
@@ -6896,16 +7054,18 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun checkDangerDialog(pkg: String, ev: AccessibilityEvent): Boolean {
         if (pkg == packageName) return false
-        if (!isSettingsPkg(pkg) && !isInstallerPkg(pkg) && pkg != "android") return false
+        if (!isTamperEngineArmedNow()) return false
+        if (!ScopedTamperGuard.isExplicitSystemTamperHost(pkg, null, ev.className?.toString().orEmpty())) return false
         if (!selfProtectionActive()) return false
         val root = rootInActiveWindow ?: ev.source ?: return false
         val rootPkg = root.packageName?.toString().orEmpty()
         if (rootPkg == packageName) return false
-        if (rootPkg.isNotEmpty() && !isSettingsPkg(rootPkg) && !isInstallerPkg(rootPkg) && rootPkg != "android") return false
+        if (rootPkg.isNotEmpty() && !ScopedTamperGuard.isExplicitSystemTamperHost(pkg, rootPkg, root.className?.toString().orEmpty())) return false
 
         val sb = StringBuilder()
         collectText(root, sb, 0, intArrayOf(250))
         val rawT = sb.toString().lowercase()
+        if (ScopedTamperGuard.hasApkFileReference(rawT)) return false
         if ("tamper protection" in rawT || "uninstall protected" in rawT || "power off locked" in rawT || "focus mode" in rawT || "নিরাপত্তা সুরক্ষা" in rawT) return false
         val t = rawT.replace("prevents blocker from being uninstalled.", "")
         val rootCls = root.className?.toString()?.lowercase().orEmpty()
@@ -6923,7 +7083,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (isInstallerPkg(pkg) || isInstallerPkg(rootPkg) || (!isSettingsPkg(pkg) && isInstallOrUpdateDialog(ev, root))) {
             val evCls = ev.className?.toString().orEmpty().lowercase()
             val isUninstall = "do you want to uninstall" in t || "uninstall this app" in t ||
-                ("uninstall" in t && ("cancel" in t || "ok" in t || "app" in t || "delete" in t || "বাতিল" in t)) ||
+                ("uninstall" in t && ("cancel" in t || "ok" in t || "app" in t || "বাতিল" in t)) ||
                 "uninstall" in evCls
             if (!isUninstall) {
                 // This is an install or update dialog (e.g. "Do you want to update this app?")
@@ -6957,7 +7117,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         // 1. Uninstall attempt (package installer or confirmation dialog)
         val isUninstallDialog = ("do you want to uninstall" in t || "uninstall this app" in t ||
-            ("uninstall" in t && ("cancel" in t || "ok" in t || "app" in t || "delete" in t || "বাতিল" in t))) && !isDeviceAdminActivation
+            ("uninstall" in t && ("cancel" in t || "ok" in t || "app" in t || "বাতিল" in t))) && !isDeviceAdminActivation
         val isUninstall = isUninstallDialog && isOurApp
         if (isUninstall) {
             viewingBlockerSettingsUntil = now + 45_000L
@@ -7358,6 +7518,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     lastBlockerExitElapsed = nowElapsed
                     viewingBlockerSettingsUntil = System.currentTimeMillis() + 45_000L
 
+                    AccessibilityKickCurtain.showAndAutoDismiss(this, 450L, "App Info Locked")
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     performGlobalAction(GLOBAL_ACTION_HOME)
                     main.postDelayed({ runCatching { performGlobalAction(GLOBAL_ACTION_BACK) } }, 25L)
@@ -7379,13 +7540,15 @@ class BlockerAccessibilityService : AccessibilityService() {
             // Case 1B: Clicking destructive shortcut on launcher popup menu
             if (eventType == AccessibilityEvent.TYPE_VIEW_CLICKED) {
                 val clickText = (ev.text.joinToString(" ") + " " + (ev.contentDescription ?: "")).trim().lowercase()
-                val isDestructiveShortcut = clickText.contains("app info") || clickText.contains("app details") ||
+            val isDestructiveShortcut = !ScopedTamperGuard.hasApkFileReference(clickText) && (
+                clickText.contains("app info") || clickText.contains("app details") ||
                     clickText.contains("application info") || clickText.contains("application details") ||
                     clickText.contains("uninstall") || clickText.contains("disable") ||
                     clickText.contains("freeze") || clickText.contains("hide") ||
-                    clickText.contains("delete") || clickText.contains("remove") ||
+                    clickText.contains("remove") ||
                     clickText.contains("আনইনস্টল") || clickText.contains("অ্যাপের বিবরণ") ||
                     clickText.contains("অ্যাপ তথ্য")
+                )
 
                 if (isDestructiveShortcut) {
                     val recentlyLongPressedSelf = (nowElapsed - lastBlockerLongPressElapsed < 3000L)
@@ -7448,7 +7611,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                             performGlobalAction(GLOBAL_ACTION_HOME)
                             kickToHome()
                             BlockerStore.incr(this, "tamper")
-                            OverlayHudManager.show(this, if (isBangla()) "ডিভাইস অ্যাডমিন সুরক্ষিত" else "Device Admin Protected", 2, BlockReason(BlockCategory.TAMPER_GUARD, "Device Admin"))
+                            BlockedFullPageOverlay.show(
+                                service = this,
+                                heading = getTamperHeading(),
+                                subtitle = if (isBangla()) "ডিভাইস অ্যাডমিন সুরক্ষিত" else "Device Admin deactivation is locked.",
+                                subheading = getProtectionActiveSubheading(),
+                                blockReason = BlockReason(BlockCategory.TAMPER_GUARD, "Device Admin"),
+                                isWarningAccent = true,
+                                isLockIcon = true,
+                                foregroundPackage = pkg
+                            )
                             return true
                         }
                     }
@@ -7477,7 +7649,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                         performGlobalAction(GLOBAL_ACTION_HOME)
                         kickToHome()
                         BlockerStore.incr(this, "tamper")
-                        OverlayHudManager.show(this, if (isBangla()) "ডিভাইস অ্যাডমিন সুরক্ষিত" else "Device Admin Protected", 2, BlockReason(BlockCategory.TAMPER_GUARD, "Device Admin"))
+                        BlockedFullPageOverlay.show(
+                            service = this,
+                            heading = getTamperHeading(),
+                            subtitle = if (isBangla()) "ডিভাইস অ্যাডমিন সুরক্ষিত" else "Device Admin deactivation is locked.",
+                            subheading = getProtectionActiveSubheading(),
+                            blockReason = BlockReason(BlockCategory.TAMPER_GUARD, "Device Admin"),
+                            isWarningAccent = true,
+                            isLockIcon = true,
+                            foregroundPackage = pkg
+                        )
                         return true
                     }
                     return false
@@ -7493,7 +7674,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                     performGlobalAction(GLOBAL_ACTION_HOME)
                     kickToHome()
                     BlockerStore.incr(this, "tamper")
-                    OverlayHudManager.show(this, if (isBangla()) "ডিভাইস অ্যাডমিন সুরক্ষিত" else "Device Admin Protected", 2)
+                    BlockedFullPageOverlay.show(
+                        service = this,
+                        heading = getTamperHeading(),
+                        subtitle = if (isBangla()) "ডিভাইস অ্যাডমিন সুরক্ষিত" else "Device Admin deactivation is locked.",
+                        subheading = getProtectionActiveSubheading(),
+                        blockReason = BlockReason(BlockCategory.TAMPER_GUARD, "Device Admin"),
+                        isWarningAccent = true,
+                        isLockIcon = true,
+                        foregroundPackage = pkg
+                    )
                     return true
                 }
                 return false
@@ -7544,11 +7734,15 @@ class BlockerAccessibilityService : AccessibilityService() {
                     performGlobalAction(GLOBAL_ACTION_HOME)
                     kickToHome()
                     BlockerStore.incr(this, "tamper")
-                    OverlayHudManager.show(
-                        this,
-                        if (isBangla()) "নোটিফিকেশন অ্যাক্সেস সুরক্ষিত" else "Notification access is protected",
-                        2,
-                        BlockReason(BlockCategory.TAMPER_GUARD, "Notification Access")
+                    BlockedFullPageOverlay.show(
+                        service = this,
+                        heading = getTamperHeading(),
+                        subtitle = if (isBangla()) "নোটিফিকেশন অ্যাক্সেস সুরক্ষিত" else "Notification access is protected.",
+                        subheading = getProtectionActiveSubheading(),
+                        blockReason = BlockReason(BlockCategory.TAMPER_GUARD, "Notification Access"),
+                        isWarningAccent = true,
+                        isLockIcon = true,
+                        foregroundPackage = pkg
                     )
                     return true
                 }
@@ -7559,7 +7753,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     kickToHome()
                     BlockerStore.incr(this, "tamper")
-                    OverlayHudManager.show(this, if (isBangla()) "ব্লকার পরিবর্তন সুরক্ষিত" else "Blocker settings are protected", 2, BlockReason(BlockCategory.TAMPER_GUARD, "App Info Protection"))
+                    BlockedFullPageOverlay.show(
+                        service = this,
+                        heading = getTamperHeading(),
+                        subtitle = if (isBangla()) "ব্লকার পরিবর্তন সুরক্ষিত" else "Blocker settings are protected.",
+                        subheading = getProtectionActiveSubheading(),
+                        blockReason = BlockReason(BlockCategory.TAMPER_GUARD, "App Info Protection"),
+                        isWarningAccent = true,
+                        isLockIcon = true,
+                        foregroundPackage = pkg
+                    )
                     return true
                 }
 
@@ -7579,7 +7782,16 @@ class BlockerAccessibilityService : AccessibilityService() {
                         performGlobalAction(GLOBAL_ACTION_BACK)
                         kickToHome()
                         BlockerStore.incr(this, "tamper")
-                        OverlayHudManager.show(this, if (isBangla()) "ব্লকার পরিবর্তন সুরক্ষিত" else "Blocker cannot be modified", 2, BlockReason(BlockCategory.TAMPER_GUARD, "App Info Protection"))
+                        BlockedFullPageOverlay.show(
+                            service = this,
+                            heading = getTamperHeading(),
+                            subtitle = if (isBangla()) "ব্লকার পরিবর্তন সুরক্ষিত" else "Blocker cannot be modified.",
+                            subheading = getProtectionActiveSubheading(),
+                            blockReason = BlockReason(BlockCategory.TAMPER_GUARD, "App Info Protection"),
+                            isWarningAccent = true,
+                            isLockIcon = true,
+                            foregroundPackage = pkg
+                        )
                         return true
                     }
                 }
@@ -7620,11 +7832,13 @@ class BlockerAccessibilityService : AccessibilityService() {
                 ev.contentDescription?.let { sb.append(' ').append(it) }
                 val dialogText = sb.toString().lowercase()
 
-                val isUninstallDialog = "do you want to uninstall" in dialogText ||
-                    "uninstall this app" in dialogText ||
-                    "আনইনস্টল করতে চান" in dialogText ||
-                    ("uninstall" in dialogText && ("cancel" in dialogText || "ok" in dialogText || "delete" in dialogText || "বাতিল" in dialogText)) ||
-                    ("আনইনস্টল" in dialogText && ("বাতিল" in dialogText || "ঠিক আছে" in dialogText))
+                val isUninstallDialog = !ScopedTamperGuard.hasApkFileReference(dialogText) && (
+                    "do you want to uninstall" in dialogText ||
+                        "uninstall this app" in dialogText ||
+                        "আনইনস্টল করতে চান" in dialogText ||
+                        ("uninstall" in dialogText && ("cancel" in dialogText || "ok" in dialogText || "বাতিল" in dialogText)) ||
+                        ("আনইনস্টল" in dialogText && ("বাতিল" in dialogText || "ঠিক আছে" in dialogText))
+                    )
 
                 if (isUninstallDialog) {
                     val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
@@ -8309,7 +8523,9 @@ class BlockerAccessibilityService : AccessibilityService() {
         val eventType = ev.eventType
         if (eventType != AccessibilityEvent.TYPE_VIEW_LONG_CLICKED &&
             eventType != AccessibilityEvent.TYPE_VIEW_CLICKED &&
-            eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+            eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) {
             return false
         }
 
@@ -8389,11 +8605,12 @@ class BlockerAccessibilityService : AccessibilityService() {
             fun isDestructiveWord(cs: CharSequence?): Boolean {
                 if (cs.isNullOrBlank()) return false
                 val lower = cs.toString().lowercase()
+                if (ScopedTamperGuard.hasApkFileReference(lower)) return false
                 return lower.contains("app info") || lower.contains("app details") ||
                     lower.contains("application info") || lower.contains("application details") ||
                     lower.contains("uninstall") || lower.contains("disable") ||
                     lower.contains("freeze") || lower.contains("hide") ||
-                    lower.contains("delete") || lower.contains("remove") ||
+                    lower.contains("remove") ||
                     lower.contains("আনইনস্টল") || lower.contains("অ্যাপের বিবরণ") ||
                     lower.contains("অ্যাপ তথ্য")
             }
@@ -8416,6 +8633,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     appInfoWatchUntil = nowUp + 20_000L
                     viewingBlockerSettingsUntil = System.currentTimeMillis() + 45_000L
 
+                    AccessibilityKickCurtain.showAndAutoDismiss(this, 450L, "App Info Locked")
                     performGlobalAction(GLOBAL_ACTION_BACK)
                     performGlobalAction(GLOBAL_ACTION_HOME)
                     main.postDelayed({ runCatching { performGlobalAction(GLOBAL_ACTION_BACK) } }, 25L)
@@ -8439,16 +8657,44 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
         }
 
-        // Case C: Launcher popup window state changed after long press
-        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
+        // Case C: Launcher shortcut popup explicitly naming "Blocker" + App info / Uninstall (strictly scoped to Blocker)
+        if (eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+            eventType == AccessibilityEvent.TYPE_VIEW_CLICKED
+        ) {
+            val cls = ev.className?.toString()?.lowercase().orEmpty()
             val recentlyLongPressed = (nowUp - lastBlockerLongPressUp < 2500L)
-            if (recentlyLongPressed) {
-                val cls = ev.className?.toString()?.lowercase().orEmpty()
-                if (cls.contains("popup") || cls.contains("shortcut") || cls.contains("action") || cls.contains("menu")) {
+            val isPopupLike = "popup" in cls || "shortcut" in cls || "menu" in cls || "bubble" in cls || "deep" in cls
+            val evJoined = (ev.text.joinToString(" ") + " " + (ev.contentDescription ?: "")).trim().lowercase()
+            if (recentlyLongPressed || isPopupLike || matchesBlockerFast(evJoined) || "app info" in evJoined || "uninstall" in evJoined) {
+                val r = runCatching { rootInActiveWindow }.getOrNull()
+                val popupTexts = if (r != null) {
+                    try {
+                        collectPriorityWindowText(r, maxNodes = 24)
+                            .split(' ')
+                            .filter { it.isNotBlank() }
+                    } finally {
+                        recycleNode(r)
+                    }
+                } else emptyList()
+                val rawPopupLines = if (evJoined.isNotEmpty()) popupTexts + evJoined else popupTexts
+                if (ScopedTamperGuard.isLauncherPopupTargetingSelf(
+                        popupTexts = rawPopupLines,
+                        clickedTextLower = evJoined,
+                        appLabelLower = nameLower,
+                        appPkgLower = packageName.lowercase()
+                    )
+                ) {
+                    lastBlockerLongPressUp = nowUp
+                    AccessibilityKickCurtain.showAndAutoDismiss(this, 450L, "App Info Locked")
                     performGlobalAction(GLOBAL_ACTION_BACK)
-                    performGlobalAction(GLOBAL_ACTION_HOME)
                     return true
                 }
+            }
+            if (recentlyLongPressed && eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && isPopupLike) {
+                AccessibilityKickCurtain.showAndAutoDismiss(this, 450L, "App Info Locked")
+                performGlobalAction(GLOBAL_ACTION_BACK)
+                return true
             }
         }
 
@@ -10112,11 +10358,15 @@ class BlockerAccessibilityService : AccessibilityService() {
 
         performGlobalAction(GLOBAL_ACTION_BACK)
         val reason = BlockReason(BlockCategory.KEYWORD, matchedKeyword)
-        OverlayHudManager.show(
-            this,
-            if (isBangla()) "নিষিদ্ধ কীওয়ার্ড অনুসন্ধান ব্লক করা হয়েছে" else "Restricted keyword search blocked",
-            1,
-            reason
+        BlockedFullPageOverlay.show(
+            service = this,
+            heading = if (isBangla()) "অ্যাক্সেস ব্লক করা হয়েছে" else "Access Blocked",
+            subtitle = if (isBangla()) "নিষিদ্ধ কীওয়ার্ড অনুসন্ধান ব্লক করা হয়েছে" else "Restricted keyword search blocked.",
+            subheading = getProtectionActiveSubheading(),
+            blockReason = reason,
+            isWarningAccent = true,
+            isLockIcon = false,
+            foregroundPackage = pkg
         )
 
         main.postDelayed({
@@ -10190,11 +10440,15 @@ class BlockerAccessibilityService : AccessibilityService() {
         lastGranularHit[pkg] = now
         // 1. Immediately send Back action
         performGlobalAction(GLOBAL_ACTION_BACK)
-        OverlayHudManager.show(
-            this,
-            if (isBangla()) "$featureName ব্লক করা হয়েছে" else "$featureName blocked",
-            6,
-            BlockReason(BlockCategory.SHORT_FORM_VIDEO, featureName)
+        BlockedFullPageOverlay.show(
+            service = this,
+            heading = if (isBangla()) "অ্যাক্সেস ব্লক করা হয়েছে" else "Access Blocked",
+            subtitle = if (isBangla()) "$featureName ব্লক করা হয়েছে" else "$featureName is blocked.",
+            subheading = getProtectionActiveSubheading(),
+            blockReason = BlockReason(BlockCategory.SHORT_FORM_VIDEO, featureName),
+            isWarningAccent = true,
+            isLockIcon = false,
+            foregroundPackage = pkg
         )
 
         // 2. Return user safely to the app's Home feed / tab without kicking off the app
@@ -11616,459 +11870,34 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
     }
 
-    private var preInflatedOverlay: FrameLayout? = null
-    private var preInflatedOverlayLp: WindowManager.LayoutParams? = null
-    private var preInflatedBackdropIv: ImageView? = null
-    private var preInflatedScrimView: View? = null
-    private var preInflatedBadgeIcon: ImageView? = null
-    private var preInflatedBadgeLayout: LinearLayout? = null
-    private var preInflatedHeading: TextView? = null
-    private var preInflatedSubheading: TextView? = null
-    private var preInflatedBody: TextView? = null
-    private var preInflatedButton: Button? = null
-    private var preInflatedProgressFill: View? = null
-    private var preInflatedCard: LinearLayout? = null
-    private var preInflatedReasonBox: LinearLayout? = null
-    private var preInflatedReasonEn: TextView? = null
-    private var preInflatedReasonBn: TextView? = null
-    private var isOverlayAttached = false
-    private var isOverlayVisible = false
-    private val overlayShowSeq = AtomicLong(0L)
-
-    private fun initPreInflatedOverlay() {
-        if (preInflatedOverlay != null) return
-        val svc = this
-
-        val container = FrameLayout(svc).apply {
-            setBackgroundColor(Color.TRANSPARENT)
-            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
-            setOnClickListener { removeOverlay() }
-        }
-
-        val backdropIv = ImageView(svc).apply {
-            scaleType = ImageView.ScaleType.CENTER_CROP
-            visibility = View.GONE
-        }
-        container.addView(
-            backdropIv,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-
-        val scrimView = View(svc).apply {
-            setBackgroundColor(0x78070312)
-        }
-        container.addView(
-            scrimView,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.MATCH_PARENT
-            )
-        )
-
-        val badge = LinearLayout(svc).apply {
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(0x2EF43F5E.toInt()) // Muted Rose / Crimson Accent
-                cornerRadius = dp(22).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), 0x4DB89BFF.toInt())
-            }
-        }
-        val badgeIv = ImageView(svc).apply {
-            setImageResource(R.drawable.ic_shield_cyber)
-            setColorFilter(0xFFA78BFA.toInt()) // Soft Lavender Emblem
-            layoutParams = LinearLayout.LayoutParams(dp(22), dp(22))
-        }
-        badge.addView(badgeIv)
-        preInflatedBadgeIcon = badgeIv
-
-        val headingTv = TextView(svc).apply {
-            text = "Fear Allah"
-            setTextColor(0xFFF8F6FF.toInt())
-            textSize = 22f
-            typeface = Typeface.DEFAULT_BOLD
-            letterSpacing = 0.02f
-        }
-
-        val headingRow = LinearLayout(svc).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        headingRow.addView(badge, LinearLayout.LayoutParams(dp(42), dp(42)).apply { rightMargin = dp(12) })
-        headingRow.addView(headingTv)
-
-        val subheadingTv = TextView(svc).apply {
-            text = ""
-            setTextColor(0xFFC4B5FD.toInt())
-            textSize = 15.5f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setPadding(0, dp(10), 0, dp(2))
-            visibility = View.GONE
-        }
-
-        val bodyTv = TextView(svc).apply {
-            text = ""
-            setTextColor(0xFFE7DEFF.toInt())
-            textSize = 14.5f
-            setLineSpacing(dp(3).toFloat(), 1.08f)
-        }
-        val bodyBox = LinearLayout(svc).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-            background = GradientDrawable().apply {
-                setColor(0x66090417)
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), 0x2EB89BFF)
-            }
-            addView(bodyTv)
-        }
-
-        val progressTrack = View(svc).apply { setBackgroundColor(0x4D2E2552) }
-        val progressFill = View(svc).apply {
-            setBackgroundColor(0xFF7C4DFF.toInt())
-            pivotX = 0f
-        }
-        val trackWrap = FrameLayout(svc)
-        trackWrap.addView(progressTrack, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
-        trackWrap.addView(progressFill, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)))
-
-        val reasonBox = LinearLayout(svc).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = GradientDrawable().apply {
-                setColor(0x66090417)
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), 0x2EB89BFF)
-            }
-            visibility = View.GONE
-        }
-
-        val reasonTvEn = TextView(svc).apply {
-            setTextColor(0xFFF8F6FF.toInt())
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-        }
-
-        val reasonTvBn = TextView(svc).apply {
-            setTextColor(0xFFB4ABD4.toInt())
-            textSize = 12f
-            setPadding(0, dp(4), 0, 0)
-        }
-
-        reasonBox.addView(reasonTvEn)
-        reasonBox.addView(reasonTvBn)
-
-        val btn = Button(svc).apply {
-            text = "Astaghfirullah"
-            setAllCaps(false)
-            setTextColor(0xFFF8F6FF.toInt())
-            textSize = 15.5f
-            typeface = Typeface.DEFAULT_BOLD
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(0xFF5B32C7.toInt(), 0xFF43209E.toInt())
-            ).apply {
-                cornerRadius = dp(14).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), 0x3DB89BFF)
-            }
-            stateListAnimator = null
-            setOnClickListener { removeOverlay() }
-        }
-
-        val card = LinearLayout(svc).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(22), dp(22), dp(22), dp(20))
-            background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
-                cornerRadiusPx = dp(24).toFloat(),
-                strokeWidthPx = resources.displayMetrics.density * 1.0f,
-                hasBlurredBackdrop = true,
-                isWarningAccent = false
-            )
-            elevation = dp(18).toFloat()
-            isClickable = true
-        }
-
-        card.addView(headingRow)
-        card.addView(subheadingTv)
-        card.addView(bodyBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = dp(12)
-            bottomMargin = dp(14)
-        })
-        card.addView(reasonBox, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = dp(14)
-        })
-        card.addView(trackWrap, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(4)).apply {
-            bottomMargin = dp(16)
-        })
-        card.addView(btn, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(48)))
-
-        val cardLp = FrameLayout.LayoutParams(
-            (resources.displayMetrics.widthPixels * 0.88f).toInt(),
-            ViewGroup.LayoutParams.WRAP_CONTENT,
-            Gravity.CENTER
-        )
-        container.addView(card, cardLp)
-
-        val rootLp = WindowManager.LayoutParams(
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            ViewGroup.LayoutParams.MATCH_PARENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_DIM_BEHIND or
-                WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
-            PixelFormat.TRANSLUCENT
-        ).apply {
-            dimAmount = 0.22f
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
-            OverlayBackdropBlur.applyCrossWindowBlur(svc, this, 56)
-        }
-
-        container.visibility = View.GONE
-        isOverlayAttached = false
-
-        preInflatedOverlay = container
-        preInflatedOverlayLp = rootLp
-        preInflatedBackdropIv = backdropIv
-        preInflatedScrimView = scrimView
-        preInflatedBadgeIcon = badgeIv
-        preInflatedBadgeLayout = badge
-        preInflatedHeading = headingTv
-        preInflatedSubheading = subheadingTv
-        preInflatedBody = bodyTv
-        preInflatedButton = btn
-        preInflatedProgressFill = progressFill
-        preInflatedCard = card
-        preInflatedReasonBox = reasonBox
-        preInflatedReasonEn = reasonTvEn
-        preInflatedReasonBn = reasonTvBn
-
-        // Pre-attach the container view to WindowManager in advance with View.GONE!
-        runCatching {
-            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            if (container.parent == null && !container.isAttachedToWindow) {
-                wm.addView(container, rootLp)
-                isOverlayAttached = true
-            }
-        }
-    }
-
     private fun showOverlay(
         heading: String,
         body: String,
-        ms: Long = 4000L,
+        @Suppress("UNUSED_PARAMETER") ms: Long = BlockedFullPageOverlay.STRICT_DURATION_MS,
         subheading: String? = null,
-        buttonText: String = "Astaghfirullah",
+        @Suppress("UNUSED_PARAMETER") buttonText: String = "",
         blockReason: BlockReason? = null
     ) {
-        val displayMs = ms.coerceIn(2500L, 5000L)
-        val seq = overlayShowSeq.incrementAndGet()
-        val action = Runnable {
-            OverlayHudManager.suppressForFullModal(displayMs + 300L)
-            val alreadyVisible = isOverlayVisible
-            if (alreadyVisible) {
-                presentOverlayNow(
-                    heading = heading,
-                    body = body,
-                    displayMs = displayMs,
-                    subheading = subheading,
-                    buttonText = buttonText,
-                    blockReason = blockReason,
-                    blurredBackdrop = OverlayBackdropBlur.getFreshCachedBackdrop()
-                )
-                return@Runnable
-            }
-            val container = preInflatedOverlay ?: run {
-                initPreInflatedOverlay()
-                preInflatedOverlay ?: return@Runnable
-            }
-            container.visibility = View.GONE
-            OverlayBackdropBlur.captureBlurredBackdrop(this, timeoutMs = 120L) { blurredBackdrop ->
-                val applyVisuals = Runnable {
-                    if (overlayShowSeq.get() == seq) {
-                        presentOverlayNow(
-                            heading = heading,
-                            body = body,
-                            displayMs = displayMs,
-                            subheading = subheading,
-                            buttonText = buttonText,
-                            blockReason = blockReason,
-                            blurredBackdrop = blurredBackdrop
-                        )
-                    }
-                }
-                if (Looper.myLooper() == Looper.getMainLooper()) {
-                    applyVisuals.run()
-                } else {
-                    main.post(applyVisuals)
-                }
-            }
-        }
-
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            action.run()
-        } else {
-            main.post(action)
-        }
-    }
-
-    private fun presentOverlayNow(
-        heading: String,
-        body: String,
-        displayMs: Long,
-        subheading: String?,
-        buttonText: String,
-        blockReason: BlockReason?,
-        blurredBackdrop: Bitmap?
-    ) {
-        val container = preInflatedOverlay ?: run {
-            initPreInflatedOverlay()
-            preInflatedOverlay ?: return
-        }
-        val lp = preInflatedOverlayLp ?: return
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-        val isFearAllah = heading == "Fear Allah" || heading == "আল্লাহকে ভয় করুন"
-
-        preInflatedBadgeIcon?.apply {
-            setImageResource(if (isFearAllah) R.drawable.ic_shield_cyber else R.drawable.ic_lock_cyber)
-            setColorFilter(if (isFearAllah) 0xFFF43F5E.toInt() else 0xFFA78BFA.toInt())
-        }
-        preInflatedBadgeLayout?.background = GradientDrawable().apply {
-            setColor(if (isFearAllah) 0x2EF43F5E.toInt() else 0x26A882FF)
-            cornerRadius = dp(22).toFloat()
-            setStroke(dp(1).coerceAtLeast(1), if (isFearAllah) 0x4DB89BFF else 0x3DB89BFF)
-        }
-
-        preInflatedHeading?.apply {
-            text = heading
-            setTextColor(0xFFF8F6FF.toInt())
-            textSize = if (isFearAllah) 21f else 18.5f
-        }
-
-        if (!subheading.isNullOrBlank()) {
-            preInflatedSubheading?.apply {
-                text = subheading
-                visibility = View.VISIBLE
-            }
-        } else {
-            preInflatedSubheading?.visibility = View.GONE
-        }
-
-        preInflatedBody?.text = body
-
-        if (blockReason != null) {
-            preInflatedReasonBox?.visibility = View.VISIBLE
-            preInflatedReasonEn?.text = blockReason.toEnglish()
-            preInflatedReasonBn?.text = blockReason.toBangla()
-        } else {
-            preInflatedReasonBox?.visibility = View.GONE
-        }
-
-        val resolvedButtonText = when {
-            isBangla() && (buttonText == "Astaghfirullah" || buttonText == "আস্তাগফিরুল্লাহ") -> "আস্তাগফিরুল্লাহ"
-            isBangla() && (buttonText == "Understood" || buttonText == "বুঝেছি") -> "বুঝেছি"
-            isBangla() && (buttonText == "Back to Study" || buttonText == "পড়াশোনায় ফিরুন") -> "পড়াশোনায় ফিরুন"
-            else -> buttonText
-        }
-        preInflatedButton?.text = resolvedButtonText
-
-        val hasBackdrop = blurredBackdrop != null && !blurredBackdrop.isRecycled
-        val hasOsBlur = OverlayBackdropBlur.isCrossWindowBlurSupported(this)
-        if (hasBackdrop) {
-            preInflatedBackdropIv?.setImageBitmap(blurredBackdrop)
-            preInflatedBackdropIv?.visibility = View.VISIBLE
-            preInflatedScrimView?.setBackgroundColor(0x78070312)
-        } else {
-            preInflatedBackdropIv?.setImageDrawable(null)
-            preInflatedBackdropIv?.visibility = View.GONE
-            preInflatedScrimView?.setBackgroundColor(
-                if (hasOsBlur) 0x78070312 else 0xC8070312.toInt()
-            )
-        }
-
-        preInflatedCard?.background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
-            cornerRadiusPx = dp(24).toFloat(),
-            strokeWidthPx = resources.displayMetrics.density * 1.0f,
-            hasBlurredBackdrop = hasBackdrop || hasOsBlur,
-            isWarningAccent = isFearAllah
+        val isWarning = heading == "Fear Allah" ||
+            heading == "আল্লাহকে ভয় করুন" ||
+            blockReason?.category == BlockCategory.DOMAIN_URL ||
+            blockReason?.category == BlockCategory.KEYWORD ||
+            blockReason?.category == BlockCategory.SAFESEARCH
+        val isLock = blockReason?.category == BlockCategory.TAMPER_GUARD ||
+            heading.contains("Locked", ignoreCase = true) ||
+            heading.contains("Tamper", ignoreCase = true) ||
+            heading.contains("Protected", ignoreCase = true) ||
+            heading.contains("Focus", ignoreCase = true)
+        BlockedFullPageOverlay.show(
+            service = this,
+            heading = heading,
+            subtitle = body,
+            subheading = subheading,
+            blockReason = blockReason,
+            isWarningAccent = isWarning,
+            isLockIcon = isLock,
+            foregroundPackage = currentFgPkg
         )
-
-        lp.flags = lp.flags or WindowManager.LayoutParams.FLAG_DIM_BEHIND or
-            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
-            WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-        lp.dimAmount = if (hasBackdrop) 0.0f else 0.22f
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-        }
-        OverlayBackdropBlur.applyCrossWindowBlur(this, lp, 56)
-
-        if (!isOverlayAttached || container.parent == null || !container.isAttachedToWindow) {
-            runCatching {
-                if (container.parent == null && !container.isAttachedToWindow) {
-                    wm.addView(container, lp)
-                    isOverlayAttached = true
-                }
-            }
-        }
-
-        container.visibility = View.VISIBLE
-        isOverlayVisible = true
-        runCatching {
-            if (isOverlayAttached && container.isAttachedToWindow) {
-                wm.updateViewLayout(container, lp)
-            }
-        }
-
-        preInflatedCard?.apply {
-            animate().cancel()
-            alpha = 1f
-            scaleX = 1f
-            scaleY = 1f
-        }
-
-        preInflatedProgressFill?.apply {
-            animate().cancel()
-            scaleX = 1f
-            animate()
-                .scaleX(0f)
-                .setDuration(displayMs)
-                .setInterpolator(LinearInterpolator())
-                .start()
-        }
-
-        main.removeCallbacks(hideRunnable)
-        main.postDelayed(hideRunnable, displayMs)
-    }
-
-    private fun removeOverlay() {
-        overlayShowSeq.incrementAndGet()
-        main.removeCallbacks(hideRunnable)
-        OverlayHudManager.clearFullModalSuppression()
-        val container = preInflatedOverlay ?: return
-        if (!isOverlayVisible) return
-        isOverlayVisible = false
-        preInflatedProgressFill?.animate()?.cancel()
-        preInflatedCard?.animate()
-            ?.alpha(0f)
-            ?.scaleX(0.95f)
-            ?.scaleY(0.95f)
-            ?.setDuration(120L)
-            ?.withEndAction {
-                container.visibility = View.GONE
-                preInflatedBackdropIv?.setImageDrawable(null)
-                preInflatedBackdropIv?.visibility = View.GONE
-            }
-            ?.start() ?: run {
-                container.visibility = View.GONE
-                preInflatedBackdropIv?.setImageDrawable(null)
-                preInflatedBackdropIv?.visibility = View.GONE
-            }
     }
 }
 

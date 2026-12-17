@@ -461,7 +461,7 @@ class BlockerRepository(private val context: Context) {
             s.id to com.blocker.FocusScheduleLockController.getScheduleStatus(appContext, s.id)
         }
 
-        val fAppsUnlockUntil = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_setting_focus_apps")
+        val fAppsUnlockUntil = 0L
 
         var prayers = BlockerStore.prayerSlots(appContext)
         val prayerUnlocks = mutableMapOf<String, Long>()
@@ -1797,36 +1797,44 @@ class BlockerRepository(private val context: Context) {
     fun toggleAllowedFocusApp(pkg: String) {
         val current = BlockerStore.focusApps(appContext).toMutableSet()
         val isCurrentlyAllowed = current.contains(pkg)
-        val locked = isFocusCurrentlyLocked()
-        val protActive = _protectionState.value.isActive
+        val isFocusRunning = isFocusCurrentlyLocked()
+
+        val shouldApply = evaluateInstantFocusAppTogglePure(
+            isCurrentlyAllowed = isCurrentlyAllowed,
+            isFocusActiveNow = isFocusRunning
+        )
+        if (!shouldApply) {
+            // Active Focus Mode: disallow unblocking an already-blocked app until session ends (no 24h timer)
+            return
+        }
 
         if (!isCurrentlyAllowed) {
-            // Attempting to ADD a new app
-            if (locked) {
-                // Strictly block adding any new apps while Focus Mode is active
-                return
-            }
-            if (protActive && !BlockerStore.isSettingGuardOpen(appContext, "focus_apps")) {
-                val target = BlockerStore.settingUnlockTarget(appContext, "focus_apps")
-                if (target > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_focus_apps", target)) {
-                    // Timer expired: open guard window and allow adding
-                    BlockerStore.openSettingGuardWindow(appContext, "focus_apps")
-                } else if (target == 0L) {
-                    val delayMs = BlockerStore.resolveUnlockDelayDurationMs(appContext)
-                    BlockerStore.startSettingUnlock(appContext, "focus_apps", delayMs)
-                    refreshFocusAndStudy()
-                    return
-                } else {
-                    return
-                }
-            }
             current.add(pkg)
         } else {
-            // Removing an app
             current.remove(pkg)
         }
-        BlockerStore.prefs(appContext).edit().putStringSet("focus_apps", current).apply()
+        BlockerStore.cancelSettingUnlockTarget(appContext, "focus_apps")
+        BlockerStore.prefs(appContext).edit().putStringSet("focus_apps", current).commit()
+        com.blocker.data.RuleSnapshotHolder.syncFromStore(appContext)
         refreshFocusAndStudy()
+    }
+
+    companion object {
+        /**
+         * Pure policy for Instant Focus app list toggles (never starts a 24h cooldown timer):
+         * - When Focus Mode is NOT active: both enabling and disabling apply immediately.
+         * - When Focus Mode IS active: strengthening (removing from allowed = blocking an app) applies
+         *   immediately; weakening (adding an already-blocked app to allowed) is disallowed until
+         *   the active Focus session ends.
+         */
+        fun evaluateInstantFocusAppTogglePure(
+            isCurrentlyAllowed: Boolean,
+            isFocusActiveNow: Boolean
+        ): Boolean {
+            if (!isFocusActiveNow) return true
+            // When Focus is active, only removing from allowed (blocking) is permitted immediately
+            return isCurrentlyAllowed
+        }
     }
 
     fun cancelFocusAppsUnlock() {

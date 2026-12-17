@@ -75,28 +75,20 @@ fun ParentLockScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            // Nordic Monochromatic Lock Aura
-            Box(
-                modifier = Modifier
-                    .size(90.dp)
-                    .scale(pulseScale)
-                    .clip(CircleShape)
-                    .background(NordicColors.CardSurfaceHero)
-                    .border(1.5.dp, NordicColors.AccentPrimary.copy(alpha = 0.25f), CircleShape),
-                contentAlignment = Alignment.Center
+            // Sculpted 3D Clay Lock Pedestal
+            ClayCard(
+                modifier = Modifier.scale(pulseScale),
+                cornerRadius = 28.dp,
+                bevelHeight = 4.dp,
+                tone = ClayTone.HERO,
+                active = true,
+                contentPadding = PaddingValues(16.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(NordicColors.CardSurface)
-                        .border(1.dp, NordicColors.HairlineBorder, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
+                ClayIconBadge(size = 62.dp, cornerRadius = 18.dp, filledAccent = true) {
                     Icon(
                         imageVector = CyberIcons.Lock,
                         contentDescription = "Parental Lock",
-                        tint = NordicColors.AccentPrimary,
+                        tint = Color.White,
                         modifier = Modifier.size(30.dp)
                     )
                 }

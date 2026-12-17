@@ -16,7 +16,8 @@ import java.util.Locale
 
 object FocusNotificationManager {
 
-    const val CHANNEL_FOCUS_TIMER = "blocker_focus_timer"
+    const val LEGACY_CHANNEL_FOCUS_TIMER = "blocker_focus_timer"
+    const val CHANNEL_FOCUS_TIMER = "blocker_focus_timer_v2"
     const val CHANNEL_FOCUS_ALERTS = "blocker_focus_alerts"
 
     const val NOTIFICATION_ID_START = 2001
@@ -56,6 +57,8 @@ object FocusNotificationManager {
         if (channelsCreated) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager ?: return
+            // Migrate away from older timer channel if it was created with higher importance
+            runCatching { nm.deleteNotificationChannel(LEGACY_CHANNEL_FOCUS_TIMER) }
             val timerChannel = NotificationChannel(
                 CHANNEL_FOCUS_TIMER,
                 "Focus Mode Timer",
@@ -105,9 +108,11 @@ object FocusNotificationManager {
             val now = System.currentTimeMillis()
 
             val snap = RuleSnapshotHolder.getFreshSnapshot(context)
-            val manualRemMs = if (snap.focusUntilMs > 0L) {
-                BlockerStore.getTimerRemainingMs(context, "focus_until", snap.focusUntilMs, 30L * BlockerStore.DAY_MS)
-            } else 0L
+            val authoritativeEndMs = BlockerStore.focusEndTimeMillis(context)
+            val manualRemMs = BlockerStore.computeRemainingMs(
+                if (authoritativeEndMs > 0L) authoritativeEndMs else snap.focusUntilMs,
+                now
+            )
             val isManual = manualRemMs > 0L
             val activeSched = snap.getActiveScheduleNow()
             val activePrayer = snap.getActivePrayerSlotNow()
@@ -120,7 +125,7 @@ object FocusNotificationManager {
             if (isManual) {
                 targetEndMs = now + manualRemMs
                 label = "Quick Focus"
-                runningSessionId = "manual_${snap.focusUntilMs}"
+                runningSessionId = "manual_${if (authoritativeEndMs > 0L) authoritativeEndMs else snap.focusUntilMs}"
             } else if (activeSched != null) {
                 val remMs = activeSched.getRemainingMillisNow()
                 targetEndMs = now + remMs
@@ -135,13 +140,13 @@ object FocusNotificationManager {
                 val remMs = BlockerStore.studyRemainingMs(context)
                 targetEndMs = now + remMs
                 label = "Study Session"
-                runningSessionId = "study_${targetEndMs / 60_000L}"
+                runningSessionId = "study_active"
             }
 
             if (runningSessionId != null && targetEndMs > now) {
-                // Focus session IS active
+                // Focus session IS active — post ONCE per session transition, never on 5s loop
                 if (activeSessionId != runningSessionId) {
-                    // New session started
+                    val isFreshStart = !wasActive
                     activeSessionId = runningSessionId
                     sessionStartMs = now
                     sessionEndMs = targetEndMs
@@ -150,10 +155,9 @@ object FocusNotificationManager {
                     wasActive = true
                     isCancelledEarly = false
 
-                    // 1. Post start alert on CHANNEL_FOCUS_ALERTS
-                    showStartAlert(context, nm)
-
-                    // 2. Post notification once at session start
+                    if (isFreshStart) {
+                        showStartAlert(context, nm)
+                    }
                     updateFocusNotification(context, nm)
                     lastTimerNotifyMs = now
                 }
@@ -202,11 +206,15 @@ object FocusNotificationManager {
 
         val builder = NotificationCompat.Builder(context, CHANNEL_FOCUS_TIMER)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
-            .setContentTitle("Focus Mode Active")
+            .setContentTitle("$sessionLabel Active")
             .setContentText("Focus mode will be off at $formattedEndTime")
             .setOngoing(true)
-            .setShowWhen(false)
             .setOnlyAlertOnce(true)
+            .setSilent(true)
+            .setShowWhen(true)
+            .setWhen(sessionEndMs)
+            .setUsesChronometer(true)
+            .setChronometerCountDown(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setContentIntent(pendingIntent)
 

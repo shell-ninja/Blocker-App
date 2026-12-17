@@ -319,18 +319,16 @@ fun FocusScreen(
                 listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
             )
         }
-        val activeKeycapBorder = remember {
-            Brush.verticalGradient(
-                listOf(Color(0xFFA78BFA).copy(alpha = 0.85f), Color(0xFF4C1D95).copy(alpha = 0.35f))
-            )
+        val clayButtonBrush = remember {
+            Brush.linearGradient(listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight))
         }
 
-        Recessed3DWell(
+        ClayWell(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = 16.dp, vertical = 8.dp),
-            shape = RoundedCornerShape(16.dp),
-            contentPadding = PaddingValues(4.dp)
+            shape = RoundedCornerShape(20.dp),
+            contentPadding = PaddingValues(5.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -340,12 +338,21 @@ fun FocusScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(15.dp))
                         .then(
                             if (selectedTab == 0) {
                                 Modifier
-                                    .background(activeKeycapBrush)
-                                    .border(1.2.dp, activeKeycapBorder, RoundedCornerShape(12.dp))
+                                    .background(clayButtonBrush)
+                                    .matteClayCushion(
+                                        topAlpha = 0.24f,
+                                        leftAlpha = 0.12f,
+                                        bottomAlpha = 0.42f,
+                                        rightAlpha = 0.22f,
+                                        highlightColor = Color.White,
+                                        shadowColor = ClayColors.PrimaryInnerShadow,
+                                        topSpreadDp = 8.dp,
+                                        bottomSpreadDp = 10.dp
+                                    )
                             } else {
                                 Modifier.background(Color.Transparent)
                             }
@@ -380,12 +387,21 @@ fun FocusScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(15.dp))
                         .then(
                             if (selectedTab == 1) {
                                 Modifier
-                                    .background(activeKeycapBrush)
-                                    .border(1.2.dp, activeKeycapBorder, RoundedCornerShape(12.dp))
+                                    .background(clayButtonBrush)
+                                    .matteClayCushion(
+                                        topAlpha = 0.24f,
+                                        leftAlpha = 0.12f,
+                                        bottomAlpha = 0.42f,
+                                        rightAlpha = 0.22f,
+                                        highlightColor = Color.White,
+                                        shadowColor = ClayColors.PrimaryInnerShadow,
+                                        topSpreadDp = 8.dp,
+                                        bottomSpreadDp = 10.dp
+                                    )
                             } else {
                                 Modifier.background(Color.Transparent)
                             }
@@ -429,12 +445,21 @@ fun FocusScreen(
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(12.dp))
+                        .clip(RoundedCornerShape(15.dp))
                         .then(
                             if (selectedTab == 2) {
                                 Modifier
-                                    .background(activeKeycapBrush)
-                                    .border(1.2.dp, activeKeycapBorder, RoundedCornerShape(12.dp))
+                                    .background(clayButtonBrush)
+                                    .matteClayCushion(
+                                        topAlpha = 0.24f,
+                                        leftAlpha = 0.12f,
+                                        bottomAlpha = 0.42f,
+                                        rightAlpha = 0.22f,
+                                        highlightColor = Color.White,
+                                        shadowColor = ClayColors.PrimaryInnerShadow,
+                                        topSpreadDp = 8.dp,
+                                        bottomSpreadDp = 10.dp
+                                    )
                             } else {
                                 Modifier.background(Color.Transparent)
                             }
@@ -1804,23 +1829,11 @@ fun FocusScreen(
                                 ) {
                                     listOf(15, 25, 45, 60, 90, 120, 180).forEach { m ->
                                         val isSel = (studyFocusMins == m)
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isSel) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                                                .border(1.dp, if (isSel) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                                .clickable { studyFocusMins = m }
-                                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                                        ) {
-                                            Text(
-                                                text = "${m}m",
-                                                color = if (isSel) NordicColors.OnAccentPrimary else NordicColors.TextSecondary,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
+                                        ClayPill(
+                                            label = "${m}m",
+                                            tone = if (isSel) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                                            onClick = { studyFocusMins = m }
+                                        )
                                     }
                                 }
                             }
@@ -1843,23 +1856,11 @@ fun FocusScreen(
                                 ) {
                                     listOf(3, 5, 10, 15).forEach { m ->
                                         val isSel = (studyBreakMins == m)
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isSel) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                                                .border(1.dp, if (isSel) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                                .clickable { studyBreakMins = m }
-                                                .padding(horizontal = 14.dp, vertical = 7.dp)
-                                        ) {
-                                            Text(
-                                                text = "${m}m",
-                                                color = if (isSel) NordicColors.OnAccentPrimary else NordicColors.TextSecondary,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
+                                        ClayPill(
+                                            label = "${m}m",
+                                            tone = if (isSel) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                                            onClick = { studyBreakMins = m }
+                                        )
                                     }
                                 }
                             }
@@ -1882,23 +1883,11 @@ fun FocusScreen(
                                 ) {
                                     listOf(1, 2, 3, 4, 5, 6).forEach { r ->
                                         val isSel = (studyRounds == r)
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(10.dp))
-                                                .background(if (isSel) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                                                .border(1.dp, if (isSel) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                                .clickable { studyRounds = r }
-                                                .padding(horizontal = 15.dp, vertical = 7.dp)
-                                        ) {
-                                            Text(
-                                                text = "$r",
-                                                color = if (isSel) NordicColors.OnAccentPrimary else NordicColors.TextSecondary,
-                                                fontSize = 12.5.sp,
-                                                fontWeight = FontWeight.Bold,
-                                                maxLines = 1,
-                                                softWrap = false
-                                            )
-                                        }
+                                        ClayPill(
+                                            label = "$r",
+                                            tone = if (isSel) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                                            onClick = { studyRounds = r }
+                                        )
                                     }
                                 }
                             }
@@ -1996,24 +1985,26 @@ fun FocusScreen(
             GlassBackdropState.push()
             onDispose { GlassBackdropState.pop() }
         }
-        Dialog(
+    Dialog(
+        onDismissRequest = { showAddOrEditSchedule = false },
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    ) {
+        DimmedPopupScrim(
             onDismissRequest = { showAddOrEditSchedule = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+            modifier = Modifier
+                .navigationBarsPadding()
+                .imePadding()
+                .padding(16.dp)
         ) {
-            ApplyAccentGlassWindowBlur(56)
-            Box(
+            AccentGlassSurface(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(AccentGlassColors.BackdropScrim)
-                    .navigationBarsPadding()
-                    .imePadding()
-                    .padding(16.dp),
-                contentAlignment = Alignment.Center
+                    .fillMaxWidth()
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {},
+                cornerRadius = 24.dp
             ) {
-                AccentGlassSurface(
-                    modifier = Modifier.fillMaxWidth(),
-                    cornerRadius = 24.dp
-                ) {
                     // Title Row
                     Row(
                         modifier = Modifier.fillMaxWidth(),
@@ -2294,20 +2285,21 @@ fun ScheduleAppPickerDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
-        ApplyAccentGlassWindowBlur(56)
-        Box(
+        DimmedPopupScrim(
+            onDismissRequest = onDismiss,
             modifier = Modifier
-                .fillMaxSize()
-                .background(AccentGlassColors.BackdropScrim)
                 .navigationBarsPadding()
                 .imePadding()
-                .padding(16.dp),
-            contentAlignment = Alignment.Center
+                .padding(16.dp)
         ) {
             AccentGlassSurface(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .fillMaxHeight(0.88f),
+                    .fillMaxHeight(0.88f)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null
+                    ) {},
                 cornerRadius = 24.dp,
                 contentPadding = PaddingValues(16.dp)
             ) {
@@ -2413,23 +2405,13 @@ fun ScheduleAppPickerDialog(
                 ) {
                     listOf("User Apps", "System Apps", "All Apps").forEachIndexed { idx, tabTitle ->
                         val selected = tabIndex == idx
-                        Box(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (selected) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                                .border(1.dp, if (selected) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
-                                .clickable { tabIndex = idx }
-                                .padding(vertical = 6.dp),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = tabTitle,
-                                color = if (selected) Color.White else NordicColors.TextSecondary,
-                                fontSize = 11.5.sp,
-                                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                            )
-                        }
+                        ClayPill(
+                            label = tabTitle,
+                            tone = if (selected) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                            small = true,
+                            onClick = { tabIndex = idx },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
                 }
 
@@ -2659,11 +2641,17 @@ private fun FocusStatusHeroCard(
     onStopWaitExpired: () -> Unit
 ) {
     val context = LocalContext.current
-    var manualRemMs by remember(focus.focusUntil, isManualActive) {
-        mutableLongStateOf(
-            if (isManualActive) com.blocker.BlockerStore.getTimerRemainingMs(context, "focus_until", focus.focusUntil, 30L * com.blocker.BlockerStore.DAY_MS)
-            else 0L
-        )
+    val focusEndTimeMillis = remember(focus.focusUntil, activeSchedule, activePrayer, isManualActive) {
+        when {
+            isManualActive -> com.blocker.BlockerStore.normalizeEpochMillis(focus.focusUntil)
+                .takeIf { it > System.currentTimeMillis() }
+                ?: com.blocker.BlockerStore.getAuthoritativeFocusEndTimeMillis(context)
+            activeSchedule != null -> System.currentTimeMillis() + activeSchedule.getRemainingMillisNow()
+            else -> System.currentTimeMillis() + (activePrayer?.getRemainingMillisNow(LocalDateTime.now(), jumuahEnabled) ?: 0L)
+        }
+    }
+    var remainingFocusMs by remember(focusEndTimeMillis) {
+        mutableLongStateOf(com.blocker.BlockerStore.computeRemainingMs(focusEndTimeMillis))
     }
     var pendingUnlockRemMs by remember(focus.pendingUnlockUntil) {
         mutableLongStateOf(
@@ -2671,11 +2659,9 @@ private fun FocusStatusHeroCard(
             else 0L
         )
     }
-    LaunchedEffect(focus.focusUntil, activeSchedule, activePrayer, focus.pendingUnlockUntil) {
+    LaunchedEffect(focusEndTimeMillis, focus.pendingUnlockUntil) {
         while (isActive) {
-            if (isManualActive) {
-                manualRemMs = com.blocker.BlockerStore.getTimerRemainingMs(context, "focus_until", focus.focusUntil, 30L * com.blocker.BlockerStore.DAY_MS)
-            }
+            remainingFocusMs = com.blocker.BlockerStore.computeRemainingMs(focusEndTimeMillis)
             if (focus.pendingUnlockUntil > 0L) {
                 val rem = com.blocker.FocusStopController.getStopWaitRemainingMs(context)
                 pendingUnlockRemMs = rem
@@ -2683,20 +2669,17 @@ private fun FocusStatusHeroCard(
                     onStopWaitExpired()
                     break
                 }
+                delay(250L)
+            } else {
+                delay(1000L)
             }
-            delay(250L)
         }
     }
-    val nowDt = LocalDateTime.now()
-    val remainingSec = when {
-        isManualActive -> (manualRemMs / 1000L).coerceAtLeast(0L)
-        activeSchedule != null -> (activeSchedule.getRemainingMillisNow() / 1000L).coerceAtLeast(0L)
-        else -> (activePrayer?.getRemainingMillisNow(nowDt, jumuahEnabled) ?: 0L) / 1000L
-    }.coerceAtLeast(0L)
+    val remainingSec = (remainingFocusMs / 1000L).coerceAtLeast(0L)
 
     val timeStr = formatHms(remainingSec)
     val finishClock = when {
-        isManualActive -> formatClockTime(focus.focusUntil)
+        focusEndTimeMillis > 0L -> formatClockTime(focusEndTimeMillis)
         activeSchedule != null -> clock12(activeSchedule.endMin)
         else -> activePrayer?.let { clock12(it.endTotalMinutes()) } ?: ""
     }

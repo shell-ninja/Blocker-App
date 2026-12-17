@@ -307,7 +307,7 @@ class ScopedTamperGuardTest {
     }
 
     @Test
-    fun scenario13_deviceOwnerAndProtectionOn_allowsAppInfoAndAdmin_whileBlockingAccessibility() {
+    fun scenario13_deviceOwnerAndProtectionOn_enforcesAppInfoAdminAndAccessibility() {
         val appInfo = ScopedTamperGuard.evaluate(
             TamperEvalInput(
                 isDebugBuild = false,
@@ -318,7 +318,7 @@ class ScopedTamperGuardTest {
                 nodeText = "Blocker Uninstall Force stop Storage & cache"
             )
         )
-        assertFalse(appInfo.isBlocked)
+        assertEquals(TamperDecision.Block(TamperRule.RULE_A_APP_INFO), appInfo)
 
         val deviceAdmin = ScopedTamperGuard.evaluate(
             TamperEvalInput(

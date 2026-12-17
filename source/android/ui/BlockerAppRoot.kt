@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -32,8 +33,15 @@ import com.blocker.ProtectionRoutes
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.components.AccentGlassColors
 import com.blocker.ui.components.BrandTopBar
+import com.blocker.ui.components.ClayCard
+import com.blocker.ui.components.ClayColors
+import com.blocker.ui.components.ClayIconBadge
+import com.blocker.ui.components.ClayIconTile
+import com.blocker.ui.components.ClayTone
+import com.blocker.ui.components.ClayVectorIcon
 import com.blocker.ui.components.CyberIcons
 import com.blocker.ui.components.NordicTexturedScaffold
+import com.blocker.ui.components.matteClayCushion
 import com.blocker.ui.screens.*
 import com.blocker.ui.theme.NordicColors
 
@@ -290,46 +298,44 @@ fun BlockerAppRoot(
                 .padding(horizontal = 16.dp, vertical = 10.dp)
         ) {
             grantedFeedback?.let { feedback ->
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(AccentGlassColors.CardFillGradient)
-                        .background(AccentGlassColors.SpecularTopSheen)
-                        .border(1.dp, AccentGlassColors.RefinedRimBorder, RoundedCornerShape(16.dp))
-                        .clickable { com.blocker.PermissionAutoReturnMonitor.clearGrantedFeedback() }
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ClayCard(
+                    cornerRadius = 22.dp,
+                    tone = ClayTone.HERO,
+                    active = true,
+                    onClick = { com.blocker.PermissionAutoReturnMonitor.clearGrantedFeedback() },
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Color(0x2E10B981))
-                            .border(1.dp, Color(0x666EE7B7), RoundedCornerShape(9.dp)),
-                        contentAlignment = Alignment.Center
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        Icon(
-                            imageVector = CyberIcons.Check,
-                            contentDescription = null,
-                            tint = Color(0xFF6EE7B7),
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Column {
-                        Text(
-                            text = "${feedback.permissionType.displayName} Granted",
-                            color = AccentGlassColors.Title,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "Returned to Blocker",
-                            color = AccentGlassColors.Caption,
-                            fontSize = 11.sp
-                        )
+                        ClayIconTile(
+                            size = 38.dp,
+                            cornerRadius = 12.dp,
+                            accentTint = NordicColors.SuccessMuted
+                        ) {
+                            ClayVectorIcon(
+                                imageVector = CyberIcons.Check,
+                                topColor = ClayColors.EmeraldText,
+                                bottomColor = Color(0xFF10B981),
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
+                        Column {
+                            Text(
+                                text = "${feedback.permissionType.displayName} Granted",
+                                color = AccentGlassColors.Title,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "Returned to Blocker",
+                                color = AccentGlassColors.Caption,
+                                fontSize = 11.sp
+                            )
+                        }
                     }
                 }
             }
@@ -343,21 +349,11 @@ fun CyberBottomNav(
     onTabSelected: (NavTab) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val navShape = RoundedCornerShape(28.dp)
-    val dockBorder = remember {
-        Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = 0.09f),
-                Color.White.copy(alpha = 0.04f)
-            )
-        )
-    }
-    val dockBg = remember {
-        Brush.verticalGradient(
-            listOf(NordicColors.CardSurfaceHero.copy(alpha = 0.96f), NordicColors.CardSurface.copy(alpha = 0.98f))
-        )
-    }
+    val dockShape = RoundedCornerShape(24.dp)
     val haptics = LocalHapticFeedback.current
+    val dockBrush = remember {
+        Brush.linearGradient(listOf(ClayColors.CardTopLeft, ClayColors.CardBottomRight))
+    }
 
     Box(
         modifier = modifier
@@ -367,34 +363,45 @@ fun CyberBottomNav(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .graphicsLayer {
-                    this.shadowElevation = 18.dp.toPx()
-                    this.shape = navShape
-                    this.clip = false
-                    this.spotShadowColor = Color(0xFF7C3AED)
-                    this.ambientShadowColor = Color(0xFF7C3AED)
-                }
-                .clip(navShape)
-                .background(dockBg)
-                .border(1.2.dp, dockBorder, navShape)
-                .padding(horizontal = 8.dp, vertical = 7.dp),
+                .shadow(
+                    elevation = 16.dp,
+                    shape = dockShape,
+                    clip = false,
+                    ambientColor = ClayColors.OuterShadowAmbient,
+                    spotColor = ClayColors.OuterShadowSpot
+                )
+                .clip(dockShape)
+                .background(dockBrush)
+                .matteClayCushion(
+                    topAlpha = 0.10f,
+                    leftAlpha = 0.06f,
+                    bottomAlpha = 0.48f,
+                    rightAlpha = 0.26f,
+                    highlightColor = Color.White,
+                    shadowColor = ClayColors.CushionShadow,
+                    topSpreadDp = 12.dp,
+                    bottomSpreadDp = 14.dp,
+                    cornerRadiusDp = 24.dp,
+                    microRimAlpha = 0.08f
+                )
+                .padding(horizontal = 8.dp, vertical = 8.dp),
             horizontalArrangement = Arrangement.SpaceAround,
             verticalAlignment = Alignment.CenterVertically
         ) {
             NavTab.values().forEach { tab ->
                 val isSelected = selectedTab == tab
                 val iconTint by animateColorAsState(
-                    targetValue = if (isSelected) Color(0xFFF5F3FF) else Color(0xFF7E74A8),
+                    targetValue = if (isSelected) Color.White else Color(0xFF8C84B4),
                     animationSpec = tween(180),
                     label = "dock_icon_tint"
                 )
                 val labelColor by animateColorAsState(
-                    targetValue = if (isSelected) Color(0xFFF5F3FF) else Color(0xFF7E74A8),
+                    targetValue = if (isSelected) Color(0xFFF5F3FF) else Color(0xFF8C84B4),
                     animationSpec = tween(180),
                     label = "dock_label_color"
                 )
                 val pillWidth by animateDpAsState(
-                    targetValue = if (isSelected) 48.dp else 40.dp,
+                    targetValue = if (isSelected) 54.dp else 40.dp,
                     animationSpec = tween(180),
                     label = "dock_pill_width"
                 )
@@ -402,7 +409,7 @@ fun CyberBottomNav(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(16.dp))
+                        .clip(RoundedCornerShape(18.dp))
                         .clickable {
                             haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             onTabSelected(tab)
@@ -411,41 +418,61 @@ fun CyberBottomNav(
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     val activePillBrush = remember {
-                        Brush.verticalGradient(
-                            listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
-                        )
-                    }
-                    val activePillBorder = remember {
-                        Brush.verticalGradient(
-                            listOf(Color(0xFFA78BFA).copy(alpha = 0.8f), Color(0xFF4C1D95).copy(alpha = 0.3f))
+                        Brush.linearGradient(
+                            listOf(
+                                ClayColors.PrimaryTopLeft,
+                                ClayColors.PrimaryMid,
+                                ClayColors.PrimaryBottomRight
+                            )
                         )
                     }
 
-                    Box(
-                        modifier = Modifier
-                            .size(width = pillWidth, height = 30.dp)
-                            .clip(RoundedCornerShape(15.dp))
-                            .then(
-                                if (isSelected) {
-                                    Modifier
-                                        .graphicsLayer {
-                                            shadowElevation = 4.dp.toPx()
-                                            spotShadowColor = Color(0xFF8B5CF6).copy(alpha = 0.22f)
-                                        }
-                                        .background(activePillBrush)
-                                        .border(1.2.dp, activePillBorder, RoundedCornerShape(15.dp))
-                                } else {
-                                    Modifier.background(Color.Transparent)
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = tab.label,
-                            tint = iconTint,
-                            modifier = Modifier.size(19.dp)
-                        )
+                    if (isSelected) {
+                        Box(
+                            modifier = Modifier
+                                .size(width = pillWidth, height = 32.dp)
+                                .shadow(
+                                    elevation = 8.dp,
+                                    shape = RoundedCornerShape(50),
+                                    clip = false,
+                                    ambientColor = ClayColors.PrimaryShadowAmbient,
+                                    spotColor = ClayColors.PrimaryShadowSpot
+                                )
+                                .clip(RoundedCornerShape(50))
+                                .background(activePillBrush)
+                                .matteClayCushion(
+                                    topAlpha = 0.24f,
+                                    leftAlpha = 0.12f,
+                                    bottomAlpha = 0.44f,
+                                    rightAlpha = 0.22f,
+                                    highlightColor = Color.White,
+                                    shadowColor = ClayColors.PrimaryInnerShadow,
+                                    topSpreadDp = 10.dp,
+                                    bottomSpreadDp = 12.dp,
+                                    cornerRadiusDp = 16.dp,
+                                    microRimAlpha = 0.15f
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    } else {
+                        Box(
+                            modifier = Modifier.size(width = pillWidth, height = 32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = tab.icon,
+                                contentDescription = tab.label,
+                                tint = iconTint,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
                     }
                     Spacer(modifier = Modifier.height(3.dp))
                     Text(

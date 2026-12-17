@@ -29,8 +29,8 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 ## Security & Scan Verification
 
 - **Scanned Artifact:** `Blocker-release-1.0.7.2.apk` (signed with dedicated release keystore)
-- **Scan Summary:** **0 detections** on VirusTotal (checked `December 8, 2026`; non-APK file scanners excluded) — [View Full VirusTotal Report](https://www.virustotal.com/gui/file/75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5?nocache=1)
-- **SHA-256 Checksum:** `75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5`
+- **Current Release SHA-256 Checksum:** `53d0ccb0551c65e5884bedd30a63598a24f92b74f57645ccbab696553d610c4c`
+- **Prior Scan Summary:** **0 detections** on VirusTotal (checked `December 8, 2026` on earlier v1.0.7.2 build; non-APK file scanners excluded) — [View Prior VirusTotal Report](https://www.virustotal.com/gui/file/75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5?nocache=1)
 
 ### How to Verify Locally
 1. Download `Blocker-release-1.0.7.2.apk` from the official GitHub Releases page.
@@ -52,10 +52,14 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
   - Added brand-adaptive Background & RAM Protection (`BackgroundSurvivalHelper`) across Transsion/Infinix, Samsung, Xiaomi/Redmi/POCO, OPPO/Realme/OnePlus, Vivo/iQOO, Huawei/Honor, and Stock Android, plus `ProtectionWatchdogService` (`JobScheduler`).
 - **Progressive (Just-in-Time) Permissions & Trust Guide:**
   - Streamlined initial onboarding to the 4 core permissions with a `"Why are these permissions needed?"` offline privacy guide, and added Just-in-Time permission sheets for Focus, Study, Prayer, Notification Suppressor, and Daily Usage with `PermissionFlowTracker.beginFeatureGrant` safe grant whitelisting.
-- **Royal Purple Frosted-Glass UI & Expanded Keywords:**
-  - Added `AccentGlassPopup` / `GlassModalBottomSheet` with translucent dark royal-violet glass gradients, specular rim highlights, Android 12+ `FLAG_BLUR_BEHIND`, and root backdrop `Modifier.blur`.
-  - Added `OverlayBackdropBlur` (`takeScreenshot`-backed real frosted-glass backdrop blur) for floating blocking modals and status pills across Android 11+ devices (including Infinix XOS).
-  - Expanded `bl_k.enc` to **226** encrypted adult keywords with false-positive filtering.
+- **Matte-Satin Zero-Blur Claymorphism UI & 5-Second Blocked Popup:**
+  - Redesigned the app with a 60/120 Hz zero-blur matte-satin Claymorphism design system (`ClaySurface.kt`), dimmed popup backdrops, and a strict 5-second buttonless full-page blocked overlay.
+  - Expanded `bl_k.enc` to **226** encrypted adult keywords with `SAFE_COMPOUND_WHITELIST` whole-word compound sanitization (e.g., allowing `unixporn` / `linuxporn` without opening keyword-bypass loopholes).
+- **OEM Hardening, Focus Timer & False-Positive Tamper Fixes:**
+  - Added Vivo/iQOO Play Store Focus Mode guard (`BlockerAccessibilityService` + `UsageStatsManager` fallback) that immediately exits Play Store, locks `com.android.settings` for 15 minutes, and triggers `AccessibilityAutoRestoreWatchdog`.
+  - Fixed Focus Mode `00:00` countdown display with a single authoritative `focus_end_time_millis` timestamp, eliminated 5-second notification spam via a silent `IMPORTANCE_LOW` chronometer notification (`blocker_focus_timer_v2`), and separated Instant Focus app toggles from the 24-hour schedule cooldown.
+  - Restricted tamper text scanning strictly to system/installer packages, excluded `.apk` and generic `"delete"` false triggers, ignored `TYPE_NOTIFICATION_STATE_CHANGED`, and added a Setup Completion + Settings-exit / 20-second post-setup grace gate.
+  - Hardened Backup & Restore with `BackupRestoreFlowGuard` for system SAF file pickers and pure-Kotlin JSON serialization.
 - **Universal Unchangeable SafeSearch & Browser Policy Lock (`SafeSearchGuard` & `DeviceOwnerController`):**
   - Enforces strict SafeSearch parameters across **every allowed browser** (`Google`, `Bing`, `DuckDuckGo`, `Brave Search`, `Yahoo`, `Yandex`, `Ecosia`, and `Qwant`) with per-query anti-loop protection, silent enforcement when parameters are absent, and a live `"SafeSearch Enforced"` HUD when parameters are explicitly disabled or relaxed.
   - Blocks SafeSearch settings URLs (including `Startpage` and `Qwant`), in-page SafeSearch Filter/Blur/Off pickers and `"SafeSearch is off"` banners (including in `Vivaldi`, `Brave`, `Opera`, `Firefox`, `Chrome`, `Edge`, `Samsung Internet`, and `DuckDuckGo`), and native browser SafeSearch / Secure DNS settings screens without false-positiving on regular articles.
@@ -76,25 +80,6 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
   - Added `org.chromium.webapk.*` / Samsung Internet WebAPK scanning so adult PWAs are intercepted on launch and in-page.
 
 ---
-
-## What's New in 1.0.7.1
-
-- **Zero-Race Tamper Guard & Anti-Bypass Hardening:**
-  - **0ms Tamper Curtain & Home Kick:** Instant `TamperCurtainOverlay` + `GLOBAL_ACTION_HOME` kick on Developer Options, USB/Wireless Debugging, and Date & Time settings, backed by `android:notificationTimeout="0"` and native single-IPC detection.
-  - **Forceful USB & Wireless Debugging Auto-Disabler:** Automatically disables USB Debugging and Wireless Debugging via `SystemSettingsTamperObserver` while preserving full Uninstall Protection.
-  - **Monotonic Clock Guard:** Added `MonotonicClockGuard` and `TimeTamperReceiver` to prevent clock-rollback bypasses on covenant unlock timers.
-  - **0ms Recents Exclusion:** Eliminated the Recents/minimize uninstall gap (`excludeFromRecents` + `finishAndRemoveTask()`).
-  - **Strict System Settings Gate for Date & Time:** Locked Date & Time protection exclusively to verified System Settings packages (`VERIFIED_SYSTEM_SETTINGS_PACKAGES`), preventing false triggers in Messenger (`com.facebook.orca`) and other apps/keyboards.
-- **Browser Whitelisting Compatibility:**
-  - Excluded MX Player (`com.mxtech.videoplayer.*`) from `BrowserRegistry` discovery and enforcement so video playback is never blocked as an unapproved browser.
-- **Encrypted & Expanded Blocklists (`bl_d.enc` & `bl_k.enc`):**
-  - Migrated blocklist assets to AES-256-GCM encryption: **67,218** unique domains (including StevenBlack `porn-only`, existing domains, and 153 curated Japanese/Arabic/Anime domains) and **148** keywords.
-- **WhatsApp Contact Integration:**
-  - Added a WhatsApp "Contact Me" button with a custom SVG icon (`ic_whatsapp.xml`).
-
----
-
-## What's New in v1.0.7
 
 - **Opt-in 10-Minute Temporary Accessibility Pause (Banking App Compatibility & Tamper Shield):**
   - **Permission Setup Opt-In & Seamless Upgrade Migration:** Added an optional toggle during initial setup ("Temporary Accessibility Pause") to allow users to enable a 10-minute accessibility pause for banking applications that flag active accessibility services. Defaults to OFF; when OFF, the feature remains completely hidden from Settings. Existing users upgrading to v1.0.7 receive an automatic one-time 3D migration prompt on HomeScreen to choose whether to enable the option or keep it permanently hidden.
@@ -167,60 +152,53 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 <table>
   <tr>
     <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-174918.jpg" width="220" alt="Home dashboard" /><br/>
+      <img src="ScreenShots/hyprland_screenshot_261216_102514.png" width="220" alt="Home dashboard and protection telemetry" /><br/>
       <b>Home Dashboard</b><br/>
-      <sub>Maximum Protection switch (67,224 encrypted domains &amp; 226 keywords), health status, 7-day activity chart, and Quick Shields.</sub>
+      <sub>Maximum Protection hero card (67,224 domains &amp; 226 encrypted keywords), shield status pills, telemetry HUD, and 7-day activity spline chart.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-174927.jpg" width="220" alt="Focus mode and custom duration" /><br/>
-      <b>Focus Mode &amp; Custom Timer</b><br/>
-      <sub>Preset focus intervals, manual Hours/Minutes steppers, and recurring daily focus schedules.</sub>
+      <img src="ScreenShots/hyprland_screenshot_261216_102553.png" width="220" alt="Quick distraction shields and tamper matrix" /><br/>
+      <b>Quick Shields &amp; Tamper Matrix</b><br/>
+      <sub>One-tap toggles for Facebook Reels, Instagram Reels, Instagram Explore, and YouTube Shorts alongside the 7/7 System Tamper Matrix.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-174935.jpg" width="220" alt="Study mode lockdown" /><br/>
+      <img src="ScreenShots/hyprland_screenshot_261216_102614.png" width="220" alt="Focus mode and daily schedules" /><br/>
+      <b>Focus Mode &amp; Daily Schedules</b><br/>
+      <sub>Preset focus durations, custom duration selector, and multi-schedule Daily Schedules with on-demand modification cooldown.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="ScreenShots/hyprland_screenshot_261216_102720.png" width="220" alt="Study mode lockdown" /><br/>
       <b>Study Mode (Lockdown)</b><br/>
-      <sub>Full phone lockout with motivational quote, DND/Wi-Fi quick controls, and customizable Pomodoro cycles.</sub>
+      <sub>Motivational quote card, Do Not Disturb &amp; Wi-Fi quick controls, and customizable Pomodoro focus/break cycles.</sub>
     </td>
-  </tr>
-  <tr>
     <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-174940.jpg" width="220" alt="Prayer time Salah focus mode" /><br/>
+      <img src="ScreenShots/hyprland_screenshot_261216_102753.png" width="220" alt="Prayer time Salah focus mode" /><br/>
       <b>Prayer Time (Salah) Focus</b><br/>
-      <sub>All 5 daily prayers plus Friday Jumu'ah focus windows with seasonal schedule editing and Auto-DND sync.</sub>
+      <sub>Automated daily prayer windows (Fajr, Dhuhr, Asr, Maghrib, Isha, and Friday Jumu'ah) with Auto-DND synchronization.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-174944.jpg" width="220" alt="Apps and packages blocking" /><br/>
-      <b>Apps &amp; Usage Limits</b><br/>
-      <sub>Installed app filter chips, per-app daily usage tracking, time limits, and one-tap app blocking.</sub>
+      <img src="ScreenShots/hyprland_screenshot_261216_102806.png" width="220" alt="Apps and packages blocking" /><br/>
+      <b>Apps &amp; Packages</b><br/>
+      <sub>Live app search, All/Blocked/User/System filter chips, daily screen time, per-app usage limits, and one-tap app blocking.</sub>
+    </td>
+  </tr>
+  <tr>
+    <td align="center" width="33%">
+      <img src="ScreenShots/hyprland_screenshot_261216_103243.png" width="220" alt="Daily screen time and usage analytics" /><br/>
+      <b>Daily Usage Analytics</b><br/>
+      <sub>Visual bar breakdown of today's screen time across User, System, and All apps with per-app usage percentages.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-174948.jpg" width="220" alt="Web Security Studio and SafeSearch" /><br/>
+      <img src="ScreenShots/hyprland_screenshot_261216_103254.png" width="220" alt="Web Security Studio and SafeSearch" /><br/>
       <b>Web Security Studio</b><br/>
-      <sub>Native C++ engine status, SafeSearch &amp; Query Guard toggle, and custom domain/keyword rules.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-174952.jpg" width="220" alt="Hardware and tamper defense settings" /><br/>
-      <b>Hardware &amp; Tamper Defense</b><br/>
-      <sub>24-hour fixed covenant delay timer, parental Master Password lock, and Unrestricted Battery status.</sub>
+      <sub>Native C++ engine status, SafeSearch &amp; Query Guard enforcement, and custom blocked domain/keyword rules.</sub>
     </td>
     <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-175034.jpg" width="220" alt="Approved browsers, RAM guard, and Nuclear Protection" /><br/>
-      <b>Approved Browsers &amp; Nuclear Lock</b><br/>
-      <sub>Browser whitelist enforcement, OEM RAM/Auto-Start guard, and optional ADB Device Owner lockdown.</sub>
-    </td>
-    <td align="center" width="33%">
-      <img src="ScreenShots/Screenshot_20261208-175047.jpg" width="220" alt="App updates and support" /><br/>
-      <b>App Updates &amp; Support</b><br/>
-      <sub>Direct GitHub release updater, build metadata, source code link, and direct WhatsApp feedback button.</sub>
-    </td>
-  </tr>
-  <tr>
-    <td align="center" colspan="3">
-      <img src="ScreenShots/Screenshot_20261208-175100.jpg" width="220" alt="Paste-proof typing challenge" /><br/>
-      <b>Anti-Tamper Typing Challenge</b><br/>
-      <sub>40-word time-bounded debugging unlock challenge with live per-word focus tracking.</sub>
+      <img src="ScreenShots/hyprland_screenshot_261216_103306.png" width="220" alt="Parental lock and approved browsers" /><br/>
+      <b>Parental Lock &amp; Approved Browsers</b><br/>
+      <sub>Master Password lock, Prevent Power Off tamper guard, and strict Approved Browsers whitelist enforcement.</sub>
     </td>
   </tr>
 </table>

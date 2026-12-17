@@ -1,5 +1,9 @@
 package com.blocker
 
+import android.app.ActivityManager
+import android.app.AppOpsManager
+import android.app.ApplicationExitInfo
+import android.app.KeyguardManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -14,10 +18,13 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
+import android.database.ContentObserver
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.os.PowerManager
+import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
@@ -59,6 +66,57 @@ class BlockerForegroundService : Service {
 
         const val REGULAR_UPDATE_COOLDOWN_MS = 2L * 60 * 60 * 1000L  // 2 hours
         const val PENDING_UPDATE_COOLDOWN_MS = 24L * 60 * 60 * 1000L // 24 hours
+        const val USAGE_FOCUS_FALLBACK_POLL_MS = 1_200L
+        const val USAGE_FOCUS_FALLBACK_COOLDOWN_MS = 1_500L
+        const val USAGE_FOCUS_LOOKBACK_MS = 4_000L
+
+        data class UsageFallbackDecision(
+            val shouldBringBlockerToFront: Boolean,
+            val shouldHealAccessibility: Boolean
+        )
+
+        fun evaluateUsageFocusFallbackPure(
+            isProtectionActive: Boolean,
+            isFocusActive: Boolean,
+            isScreenInteractive: Boolean,
+            isKeyguardLocked: Boolean,
+            hasUsageStatsPermission: Boolean,
+            isPackageBlocked: Boolean,
+            isAccessibilityConnected: Boolean,
+            nowElapsedMs: Long,
+            lastBringToFrontElapsedMs: Long
+        ): UsageFallbackDecision {
+            if (!isProtectionActive || !isFocusActive || !isScreenInteractive || isKeyguardLocked || !hasUsageStatsPermission || !isPackageBlocked) {
+                return UsageFallbackDecision(shouldBringBlockerToFront = false, shouldHealAccessibility = false)
+            }
+            val cooledDown = (nowElapsedMs - lastBringToFrontElapsedMs) >= USAGE_FOCUS_FALLBACK_COOLDOWN_MS
+            return UsageFallbackDecision(
+                shouldBringBlockerToFront = cooledDown,
+                shouldHealAccessibility = !isAccessibilityConnected
+            )
+        }
+
+        fun formatExitReasonSummary(timestampMs: Long, reason: Int, description: String?): String {
+            val label = when (reason) {
+                4 -> "REASON_CRASH"
+                5 -> "REASON_CRASH_NATIVE"
+                6 -> "REASON_ANR"
+                7 -> "REASON_INITIALIZATION_FAILURE"
+                8 -> "REASON_PERMISSION_CHANGE"
+                9 -> "REASON_EXCESSIVE_RESOURCE_USAGE"
+                10 -> "REASON_USER_REQUESTED"
+                11 -> "REASON_USER_STOPPED"
+                12 -> "REASON_DEPENDENCY_DIED"
+                13 -> "REASON_OTHER"
+                14 -> "REASON_FREEZER"
+                3 -> "REASON_LOW_MEMORY"
+                2 -> "REASON_SIGNALED"
+                1 -> "REASON_EXIT_SELF"
+                else -> "REASON_$reason"
+            }
+            val desc = description?.trim()?.take(120)?.takeIf { it.isNotEmpty() } ?: "none"
+            return "$timestampMs|$label|$desc"
+        }
 
         fun start(ctx: Context) {
             DeviceOwnerHelper.enforceDisallowSafeBoot(ctx)
@@ -84,6 +142,8 @@ class BlockerForegroundService : Service {
     private val watchdogExecutor = Executors.newSingleThreadScheduledExecutor()
     private var watchdogFuture: ScheduledFuture<*>? = null
     @Volatile private var isScreenInteractive = true
+    @Volatile private var lastUsageFallbackPollElapsedMs = 0L
+    @Volatile private var lastUsageFallbackBringToFrontElapsedMs = 0L
     private var screenReceiverRegistered = false
     private var lastTamperAlertTs = 0L
 
@@ -102,6 +162,7 @@ class BlockerForegroundService : Service {
                     TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this@BlockerForegroundService)
                     DeviceOwnerController.applyMaxLockdown(this@BlockerForegroundService)
                     DebuggingEnforcementController.enforceOnTimerExpiryOrLock(this@BlockerForegroundService)
+                    AccessibilityAutoRestoreWatchdog.checkAndHeal(this@BlockerForegroundService)
                     checkStandardModeTamperRecovery()
                 }
                 Intent.ACTION_SCREEN_OFF -> {
@@ -109,12 +170,19 @@ class BlockerForegroundService : Service {
                     MonotonicClockGuard.checkpointAll(this@BlockerForegroundService, fromShutdown = true)
                     TamperCurtainOverlay.dismissImmediately(this@BlockerForegroundService)
                     AccessibilityToggleMuteOverlay.hide()
+                    BlockedFullPageOverlay.dismissImmediately()
                 }
             }
         }
     }
 
     private val handler = Handler(Looper.getMainLooper())
+    private var a11yObserverRegistered = false
+    private val a11ySettingsObserver = object : ContentObserver(handler) {
+        override fun onChange(selfChange: Boolean) {
+            AccessibilityAutoRestoreWatchdog.checkAndHeal(this@BlockerForegroundService)
+        }
+    }
     private val updateCheckRunnable = object : Runnable {
         override fun run() {
             checkUpdateSchedule()
@@ -126,6 +194,7 @@ class BlockerForegroundService : Service {
 
     override fun onCreate() {
         super.onCreate()
+        recordLastProcessExitReason()
         SystemExemptions.init(this)
         MonotonicClockGuard.onBootCompleted(this)
         TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(this)
@@ -137,6 +206,16 @@ class BlockerForegroundService : Service {
         handler.postDelayed(updateCheckRunnable, 30_000L) // initial check 30s after service launch
         registerScreenReceiver()
         registerTimeReceiver()
+        if (!a11yObserverRegistered) {
+            runCatching {
+                contentResolver.registerContentObserver(
+                    Settings.Secure.getUriFor(Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES),
+                    false,
+                    a11ySettingsObserver
+                )
+                a11yObserverRegistered = true
+            }
+        }
         startWatchdog()
     }
 
@@ -144,8 +223,14 @@ class BlockerForegroundService : Service {
         MonotonicClockGuard.checkpointAll(this, fromShutdown = true)
         TamperCurtainOverlay.dismissImmediately(this)
         TamperCurtainOverlay.cleanup(this)
+        BlockedFullPageOverlay.dismissImmediately()
+        BlockedFullPageOverlay.cleanup()
         handler.removeCallbacks(updateCheckRunnable)
         stopWatchdog()
+        if (a11yObserverRegistered) {
+            runCatching { contentResolver.unregisterContentObserver(a11ySettingsObserver) }
+            a11yObserverRegistered = false
+        }
         unregisterScreenReceiver()
         unregisterTimeReceiver()
         runCatching { updateExecutor.shutdownNow() }
@@ -235,6 +320,7 @@ class BlockerForegroundService : Service {
                 }
                 runCatching { BlockerStore.syncPrayerAutoDnd(this) }
                 runCatching { FocusNotificationManager.onTick(this) }
+                runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsed) }
                 runCatching {
                     val snap = com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
                     val sessionNow = snap.isManualFocusRunningNow() ||
@@ -248,8 +334,134 @@ class BlockerForegroundService : Service {
                 }
             }
             if (!isScreenInteractive) return@scheduleWithFixedDelay
+            runCatching { inspectUsageFocusFallback(elapsed) }
             runCatching { inspectForegroundState() }
         }, 1000L, 250L, TimeUnit.MILLISECONDS)
+    }
+
+    private fun recordLastProcessExitReason() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+        runCatching {
+            val am = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager ?: return
+            val reasons = am.getHistoricalProcessExitReasons(packageName, 0, 3)
+            val latest = reasons.firstOrNull() ?: return
+            val summary = formatExitReasonSummary(latest.timestamp, latest.reason, latest.description)
+            BlockerStore.prefs(this).edit().putString("last_process_exit_reason", summary).apply()
+        }
+    }
+
+    private fun hasUsageStatsPermission(): Boolean = runCatching {
+        val appOps = getSystemService(Context.APP_OPS_SERVICE) as? AppOpsManager ?: return false
+        val mode = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            appOps.unsafeCheckOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        } else {
+            @Suppress("DEPRECATION")
+            appOps.checkOpNoThrow(AppOpsManager.OPSTR_GET_USAGE_STATS, Process.myUid(), packageName)
+        }
+        mode == AppOpsManager.MODE_ALLOWED
+    }.getOrDefault(false)
+
+    private fun getLatestUsageForegroundPackage(): String? {
+        val usm = getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager ?: return null
+        val now = System.currentTimeMillis()
+        val events = runCatching { usm.queryEvents(now - USAGE_FOCUS_LOOKBACK_MS, now) }.getOrNull() ?: return null
+        var lastPkg: String? = null
+        val ev = UsageEvents.Event()
+        while (events.hasNextEvent()) {
+            events.getNextEvent(ev)
+            @Suppress("DEPRECATION")
+            val isFgEvent = ev.eventType == UsageEvents.Event.ACTIVITY_RESUMED ||
+                ev.eventType == UsageEvents.Event.MOVE_TO_FOREGROUND
+            if (isFgEvent && !ev.packageName.isNullOrBlank()) {
+                lastPkg = ev.packageName
+            }
+        }
+        return lastPkg
+    }
+
+    private fun inspectUsageFocusFallback(elapsedMs: Long) {
+        if (elapsedMs - lastUsageFallbackPollElapsedMs < USAGE_FOCUS_FALLBACK_POLL_MS) return
+        lastUsageFallbackPollElapsedMs = elapsedMs
+
+        if (!ProtectionStateCache.isProtectionActiveNow(this)) return
+        val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+        val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
+        val interactive = pm?.isInteractive != false
+        val keyguardLocked = km?.isKeyguardLocked == true
+        if (!interactive || keyguardLocked) return
+
+        val snapshot = com.blocker.data.RuleSnapshotHolder.getFreshSnapshot(this)
+        val isPenaltyFocus = AccessibilityPenaltyController.isStrictPenaltyFocusActive(this)
+        val isNormalFocus = snapshot.isManualFocusRunningNow() ||
+            snapshot.getActiveScheduleNow() != null ||
+            snapshot.getActivePrayerSlotNow() != null
+        if (!isPenaltyFocus && !isNormalFocus) return
+        if (!hasUsageStatsPermission()) return
+
+        val topPkg = getLatestUsageForegroundPackage() ?: return
+
+        // Enforce active 15-minute System Settings lock via UsageStats fallback even when Accessibility is down
+        if (AccessibilityPenaltyController.isSettingsLockActive(this, elapsedMs) &&
+            (topPkg.equals("com.android.settings", ignoreCase = true) || OemPackageResolver.isSettingsPackage(this, topPkg))
+        ) {
+            if ((elapsedMs - lastUsageFallbackBringToFrontElapsedMs) >= USAGE_FOCUS_FALLBACK_COOLDOWN_MS) {
+                lastUsageFallbackBringToFrontElapsedMs = elapsedMs
+                runCatching {
+                    val intent = Intent(this, MainActivity::class.java).apply {
+                        addFlags(
+                            Intent.FLAG_ACTIVITY_NEW_TASK or
+                                Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                                Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                        )
+                    }
+                    startActivity(intent)
+                }
+            }
+            if (!BlockerAccessibilityService.isServiceConnected) {
+                runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsedMs) }
+            }
+            return
+        }
+
+        val isSafAllowed = !isPenaltyFocus && BackupRestoreFlowGuard.isAllowedSafPackage(topPkg)
+        val isBlocked = !isSafAllowed && FocusEnforcer.isPackageBlockedByFocusNow(this, topPkg)
+        val isVivoPlayStore = FocusEnforcer.shouldTriggerVivoPlayStoreSettingsLock(
+            isVivoOrIqoo = FocusEnforcer.isVivoOrIqooDevice(),
+            isFocusActive = true,
+            pkg = topPkg
+        )
+        if (isVivoPlayStore) {
+            runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(this, elapsedMs) }
+        }
+
+        val decision = evaluateUsageFocusFallbackPure(
+            isProtectionActive = true,
+            isFocusActive = true,
+            isScreenInteractive = true,
+            isKeyguardLocked = false,
+            hasUsageStatsPermission = true,
+            isPackageBlocked = isBlocked,
+            isAccessibilityConnected = BlockerAccessibilityService.isServiceConnected,
+            nowElapsedMs = elapsedMs,
+            lastBringToFrontElapsedMs = lastUsageFallbackBringToFrontElapsedMs
+        )
+        if (decision.shouldBringBlockerToFront) {
+            lastUsageFallbackBringToFrontElapsedMs = elapsedMs
+            runCatching {
+                val intent = Intent(this, MainActivity::class.java).apply {
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_REORDER_TO_FRONT
+                    )
+                    putExtra("tab", "focus")
+                }
+                startActivity(intent)
+            }
+        }
+        if (decision.shouldHealAccessibility) {
+            runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsedMs) }
+        }
     }
 
     private fun stopWatchdog() {
@@ -549,24 +761,7 @@ class BlockerForegroundService : Service {
     }
 
     private fun checkAndNotifyIfAccessibilityDisabled() {
-        runCatching {
-            val cr = contentResolver
-            val enabledServices = Settings.Secure.getString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
-            val isA11yEnabled = enabledServices.contains(packageName)
-            if (!isA11yEnabled) {
-                // Auto-restore Accessibility Service if WRITE_SECURE_SETTINGS is granted
-                if (BlockerStore.active(this) && BlockerStore.shield(this)) {
-                    val serviceComponent = "$packageName/${BlockerAccessibilityService::class.java.name}"
-                    val newServices = if (enabledServices.isEmpty()) serviceComponent else "$enabledServices:$serviceComponent"
-                    val success = runCatching {
-                        Settings.Secure.putString(cr, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, newServices)
-                        Settings.Secure.putString(cr, Settings.Secure.ACCESSIBILITY_ENABLED, "1")
-                    }.getOrDefault(false)
-                    if (success) return
-                }
-                showAccessibilityReEnableNotification()
-            }
-        }
+        AccessibilityAutoRestoreWatchdog.checkAndHeal(this)
     }
 
     private fun showAccessibilityReEnableNotification() {

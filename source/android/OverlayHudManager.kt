@@ -100,14 +100,10 @@ object OverlayHudManager {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(18), dp(10), dp(18), dp(10))
-            background = OverlayBackdropBlur.createTopPillGlassDrawable(
-                blurredBitmap = null,
-                screenWidthPx = context.resources.displayMetrics.widthPixels,
-                screenHeightPx = context.resources.displayMetrics.heightPixels,
-                pillTopPx = dp(54),
+            background = ClayAndroidDrawable.createClayPillDrawable(
                 cornerRadiusPx = dp(24).toFloat(),
-                strokeWidthPx = 1.0f * density,
-                hasOsCrossWindowBlur = OverlayBackdropBlur.isCrossWindowBlurSupported(context)
+                density = density,
+                isWarningAccent = false
             )
             elevation = dp(10).toFloat()
         }
@@ -167,7 +163,6 @@ object OverlayHudManager {
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             y = dp(54) // Safe status-bar / cutout clearance
-            OverlayBackdropBlur.applyCrossWindowBlur(context, this, OverlayBackdropBlur.CROSS_WINDOW_BLUR_RADIUS)
         }
 
         hudContainer = container
@@ -199,15 +194,7 @@ object OverlayHudManager {
             return
         }
 
-        val alreadyVisible = hudContainer?.visibility == View.VISIBLE
-        if (alreadyVisible) {
-            renderHud(service, message, blockReason, autoDismissMs, OverlayBackdropBlur.getFreshCachedBackdrop())
-        } else {
-            OverlayBackdropBlur.captureBlurredBackdrop(service, timeoutMs = 120L) { blurredBitmap ->
-                if (isSuppressedForModal()) return@captureBlurredBackdrop
-                renderHud(service, message, blockReason, autoDismissMs, blurredBitmap)
-            }
-        }
+        renderHud(service, message, blockReason, autoDismissMs, null)
     }
 
     private fun renderHud(
@@ -230,18 +217,12 @@ object OverlayHudManager {
             val params = hudParams ?: return@Runnable
             val wm = windowManager ?: (service.getSystemService(Context.WINDOW_SERVICE) as? WindowManager) ?: return@Runnable
 
-            val dm = service.resources.displayMetrics
-            val density = dm.density
-            val pillTopPx = (54f * density).toInt()
-            val hasOsBlur = OverlayBackdropBlur.isCrossWindowBlurSupported(service)
-            pill.background = OverlayBackdropBlur.createTopPillGlassDrawable(
-                blurredBitmap = blurredBitmap,
-                screenWidthPx = dm.widthPixels,
-                screenHeightPx = dm.heightPixels,
-                pillTopPx = pillTopPx,
+            val density = service.resources.displayMetrics.density
+            pill.background = ClayAndroidDrawable.createClayPillDrawable(
                 cornerRadiusPx = 24f * density,
-                strokeWidthPx = 1.0f * density,
-                hasOsCrossWindowBlur = hasOsBlur
+                density = density,
+                isWarningAccent = blockReason?.category == BlockCategory.SAFESEARCH ||
+                    blockReason?.category == BlockCategory.TAMPER_GUARD
             )
 
             tv.text = message
@@ -256,12 +237,6 @@ object OverlayHudManager {
             }
 
             params.flags = params.flags or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED
-            if (hasOsBlur) {
-                OverlayBackdropBlur.applyCrossWindowBlur(service, params, OverlayBackdropBlur.CROSS_WINDOW_BLUR_RADIUS)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                params.flags = params.flags and WindowManager.LayoutParams.FLAG_BLUR_BEHIND.inv()
-                params.blurBehindRadius = 0
-            }
 
             if (!isAttached || container.parent == null || !container.isAttachedToWindow) {
                 runCatching {

@@ -442,7 +442,6 @@ object TamperCurtainOverlay {
             // CRITICAL: Include FLAG_NOT_FOCUSABLE so the overlay NEVER steals rootInActiveWindow
             // focus from AccessibilityService or blocks system Home/Nav gestures, while OMITTING
             // FLAG_NOT_TOUCHABLE so it still absorbs 100% of fast taps on Settings underneath!
-            @Suppress("DEPRECATION")
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -450,13 +449,10 @@ object TamperCurtainOverlay {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                    WindowManager.LayoutParams.FLAG_DIM_BEHIND or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                dimAmount = 0.22f
-                OverlayBackdropBlur.applyCrossWindowBlur(appCtx, this, 56)
             }
 
             val added = runCatching {
@@ -516,7 +512,6 @@ object TamperCurtainOverlay {
             val wm = appCtx.getSystemService(Context.WINDOW_SERVICE) as WindowManager
             val lockdownView = buildLockdownView(appCtx, onDisableClick)
 
-            @Suppress("DEPRECATION")
             val params = WindowManager.LayoutParams(
                 WindowManager.LayoutParams.MATCH_PARENT,
                 WindowManager.LayoutParams.MATCH_PARENT,
@@ -524,13 +519,10 @@ object TamperCurtainOverlay {
                 WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_FULLSCREEN or
-                    WindowManager.LayoutParams.FLAG_DIM_BEHIND or
                     WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.CENTER
-                dimAmount = 0.22f
-                OverlayBackdropBlur.applyCrossWindowBlur(appCtx, this, 56)
             }
 
             val added = runCatching {
@@ -600,9 +592,10 @@ object TamperCurtainOverlay {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x78070312 else 0xB8070312.toInt())
+            setBackgroundColor(ClayAndroidDrawable.FULL_PAGE_DIM_SCRIM)
             setPadding(dp(24), dp(32), dp(24), dp(32))
             isClickable = true
+            setOnTouchListener { _, _ -> true }
             // CRITICAL: Hide entire overlay from AccessibilityService so it can NEVER scan its own text!
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
         }
@@ -610,11 +603,10 @@ object TamperCurtainOverlay {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22), dp(24), dp(22), dp(22))
-            background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
-                cornerRadiusPx = dp(24).toFloat(),
-                strokeWidthPx = context.resources.displayMetrics.density * 1.0f,
-                hasBlurredBackdrop = OverlayBackdropBlur.isCrossWindowBlurSupported(context),
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            background = ClayAndroidDrawable.createClayCardDrawable(
+                cornerRadiusPx = dp(28).toFloat(),
+                density = context.resources.displayMetrics.density,
                 isWarningAccent = false
             )
         }
@@ -622,7 +614,7 @@ object TamperCurtainOverlay {
         val titleView = TextView(context).apply {
             text = title
             setTextColor(Color.parseColor("#F8F6FF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18.5f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
         }
@@ -632,45 +624,11 @@ object TamperCurtainOverlay {
             setTextColor(Color.parseColor("#E7DEFF"))
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             gravity = Gravity.CENTER
-            setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(0x66090417)
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), 0x2EB89BFF)
-            }
-        }
-
-        // Fail-safe manual dismiss button so the user can NEVER be trapped even in edge cases
-        val dismissBtn = TextView(context).apply {
-            text = "Dismiss"
-            setTextColor(Color.parseColor("#F8F6FF"))
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            maxLines = 1
-            isClickable = true
-            setPadding(dp(20), dp(11), dp(20), dp(11))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#5B32C7"), Color.parseColor("#43209E"))
-            ).apply {
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), 0x3DB89BFF)
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
+            setPadding(dp(14), dp(11), dp(14), dp(11))
+            background = ClayAndroidDrawable.createRecessedTrackDrawable(
+                cornerRadiusPx = dp(14).toFloat(),
+                density = context.resources.displayMetrics.density
             )
-            setOnClickListener {
-                removeAllViewsInternal(context, keepShowingFlag = false)
-                onGoHome?.invoke() ?: run {
-                    val home = Intent(Intent.ACTION_MAIN).apply {
-                        addCategory(Intent.CATEGORY_HOME)
-                        flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
-                    }
-                    runCatching { context.startActivity(home) }
-                }
-            }
         }
 
         card.addView(titleView)
@@ -680,11 +638,9 @@ object TamperCurtainOverlay {
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
             ).apply {
-                topMargin = dp(10)
-                bottomMargin = dp(16)
+                topMargin = dp(12)
             }
         )
-        card.addView(dismissBtn)
 
         root.addView(
             card,
@@ -709,7 +665,7 @@ object TamperCurtainOverlay {
         val root = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setBackgroundColor(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) 0x78070312 else 0xB8070312.toInt())
+            setBackgroundColor(ClayAndroidDrawable.DIALOG_DIM_SCRIM)
             setPadding(dp(24), dp(32), dp(24), dp(32))
             isClickable = true
             importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS
@@ -718,11 +674,10 @@ object TamperCurtainOverlay {
         val card = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER_HORIZONTAL
-            setPadding(dp(22), dp(24), dp(22), dp(22))
-            background = OverlayBackdropBlur.createRoyalPurpleGlassDrawable(
-                cornerRadiusPx = dp(24).toFloat(),
-                strokeWidthPx = context.resources.displayMetrics.density * 1.0f,
-                hasBlurredBackdrop = OverlayBackdropBlur.isCrossWindowBlurSupported(context),
+            setPadding(dp(24), dp(24), dp(24), dp(24))
+            background = ClayAndroidDrawable.createClayCardDrawable(
+                cornerRadiusPx = dp(28).toFloat(),
+                density = context.resources.displayMetrics.density,
                 isWarningAccent = true
             )
         }
@@ -741,11 +696,10 @@ object TamperCurtainOverlay {
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f)
             gravity = Gravity.CENTER
             setPadding(dp(12), dp(10), dp(12), dp(10))
-            background = GradientDrawable().apply {
-                setColor(0x66090417)
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), 0x2EB89BFF)
-            }
+            background = ClayAndroidDrawable.createRecessedTrackDrawable(
+                cornerRadiusPx = dp(12).toFloat(),
+                density = context.resources.displayMetrics.density
+            )
         }
 
         val disableBtn = TextView(context).apply {
@@ -756,14 +710,12 @@ object TamperCurtainOverlay {
             gravity = Gravity.CENTER
             maxLines = 1
             isClickable = true
-            setPadding(dp(20), dp(12), dp(20), dp(12))
-            background = GradientDrawable(
-                GradientDrawable.Orientation.LEFT_RIGHT,
-                intArrayOf(Color.parseColor("#5B32C7"), Color.parseColor("#43209E"))
-            ).apply {
-                cornerRadius = dp(12).toFloat()
-                setStroke(dp(1).coerceAtLeast(1), 0x3DB89BFF)
-            }
+            setPadding(dp(20), dp(12), dp(20), dp(14))
+            background = ClayAndroidDrawable.createClayButtonDrawable(
+                cornerRadiusPx = dp(24).toFloat(),
+                density = context.resources.displayMetrics.density,
+                isWarningAccent = false
+            )
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
