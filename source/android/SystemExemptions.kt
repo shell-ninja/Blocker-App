@@ -37,7 +37,7 @@ object SystemExemptions {
 
     private val perPackageProbeCache = ConcurrentHashMap<String, Boolean>()
 
-    internal val DIALER_PACKAGES = OemPackageResolver.CORE_EMERGENCY_CALL_PACKAGES + OemPackageResolver.DIALER_APP_PACKAGES
+    internal val DIALER_PACKAGES = OemPackageResolver.EMERGENCY_AND_COMMS_ALLOWLIST
 
     /**
      * Explicit app store package set: NEVER implicitly exempt from Focus Mode blocking even if an
@@ -217,7 +217,7 @@ object SystemExemptions {
         if (pkg == "android" || pkg == "com.android.systemui") return true
         if (isLauncherPackage(context, rawPkg)) return true
         if (pkg in getImePackages(context)) return true
-        if (pkg in DIALER_PACKAGES) return true
+        if (pkg in DIALER_PACKAGES || OemPackageResolver.isEmergencyAndCommsAllowlisted(context, rawPkg)) return true
         if (BackupRestoreFlowGuard.isAllowedSafPackage(pkg)) return true
         if (PermissionFlowTracker.isLaunchingPermissionIntent) {
             if (pkg == "com.android.permissioncontroller" ||

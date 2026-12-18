@@ -4,7 +4,32 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ---
 
-## v1.0.7.2 (Current Release)
+## v1.0.7.3 (Current Release)
+
+**Release Date:** December 18, 2026  
+**Version:** 1.0.7.3  
+**Build:** `versionCode`: `1007487` debug / `1107487` release (`versionName`: `"1.0.7.3"`)  
+**Release SHA-256:** `c78c94781641bbe13dc61dc02de0c2b8836cd18f67b6b465e0d2283f8fb694b0`
+
+### Release Highlights:
+- **OriginOS 5 / Android 15 False-Positive Tamper Fixes (`ScopedTamperGuard`, `BlockerAccessibilityService`):**
+  - Removed `com.android.systemui` from text-based tamper scanning and explicitly ignored `com.vivo.upslide`, `com.vivo.gamecube`, `com.vivo.gamespace`, IME/keyboard windows, `SeekBar` / brightness / volume sliders, and `TYPE_NOTIFICATION_STATE_CHANGED`.
+  - Added `!PowerManager.isInteractive`, `KeyguardManager.isKeyguardLocked`, and 20-second post-boot grace gates, and required `rootInActiveWindow` to belong to an allowed Settings/Installer package.
+- **Single-Interaction Multi-Stage Escalation Prevention (`AccessibilityPenaltyController`):**
+  - Enforced a minimum **15-second** cooldown between strike increments and required leaving and re-entering a verified tamper target before escalating to a higher penalty stage or Stage 4 Total Focus Mode.
+- **Hard-Whitelisted Phone, Contacts & Telecom (`OemPackageResolver`, `SystemExemptions`):**
+  - Added `EMERGENCY_AND_COMMS_ALLOWLIST` (dynamic default dialer, `ACTION_DIAL`, `ContactsContract.Contacts.CONTENT_URI`, plus Stock & Vivo/iQOO OriginOS fallbacks) across Focus Mode, Stage 4 Total Focus Mode, Accessibility blocking, and `UsageStatsManager` fallback.
+- **Tamper Diagnostic History (Settings UI + Export):**
+  - Persists the last 50 tamper detections/penalties locally and adds a **Tamper Diagnostic History** card in Settings with one-tap **Copy Diagnostics** (device brand/model, Android SDK, `v1.0.7.3`).
+- **Customizable Blocked Popup Message & Synced Countdown (`BlockedFullPageOverlay`, `SettingsScreen`):**
+  - Added **Blocked Popup Message** settings: **Islamic Messages** (default) or **Custom Message** (custom heading up to 60 chars + custom body up to 200 chars with religion-neutral fallbacks `"Stay Focused"` / `"This app or content is blocked."`), plus configurable duration (`2s`–`30s`, default `5s`).
+  - Synchronized both the popup progress bar and seconds countdown to a single monotonic clock (`33 ms` tick) dismissing only when `remainingMs <= 0L`.
+- **Vivo/iQOO Play Store Focus Guard:**
+  - Enforced `com.android.vending` detection in both `BlockerAccessibilityService` and `BlockerForegroundService` (`UsageStatsManager` fallback) during Focus Mode on Vivo/iQOO devices, activating the 15-minute `com.android.settings` lock and triggering `AccessibilityAutoRestoreWatchdog`.
+
+---
+
+## v1.0.7.2
 
 **Release Date:** December 16, 2026  
 **Version:** 1.0.7.2  

@@ -2,18 +2,18 @@
   <img src="assets/app-icon-source.png" alt="Blocker icon" width="120" />
 </p>
 
-# Blocker `1.0.7.2`
+# Blocker `1.0.7.3`
 
-> **Current Version:** `1.0.7.2` | **Platform:** Android 8.0+ (API 26+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
+> **Current Version:** `1.0.7.3` | **Platform:** Android 8.0+ (API 26+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
 
 A privacy-focused, zero-telemetry Android distraction and content blocker built with Pure Kotlin, Jetpack Compose, a native C++ matching engine, and Android Accessibility Services.
 
 > [!CAUTION]
-> **Test in Debug Mode Before Installing Release (`Blocker-release-1.0.7.2.apk`)**  
+> **Test in Debug Mode Before Installing Release (`Blocker-release-1.0.7.3.apk`)**  
 > Release mode enforces **strict, non-bypassable OS & Accessibility tamper locks** designed for serious self-control and accountability:
 > - **Delayed Unlocks:** Weakening protection, removing custom rules, or disabling debugging locks enforces a **24-hour** monotonic unlock countdown and a strict **40-word** paste-proof typing challenge.
 > - **Escalating 4-Stage Accessibility Tamper Penalty:** Attempting to force-stop or toggle Accessibility triggers an immediate screen lock + **15-minute Full System Settings Lock**; repeated strikes issue **3 warnings** and escalate to **Stage 4 (15-minute phone lockout + 1-hour Zero-System-App Total Focus Mode)**.
-> - Always test your blocklists, allowed apps, and focus workflows on **`Blocker-debug-1.0.7.2.apk`** first — Debug keeps full tamper strictness enabled with accelerated **5-second** unlock timers, **10-word** challenges, and **1-minute** penalty durations so you can test safely before switching to Release.
+> - Always test your blocklists, allowed apps, and focus workflows on **`Blocker-debug-1.0.7.3.apk`** first — Debug keeps full tamper strictness enabled with accelerated **5-second** unlock timers, **10-word** challenges, and **1-minute** penalty durations so you can test safely before switching to Release.
 
 > [!WARNING]
 > **Open-Source Transparency, Play Protect & Security Scanners**  
@@ -28,14 +28,33 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 
 ## Security & Scan Verification
 
-- **Scanned Artifact:** `Blocker-release-1.0.7.2.apk` (signed with dedicated release keystore)
-- **Current Release SHA-256 Checksum:** `53d0ccb0551c65e5884bedd30a63598a24f92b74f57645ccbab696553d610c4c`
+- **Scanned Artifact:** `Blocker-release-1.0.7.3.apk` (signed with dedicated release keystore)
+- **Current Release SHA-256 Checksum:** `c78c94781641bbe13dc61dc02de0c2b8836cd18f67b6b465e0d2283f8fb694b0`
 - **Prior Scan Summary:** **0 detections** on VirusTotal (checked `December 8, 2026` on earlier v1.0.7.2 build; non-APK file scanners excluded) — [View Prior VirusTotal Report](https://www.virustotal.com/gui/file/75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5?nocache=1)
 
 ### How to Verify Locally
-1. Download `Blocker-release-1.0.7.2.apk` from the official GitHub Releases page.
-2. Compute its SHA-256 hash (`sha256sum Blocker-release-1.0.7.2.apk` on Linux/macOS or `CertUtil -hashfile Blocker-release-1.0.7.2.apk SHA256` on Windows) and confirm it matches the checksum above.
+1. Download `Blocker-release-1.0.7.3.apk` from the official GitHub Releases page.
+2. Compute its SHA-256 hash (`sha256sum Blocker-release-1.0.7.3.apk` on Linux/macOS or `CertUtil -hashfile Blocker-release-1.0.7.3.apk SHA256` on Windows) and confirm it matches the checksum above.
 3. Search that SHA-256 hash on VirusTotal to inspect the matching report.
+
+---
+
+## What's New in 1.0.7.3
+
+- **OriginOS 5 / Android 15 False-Positive Tamper Fixes (`ScopedTamperGuard` & `AccessibilityService`):**
+  - Removed `com.android.systemui` from text-based tamper scanning and explicitly ignored `com.vivo.upslide`, `com.vivo.gamecube`, `com.vivo.gamespace`, IME/keyboard windows, `SeekBar` / brightness / volume sliders, and `TYPE_NOTIFICATION_STATE_CHANGED`.
+  - Added `!PowerManager.isInteractive`, `KeyguardManager.isKeyguardLocked`, and 20-second post-boot (`SystemClock.elapsedRealtime() < 20_000L`) gates, and required `rootInActiveWindow` to belong to an explicit Settings/Installer package.
+- **Single-Interaction Multi-Stage Escalation Prevention (`AccessibilityPenaltyController`):**
+  - Enforced a minimum **15-second** cooldown between strike increments and required leaving and re-entering a verified tamper target before escalating to a higher penalty stage or Stage 4 Total Focus Mode.
+- **Hard-Whitelisted Phone, Contacts & Telecom (`OemPackageResolver` & `SystemExemptions`):**
+  - Added `EMERGENCY_AND_COMMS_ALLOWLIST` (dynamic `TelecomManager.getDefaultDialerPackage()`, `ACTION_DIAL`, `ContactsContract.Contacts.CONTENT_URI`, plus Stock & Vivo/iQOO OriginOS fallbacks) across Focus Mode, Stage 4 Total Focus Mode, Accessibility blocking, and `UsageStatsManager` fallback.
+- **Tamper Diagnostic History (Settings UI + Export):**
+  - Persists the last 50 tamper detections/penalties locally and adds a **Tamper Diagnostic History** section in Settings with one-tap **Copy Diagnostics**.
+- **Customizable Blocked Popup Message & Synced Countdown (`BlockedFullPageOverlay` & `SettingsScreen`):**
+  - Added **Blocked Popup Message** settings in Settings: **Islamic Messages** (default) or **Custom Message** (custom heading up to 60 chars + custom body up to 200 chars with religion-neutral fallbacks `"Stay Focused"` / `"This app or content is blocked."`), plus configurable duration (`2s`–`30s`, default `5s`).
+  - Synchronized both the popup progress bar and seconds countdown to a single monotonic clock (`33 ms` tick) dismissing only when `remainingMs <= 0L`.
+- **Vivo/iQOO Play Store Focus Guard:**
+  - Verified and wired `BlockerAccessibilityService` + `BlockerForegroundService` (`UsageStatsManager` fallback) to exit `com.android.vending` during Focus Mode on Vivo/iQOO devices, lock `com.android.settings` for 15 minutes, and trigger `AccessibilityAutoRestoreWatchdog`.
 
 ---
 

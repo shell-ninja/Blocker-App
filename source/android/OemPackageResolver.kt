@@ -9,6 +9,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.SystemClock
+import android.provider.ContactsContract
 import android.provider.Settings
 import android.telecom.TelecomManager
 import java.util.Locale
@@ -148,6 +149,18 @@ object OemPackageResolver {
         "com.coloros.dialer",
         "com.miui.dialer",
         "com.vivo.dialer"
+    )
+
+    internal val EMERGENCY_AND_COMMS_ALLOWLIST: Set<String> = CORE_EMERGENCY_CALL_PACKAGES + DIALER_APP_PACKAGES + setOf(
+        "com.android.contacts",
+        "com.android.dialer",
+        "com.google.android.dialer",
+        "com.google.android.contacts",
+        "com.android.incallui",
+        "com.android.server.telecom",
+        "com.android.phone",
+        "com.android.emergency",
+        "com.vivo.sos"
     )
 
     @Volatile private var cachedHomePackages: Set<String> = emptySet()
@@ -440,6 +453,9 @@ object OemPackageResolver {
         val discovered = buildSet {
             addAll(queryIntentPackages(pm, Intent(Intent.ACTION_DIAL), PackageManager.MATCH_DEFAULT_ONLY))
             addAll(queryIntentPackages(pm, Intent(Intent.ACTION_DIAL), PackageManager.MATCH_ALL))
+            val contactsIntent = Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)
+            addAll(queryIntentPackages(pm, contactsIntent, PackageManager.MATCH_DEFAULT_ONLY))
+            addAll(queryIntentPackages(pm, contactsIntent, PackageManager.MATCH_ALL))
             val defaultDialer = runCatching {
                 val tm = context.getSystemService(Context.TELECOM_SERVICE) as? TelecomManager
                 tm?.defaultDialerPackage?.trim()?.lowercase(Locale.ROOT)
@@ -535,12 +551,25 @@ object OemPackageResolver {
         return isEmergencyOrActiveCallPackage(context, livePkg)
     }
 
+    fun isEmergencyAndCommsAllowlistedPure(
+        rawPkg: String?,
+        dynamicCommsLower: Set<String> = emptySet()
+    ): Boolean {
+        val pkg = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (pkg.isEmpty()) return false
+        return pkg in EMERGENCY_AND_COMMS_ALLOWLIST || pkg in dynamicCommsLower
+    }
+
+    fun isEmergencyAndCommsAllowlisted(context: Context, rawPkg: String?): Boolean {
+        return isEmergencyAndCommsAllowlistedPure(rawPkg, getDialerPackages(context) + getEmergencyDialerPackages(context))
+    }
+
     /**
      * Stage 4 Total Focus Mode strict exemption check:
-     * Keeps ONLY minimal non-crash / emergency plumbing exempt:
+     * Keeps ONLY minimal non-crash / emergency & comms plumbing exempt:
      *   1. Active/resolved Home launcher
      *   2. `com.android.systemui` and `android`
-     *   3. Active emergency & active voice-call screens
+     *   3. Active emergency, Phone, Contacts, & Telecom allowlist
      *   4. `com.blocker` itself
      */
     fun isStage4FocusExemptPackagePure(
@@ -556,6 +585,7 @@ object OemPackageResolver {
         if (pkg == ownLower) return true
         if (pkg == "com.android.systemui" || pkg == "android") return true
         if (isLauncherPackagePure(pkg, dynamicLaunchersLower)) return true
+        if (isEmergencyAndCommsAllowlistedPure(pkg, dynamicEmergencyLower)) return true
         if (isEmergencyOrActiveCallPackagePure(pkg, dynamicEmergencyLower, isVoiceCallInProgress)) return true
         return false
     }
@@ -567,6 +597,7 @@ object OemPackageResolver {
         if (pkg == ownLower) return true
         if (pkg == "com.android.systemui" || pkg == "android") return true
         if (isLauncherPackage(context, pkg)) return true
+        if (isEmergencyAndCommsAllowlisted(context, pkg)) return true
         if (isEmergencyOrActiveCallPackage(context, pkg)) return true
         return false
     }

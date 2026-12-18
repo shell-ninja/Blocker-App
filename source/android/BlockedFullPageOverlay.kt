@@ -43,7 +43,7 @@ object BlockedFullPageOverlay {
 
     const val POPUP_DURATION_MS: Long = 5_000L
     const val STRICT_DURATION_MS: Long = POPUP_DURATION_MS
-    private const val COUNTDOWN_TICK_MS: Long = 250L
+    private const val COUNTDOWN_TICK_MS: Long = 33L
     const val BACKDROP_SCRIM_COLOR: Int = ClayAndroidDrawable.FULL_PAGE_DIM_SCRIM // 0xD906060C (~85% dark dim)
 
     /**
@@ -87,7 +87,8 @@ object BlockedFullPageOverlay {
             isWarningAccent: Boolean = true,
             isLockIcon: Boolean = false,
             nowElapsedMs: Long,
-            canDisplay: Boolean
+            canDisplay: Boolean,
+            durationMs: Long = STRICT_DURATION_MS
         ): Boolean {
             if (!canDisplay) {
                 if (isVisible || attachedWindowCount > 0) {
@@ -98,13 +99,14 @@ object BlockedFullPageOverlay {
 
             cancelTimers()
             val gen = ++generation
+            val clampedDurationMs = durationMs.coerceIn(2_000L, 30_000L)
             currentHeadline = headline
             currentSubtitle = subtitle
             currentSubheading = subheading
             currentIsWarningAccent = isWarningAccent
             currentIsLockIcon = isLockIcon
-            lastAppliedDurationMs = STRICT_DURATION_MS
-            dismissAtElapsedMs = nowElapsedMs + STRICT_DURATION_MS
+            lastAppliedDurationMs = clampedDurationMs
+            dismissAtElapsedMs = nowElapsedMs + clampedDurationMs
 
             if (!isVisible || attachedWindowCount == 0) {
                 val attached = attachWindow()
@@ -126,7 +128,7 @@ object BlockedFullPageOverlay {
                     updateCountdownDisplay()
                 }
             }
-            scheduleAutoDismiss(STRICT_DURATION_MS) {
+            scheduleAutoDismiss(clampedDurationMs) {
                 if (gen == generation && isVisible) {
                     dismissImmediately()
                 }
@@ -145,10 +147,16 @@ object BlockedFullPageOverlay {
             countdownTickHandler?.invoke(remainingSeconds(0L))
         }
 
+        fun progressFraction(nowElapsedMs: Long): Float {
+            if (!isVisible || dismissAtElapsedMs <= 0L || lastAppliedDurationMs <= 0L) return 0f
+            val rem = (dismissAtElapsedMs - nowElapsedMs).coerceAtLeast(0L)
+            return (rem.toFloat() / lastAppliedDurationMs.toFloat()).coerceIn(0f, 1f)
+        }
+
         fun remainingSeconds(nowElapsedMs: Long): Int {
             if (!isVisible || dismissAtElapsedMs <= 0L) return 0
             val rem = (dismissAtElapsedMs - nowElapsedMs).coerceAtLeast(0L)
-            return ((rem + 999L) / 1000L).toInt().coerceIn(1, 5)
+            return kotlin.math.ceil(rem / 1000.0).toInt().coerceAtLeast(0)
         }
 
         fun dismissImmediately() {
@@ -236,7 +244,13 @@ object BlockedFullPageOverlay {
                                 tickRunnable = null
                                 return
                             }
-                            updateCountdownViewsOnMain()
+                            val now = SystemClock.elapsedRealtime()
+                            if (now >= runtimeController.dismissAtElapsedMs) {
+                                tickRunnable = null
+                                runtimeController.dismissImmediately()
+                                return
+                            }
+                            updateCountdownViewsOnMain(now)
                             mainHandler.postDelayed(this, intervalMs)
                         }.onFailure { tickRunnable = null }
                     }
@@ -282,17 +296,46 @@ object BlockedFullPageOverlay {
     ) {
         activeService = service
         val isBn = runCatching { BlockerStore.popupLanguage(service) == "bn" }.getOrDefault(false)
+        val popupMode = runCatching { BlockerStore.popupMessageMode(service) }.getOrDefault(BlockerStore.POPUP_MODE_ISLAMIC)
+        val customHeading = runCatching { BlockerStore.customPopupHeading(service) }.getOrDefault("")
+        val customMsg = runCatching { BlockerStore.customPopupMessage(service) }.getOrDefault("")
+        val popupDurationMs = runCatching {
+            BlockerStore.popupDurationSeconds(service) * 1000L
+        }.getOrDefault(STRICT_DURATION_MS).coerceIn(2_000L, 30_000L)
+
         pendingIsBn = isBn
         pendingReasonEn = blockReason?.toEnglish()
         pendingReasonBn = blockReason?.toBangla()
 
-        val resolvedHeading = heading.ifBlank {
-            if (isBn) "অ্যাক্সেস ব্লক করা হয়েছে" else "Access Blocked"
+        val resolvedHeading = if (popupMode == BlockerStore.POPUP_MODE_CUSTOM) {
+            customHeading.ifBlank { "Stay Focused" }
+        } else {
+            heading.ifBlank {
+                if (isBn) "অ্যাক্সেস ব্লক করা হয়েছে" else "Access Blocked"
+            }
         }
-        val resolvedSubtitle = subtitle.ifBlank {
+        val defaultSubtitle = subtitle.ifBlank {
             if (isBn) "সুরক্ষা নীতিমালার কারণে এই কনটেন্ট ব্লক করা হয়েছে।" else "Restricted by Blocker protection policy."
         }
-        val resolvedSubheading = subheading.orEmpty()
+        val resolvedSubtitle = if (popupMode == BlockerStore.POPUP_MODE_CUSTOM) {
+            customMsg.ifBlank { "This app or content is blocked." }
+        } else {
+            defaultSubtitle
+        }
+        val resolvedSubheading = if (popupMode == BlockerStore.POPUP_MODE_CUSTOM) {
+            val rawSub = subheading.orEmpty()
+            if (rawSub.contains("akhirah", ignoreCase = true) ||
+                rawSub.contains("আখিরাত") ||
+                rawSub.contains("fear allah", ignoreCase = true) ||
+                rawSub.contains("আল্লাহ")
+            ) {
+                ""
+            } else {
+                rawSub
+            }
+        } else {
+            subheading.orEmpty()
+        }
 
         val applyOnMain = Runnable {
             val safeToDisplay = canShowSafelyNow(service, foregroundPackage)
@@ -301,7 +344,7 @@ object BlockedFullPageOverlay {
                 return@Runnable
             }
             // Suppress transient HUD pill & hand off seamlessly from any short transition curtain
-            OverlayHudManager.suppressForFullModal(STRICT_DURATION_MS + 250L)
+            OverlayHudManager.suppressForFullModal(popupDurationMs + 250L)
             AccessibilityKickCurtain.dismissImmediately()
             TamperCurtainOverlay.dismissImmediately(service)
 
@@ -312,7 +355,8 @@ object BlockedFullPageOverlay {
                 isWarningAccent = isWarningAccent,
                 isLockIcon = isLockIcon,
                 nowElapsedMs = SystemClock.elapsedRealtime(),
-                canDisplay = true
+                canDisplay = true,
+                durationMs = popupDurationMs
             )
         }
 
@@ -485,7 +529,7 @@ object BlockedFullPageOverlay {
             cornerRadius = 3f * density
         }
 
-        updateCountdownViewsOnMain()
+        updateCountdownViewsOnMain(SystemClock.elapsedRealtime())
 
         if (isInitialShow) {
             cardLayout?.apply {
@@ -505,24 +549,15 @@ object BlockedFullPageOverlay {
 
         progressAnimator?.cancel()
         progressAnimator = null
-        progressFill?.let { bar ->
-            bar.scaleX = 1f
-            progressAnimator = ValueAnimator.ofFloat(1f, 0f).apply {
-                duration = POPUP_DURATION_MS
-                interpolator = LinearInterpolator()
-                addUpdateListener { anim ->
-                    bar.scaleX = (anim.animatedValue as? Float) ?: 0f
-                }
-                start()
-            }
-        }
         } catch (_: Throwable) {
             // Never allow OEM view/animator errors to crash AccessibilityService
         }
     }
 
-    private fun updateCountdownViewsOnMain() {
-        val remSec = runtimeController.remainingSeconds(SystemClock.elapsedRealtime()).coerceIn(1, 5)
+    private fun updateCountdownViewsOnMain(nowElapsedMs: Long = SystemClock.elapsedRealtime()) {
+        val fraction = runtimeController.progressFraction(nowElapsedMs)
+        progressFill?.scaleX = fraction
+        val remSec = runtimeController.remainingSeconds(nowElapsedMs)
         countdownPillTv?.text = "${remSec}s"
         footerLabelTv?.text = if (pendingIsBn) {
             "স্বয়ংক্রিয়ভাবে বন্ধ হবে ${remSec}s পরে"

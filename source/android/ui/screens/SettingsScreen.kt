@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import com.blocker.AccessibilityPenaltyController
 import com.blocker.BlockerAccessibilityService
 import com.blocker.MainActivity
 import com.blocker.PermissionFlowTracker
@@ -51,11 +52,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -582,6 +585,325 @@ fun SettingsScreen(
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Blocked Popup Message Card
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 24.dp,
+            tone = ClayTone.DARK,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            val isCustomMode = protection.popupMessageMode == BlockerStore.POPUP_MODE_CUSTOM
+            var customHeadingDraft by remember(protection.customPopupHeading) {
+                mutableStateOf(protection.customPopupHeading)
+            }
+            var customDraft by remember(protection.customPopupMessage) {
+                mutableStateOf(protection.customPopupMessage)
+            }
+            var sliderDuration by remember(protection.popupDurationSeconds) {
+                mutableStateOf(protection.popupDurationSeconds.toFloat())
+            }
+            val popupHaptics = LocalHapticFeedback.current
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ClayIconTile(
+                        size = 44.dp,
+                        cornerRadius = 15.dp,
+                        accentTint = NordicColors.AccentPrimary
+                    ) {
+                        ClayVectorIcon(
+                            imageVector = CyberIcons.Shield,
+                            topColor = Color(0xFFC4B5FD),
+                            bottomColor = Color(0xFF7C53FA),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Blocked Popup Message",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Customize message style and popup display duration",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                ClayWell(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            BlockerStore.POPUP_MODE_ISLAMIC to "Islamic Messages",
+                            BlockerStore.POPUP_MODE_CUSTOM to "Custom Message"
+                        ).forEach { (modeKey, label) ->
+                            val selected = protection.popupMessageMode == modeKey
+                            if (selected) {
+                                ClayPill(
+                                    label = label,
+                                    tone = ClayPillTone.ACCENT,
+                                    onClick = {
+                                        popupHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        repo.setPopupMessageMode(modeKey)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            popupHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            repo.setPopupMessageMode(modeKey)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = NordicColors.TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isCustomMode) {
+                    OutlinedTextField(
+                        value = customHeadingDraft,
+                        onValueChange = { next ->
+                            val capped = next.take(BlockerStore.MAX_CUSTOM_POPUP_HEADING_LEN)
+                            customHeadingDraft = capped
+                            repo.setCustomPopupHeading(capped)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Custom Heading (max 60 chars)", fontSize = 12.sp) },
+                        placeholder = {
+                            Text(
+                                "Leave empty to use \"Stay Focused\"",
+                                color = NordicColors.TextMuted,
+                                fontSize = 12.sp
+                            )
+                        },
+                        supportingText = {
+                            Text(
+                                "${customHeadingDraft.trim().length}/${BlockerStore.MAX_CUSTOM_POPUP_HEADING_LEN}",
+                                color = NordicColors.TextMuted,
+                                fontSize = 11.sp
+                            )
+                        },
+                        maxLines = 1,
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = NordicColors.TextPrimary,
+                            unfocusedTextColor = NordicColors.TextPrimary,
+                            focusedBorderColor = NordicColors.AccentPrimary,
+                            unfocusedBorderColor = Color(0xFF2D2A3E),
+                            focusedLabelColor = NordicColors.AccentPrimary,
+                            unfocusedLabelColor = NordicColors.TextSecondary
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = customDraft,
+                        onValueChange = { next ->
+                            val capped = next.take(BlockerStore.MAX_CUSTOM_POPUP_MESSAGE_LEN)
+                            customDraft = capped
+                            repo.setCustomPopupMessage(capped)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Custom Body Message (max 200 chars)", fontSize = 12.sp) },
+                        placeholder = {
+                            Text(
+                                "Leave empty to use \"This app or content is blocked.\"",
+                                color = NordicColors.TextMuted,
+                                fontSize = 12.sp
+                            )
+                        },
+                        supportingText = {
+                            Text(
+                                "${customDraft.trim().length}/${BlockerStore.MAX_CUSTOM_POPUP_MESSAGE_LEN}",
+                                color = NordicColors.TextMuted,
+                                fontSize = 11.sp
+                            )
+                        },
+                        maxLines = 3,
+                        singleLine = false,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = NordicColors.TextPrimary,
+                            unfocusedTextColor = NordicColors.TextPrimary,
+                            focusedBorderColor = NordicColors.AccentPrimary,
+                            unfocusedBorderColor = Color(0xFF2D2A3E),
+                            focusedLabelColor = NordicColors.AccentPrimary,
+                            unfocusedLabelColor = NordicColors.TextSecondary
+                        )
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Popup Duration",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${sliderDuration.toInt()}s",
+                            color = NordicColors.AccentPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Slider(
+                        value = sliderDuration,
+                        onValueChange = { v -> sliderDuration = v },
+                        onValueChangeFinished = {
+                            repo.setPopupDurationSeconds(sliderDuration.toInt())
+                        },
+                        valueRange = BlockerStore.MIN_POPUP_DURATION_SECONDS.toFloat()..BlockerStore.MAX_POPUP_DURATION_SECONDS.toFloat(),
+                        steps = BlockerStore.MAX_POPUP_DURATION_SECONDS - BlockerStore.MIN_POPUP_DURATION_SECONDS - 1,
+                        colors = SliderDefaults.colors(
+                            thumbColor = NordicColors.AccentPrimary,
+                            activeTrackColor = NordicColors.AccentPrimary,
+                            inactiveTrackColor = Color(0xFF2D2A3E)
+                        )
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Tamper Diagnostic History Card
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 24.dp,
+            tone = ClayTone.DARK,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            val clipboard = LocalClipboardManager.current
+            var diagEntries by remember {
+                mutableStateOf(AccessibilityPenaltyController.getDiagnosticEntries(context))
+            }
+            val timeFmt = remember {
+                java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tamper Diagnostic History",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Last ${diagEntries.size} tamper detections & penalty events",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ClayPill(
+                            label = "Copy Diagnostics",
+                            tone = ClayPillTone.ACCENT,
+                            onClick = {
+                                val text = AccessibilityPenaltyController.formatDiagnosticsForExport(context)
+                                clipboard.setText(AnnotatedString(text))
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Diagnostics copied to clipboard",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
+                }
+
+                if (diagEntries.isEmpty()) {
+                    Text(
+                        text = "No tamper events recorded yet.",
+                        color = NordicColors.TextMuted,
+                        fontSize = 12.sp
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        diagEntries.take(10).forEach { entry ->
+                            ClayWell(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(10.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "${timeFmt.format(java.util.Date(entry.timestamp))} • ${entry.detectionRule}",
+                                        color = NordicColors.TextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${entry.packageName} (${entry.windowClass.ifBlank { "-" }}) • strike ${entry.strikeBefore}→${entry.strikeAfter} • ${entry.actionTaken}",
+                                        color = NordicColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (entry.reason.isNotBlank()) {
+                                        Text(
+                                            text = entry.reason,
+                                            color = NordicColors.TextMuted,
+                                            fontSize = 10.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }

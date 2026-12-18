@@ -731,6 +731,51 @@ object BlockerStore {
         prefs(c).edit().putString("popup_language", if (lang == "bn") "bn" else "en").apply()
     }
 
+    const val POPUP_MODE_ISLAMIC = "islamic"
+    const val POPUP_MODE_CUSTOM = "custom"
+    const val DEFAULT_POPUP_DURATION_SECONDS = 5
+    const val MIN_POPUP_DURATION_SECONDS = 2
+    const val MAX_POPUP_DURATION_SECONDS = 30
+    const val MAX_CUSTOM_POPUP_MESSAGE_LEN = 200
+    const val MAX_CUSTOM_POPUP_HEADING_LEN = 60
+
+    fun popupMessageMode(c: Context): String {
+        val raw = prefs(c).getString("popup_message_mode", POPUP_MODE_ISLAMIC)
+        return if (raw == POPUP_MODE_CUSTOM) POPUP_MODE_CUSTOM else POPUP_MODE_ISLAMIC
+    }
+
+    fun setPopupMessageMode(c: Context, mode: String) {
+        val norm = if (mode == POPUP_MODE_CUSTOM) POPUP_MODE_CUSTOM else POPUP_MODE_ISLAMIC
+        prefs(c).edit().putString("popup_message_mode", norm).apply()
+    }
+
+    fun customPopupHeading(c: Context): String =
+        (prefs(c).getString("custom_popup_heading", "") ?: "").trim().take(MAX_CUSTOM_POPUP_HEADING_LEN)
+
+    fun setCustomPopupHeading(c: Context, heading: String) {
+        val clean = heading.trim().take(MAX_CUSTOM_POPUP_HEADING_LEN)
+        prefs(c).edit().putString("custom_popup_heading", clean).apply()
+    }
+
+    fun customPopupMessage(c: Context): String =
+        (prefs(c).getString("custom_popup_message", "") ?: "").trim().take(MAX_CUSTOM_POPUP_MESSAGE_LEN)
+
+    fun setCustomPopupMessage(c: Context, msg: String) {
+        val clean = msg.trim().take(MAX_CUSTOM_POPUP_MESSAGE_LEN)
+        prefs(c).edit().putString("custom_popup_message", clean).apply()
+    }
+
+    fun popupDurationSeconds(c: Context): Int =
+        prefs(c).getInt("popup_duration_seconds", DEFAULT_POPUP_DURATION_SECONDS)
+            .coerceIn(MIN_POPUP_DURATION_SECONDS, MAX_POPUP_DURATION_SECONDS)
+
+    fun setPopupDurationSeconds(c: Context, seconds: Int) {
+        prefs(c).edit().putInt(
+            "popup_duration_seconds",
+            seconds.coerceIn(MIN_POPUP_DURATION_SECONDS, MAX_POPUP_DURATION_SECONDS)
+        ).apply()
+    }
+
     fun delayDays(c: Context): Int = 1
     // Strict 5-second cooldown in debug builds, strict 24-hour waiting period in production
     fun delayMs(c: Context): Long = resolveUnlockDelayDurationMs(c)

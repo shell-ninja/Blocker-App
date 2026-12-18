@@ -35,14 +35,16 @@ class AccessibilityPenaltyControllerTest {
 
         // Advance past 15m lock -> Attempt 2 -> WARNING_1_OF_3
         clockMs += SETTINGS_LOCK_DURATION_MS
+        engine.markLeftTamperTarget()
         val res2 = engine.onAccessibilityTamperDetected(isDebugBuild = false, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(PenaltyOutcome.WARNING_1_OF_3, res2)
         assertEquals(1, engine.getStateSnapshot(clockMs).warningCount)
         assertTrue(engine.isSettingsLockActive(clockMs))
 
-        // Clear simulated Settings lock manually in store to verify 8-second strike debounce directly
+        // Clear simulated Settings lock manually in store to verify 15-second strike debounce directly
         val snapBeforeDebounce = store.load()
         store.save(snapBeforeDebounce.copy(settingsLockEndElapsedMs = 0L))
+        engine.markLeftTamperTarget()
         val debounced = engine.onAccessibilityTamperDetected(isDebugBuild = false, isProtectionActive = true, nowElapsedMs = clockMs + 4_000L)
         assertEquals(PenaltyOutcome.DEBOUNCED, debounced)
         assertEquals(1, engine.getStateSnapshot(clockMs + 4_000L).warningCount)
@@ -51,6 +53,7 @@ class AccessibilityPenaltyControllerTest {
 
         // Advance past 15m -> Attempt 3 -> WARNING_2_OF_3
         clockMs += SETTINGS_LOCK_DURATION_MS + 1_000L
+        engine.markLeftTamperTarget()
         val res3 = engine.onAccessibilityTamperDetected(isDebugBuild = false, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(PenaltyOutcome.WARNING_2_OF_3, res3)
         assertEquals(2, engine.getStateSnapshot(clockMs).warningCount)
@@ -58,6 +61,7 @@ class AccessibilityPenaltyControllerTest {
 
         // Advance past 15m -> Attempt 4 -> WARNING_3_OF_3
         clockMs += SETTINGS_LOCK_DURATION_MS + 1_000L
+        engine.markLeftTamperTarget()
         val res4 = engine.onAccessibilityTamperDetected(isDebugBuild = false, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(PenaltyOutcome.WARNING_3_OF_3, res4)
         assertEquals(3, engine.getStateSnapshot(clockMs).warningCount)
@@ -65,6 +69,7 @@ class AccessibilityPenaltyControllerTest {
 
         // Advance past 15m -> Attempt 5 -> ACTIVATE_STRICT_FOCUS_1H (60-min Focus + 15-min Settings lock)
         clockMs += SETTINGS_LOCK_DURATION_MS + 1_000L
+        engine.markLeftTamperTarget()
         val res5 = engine.onAccessibilityTamperDetected(isDebugBuild = false, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(PenaltyOutcome.ACTIVATE_STRICT_FOCUS_1H, res5)
         assertTrue(engine.isSettingsLockActive(clockMs))
@@ -80,6 +85,7 @@ class AccessibilityPenaltyControllerTest {
         assertFalse(cleanSnap.hasServedInitialLock)
 
         // Next offense after clean slate starts back at INITIAL_LOCK_15M
+        engine.markLeftTamperTarget()
         val restarted = engine.onAccessibilityTamperDetected(isDebugBuild = false, isProtectionActive = true, nowElapsedMs = clockMs + 10_000L)
         assertEquals(PenaltyOutcome.INITIAL_LOCK_15M, restarted)
     }

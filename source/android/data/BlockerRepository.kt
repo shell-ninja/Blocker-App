@@ -49,6 +49,10 @@ data class ProtectionState(
     val pendingUntil: Long = 0L,
     val guardOpenUntil: Long = 0L,
     val popupLanguage: String = "en",
+    val popupMessageMode: String = "islamic",
+    val customPopupHeading: String = "",
+    val customPopupMessage: String = "",
+    val popupDurationSeconds: Int = 5,
     val isBankingMode: Boolean = false,
     val isAutoPauseBanking: Boolean = false,
     val blockFacebookReels: Boolean = false
@@ -361,6 +365,10 @@ class BlockerRepository(private val context: Context) {
         val openRem = if (openLegacy > 0L) BlockerStore.getTimerRemainingMs(appContext, "open_protection", openLegacy, BlockerStore.GUARD_WINDOW_MS) else 0L
         val open = if (openRem > 0L) System.currentTimeMillis() + openRem else 0L
         val lang = BlockerStore.popupLanguage(appContext)
+        val popupMode = BlockerStore.popupMessageMode(appContext)
+        val customHeading = BlockerStore.customPopupHeading(appContext)
+        val customMsg = BlockerStore.customPopupMessage(appContext)
+        val popupDurSec = BlockerStore.popupDurationSeconds(appContext)
         val banking = BlockerStore.isBankingMode(appContext)
         val autoPause = BlockerStore.isAutoPauseBanking(appContext)
         val reels = BlockerStore.granularToggle(appContext, "block_fb_reels", false)
@@ -385,6 +393,10 @@ class BlockerRepository(private val context: Context) {
             pendingUntil = pending,
             guardOpenUntil = open,
             popupLanguage = lang,
+            popupMessageMode = popupMode,
+            customPopupHeading = customHeading,
+            customPopupMessage = customMsg,
+            popupDurationSeconds = popupDurSec,
             isBankingMode = banking,
             isAutoPauseBanking = autoPause,
             blockFacebookReels = reels
@@ -1118,6 +1130,26 @@ class BlockerRepository(private val context: Context) {
 
     fun setPopupLanguage(lang: String) {
         BlockerStore.setPopupLanguage(appContext, lang)
+        refreshProtection()
+    }
+
+    fun setPopupMessageMode(mode: String) {
+        BlockerStore.setPopupMessageMode(appContext, mode)
+        refreshProtection()
+    }
+
+    fun setCustomPopupHeading(heading: String) {
+        BlockerStore.setCustomPopupHeading(appContext, heading)
+        refreshProtection()
+    }
+
+    fun setCustomPopupMessage(msg: String) {
+        BlockerStore.setCustomPopupMessage(appContext, msg)
+        refreshProtection()
+    }
+
+    fun setPopupDurationSeconds(seconds: Int) {
+        BlockerStore.setPopupDurationSeconds(appContext, seconds)
         refreshProtection()
     }
 

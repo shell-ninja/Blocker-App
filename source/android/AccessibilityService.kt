@@ -3836,12 +3836,14 @@ class BlockerAccessibilityService : AccessibilityService() {
     private fun isTamperEngineArmedNow(): Boolean {
         val isSetupComplete = ProtectionStateCache.hasCompletedPermissionsNow(this)
         val isProtActive = ProtectionStateCache.isProtectionActiveNow(this)
-        val elapsedSinceConnect = (SystemClock.elapsedRealtime() - lastConnectedElapsedMs).coerceAtLeast(0L)
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val elapsedSinceConnect = (nowElapsed - lastConnectedElapsedMs).coerceAtLeast(0L)
         return ScopedTamperGuard.isTamperEngineArmedPure(
             isSetupComplete = isSetupComplete,
             isProtectionActive = isProtActive,
             hasExitedSettingsSinceConnect = hasExitedSettingsSinceConnect,
-            elapsedSinceConnectMs = elapsedSinceConnect
+            elapsedSinceConnectMs = elapsedSinceConnect,
+            elapsedRealtimeMs = nowElapsed
         )
     }
 
@@ -3885,6 +3887,15 @@ class BlockerAccessibilityService : AccessibilityService() {
             val evPkg = ev.packageName?.toString()
             if (!evPkg.isNullOrBlank() && !isSettingsPkg(evPkg) && evPkg != "android" && evPkg != "com.android.systemui") {
                 hasExitedSettingsSinceConnect = true
+            }
+            if (!evPkg.isNullOrBlank()) {
+                val evLower = evPkg.trim().lowercase()
+                if (evLower !in ScopedTamperGuard.EXPLICIT_SYSTEM_TAMPER_PACKAGES &&
+                    evLower != "android" &&
+                    evLower != "com.android.systemui"
+                ) {
+                    AccessibilityPenaltyController.markLeftTamperTarget(this)
+                }
             }
             if ((evPkg != null && OemPackageResolver.isEmergencyOrActiveCallPackage(this, evPkg)) ||
                 OemPackageResolver.isVoiceCallInProgressNow(this)
@@ -4296,13 +4307,18 @@ class BlockerAccessibilityService : AccessibilityService() {
     ): Boolean {
         if (!isTamperEngineArmedNow()) return false
         val evPkgLower = evPkg.trim().lowercase()
-        val rootNow = runCatching { rootInActiveWindow }.getOrNull()
+        if (ScopedTamperGuard.isIgnoredTamperEventPure(ev.eventType, evPkgLower, null, evCls)) return false
+        val rootNow = runCatching { rootInActiveWindow }.getOrNull() ?: return false
         try {
-            val rootPkg = runCatching { rootNow?.packageName?.toString() }.getOrNull().orEmpty()
+            val rootPkg = runCatching { rootNow.packageName?.toString() }.getOrNull().orEmpty()
             val rootPkgLower = rootPkg.trim().lowercase()
-            if (evPkgLower == packageName.lowercase() || rootPkgLower == packageName.lowercase()) {
+            if (rootPkgLower.isEmpty() || rootPkgLower == packageName.lowercase() || evPkgLower == packageName.lowercase()) {
                 AccessibilityKickCurtain.dismissImmediately()
                 resetSelfWindowTrackingState()
+                return false
+            }
+            val rootClsForIgnore = runCatching { rootNow.className?.toString().orEmpty() }.getOrDefault("")
+            if (ScopedTamperGuard.isIgnoredTamperEventPure(ev.eventType, evPkgLower, rootPkgLower, rootClsForIgnore.ifEmpty { evCls })) {
                 return false
             }
 
@@ -4958,9 +4974,26 @@ class BlockerAccessibilityService : AccessibilityService() {
                         isConfirmationDialog = isStopDialog,
                         imePackagesLower = cachedImePackages
                     )
+                    val strikeBefore = AccessibilityPenaltyController.getWarningCount(this@BlockerAccessibilityService, nowEl)
                     val outcome = AccessibilityPenaltyController.onAccessibilityTamperDetected(
                         context = this@BlockerAccessibilityService,
                         nowElapsedMs = nowEl
+                    )
+                    val strikeAfter = AccessibilityPenaltyController.getWarningCount(this@BlockerAccessibilityService, nowEl)
+                    AccessibilityPenaltyController.recordDiagnostic(
+                        context = this@BlockerAccessibilityService,
+                        entry = AccessibilityPenaltyController.TamperDiagnosticEntry(
+                            timestamp = System.currentTimeMillis(),
+                            packageName = kickTarget,
+                            windowClass = runCatching { rootInActiveWindow?.className?.toString().orEmpty() }.getOrDefault(""),
+                            windowType = -1,
+                            eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                            detectionRule = if (isStopDialog) "STOP_ACCESSIBILITY_DIALOG" else "SETTINGS_TAMPER_KICK",
+                            reason = "Settings/Accessibility tamper kick",
+                            strikeBefore = strikeBefore,
+                            strikeAfter = strikeAfter,
+                            actionTaken = outcome.javaClass.simpleName
+                        )
                     )
                     when (outcome) {
                         is AccessibilityPenaltyController.PenaltyOutcome.INITIAL_LOCK_15M,
@@ -7055,12 +7088,14 @@ class BlockerAccessibilityService : AccessibilityService() {
     private fun checkDangerDialog(pkg: String, ev: AccessibilityEvent): Boolean {
         if (pkg == packageName) return false
         if (!isTamperEngineArmedNow()) return false
+        if (ScopedTamperGuard.isIgnoredTamperEventPure(ev.eventType, pkg, null, ev.className?.toString().orEmpty())) return false
         if (!ScopedTamperGuard.isExplicitSystemTamperHost(pkg, null, ev.className?.toString().orEmpty())) return false
         if (!selfProtectionActive()) return false
-        val root = rootInActiveWindow ?: ev.source ?: return false
+        val root = rootInActiveWindow ?: return false
         val rootPkg = root.packageName?.toString().orEmpty()
-        if (rootPkg == packageName) return false
-        if (rootPkg.isNotEmpty() && !ScopedTamperGuard.isExplicitSystemTamperHost(pkg, rootPkg, root.className?.toString().orEmpty())) return false
+        if (rootPkg.isEmpty() || rootPkg == packageName) return false
+        if (ScopedTamperGuard.isIgnoredTamperEventPure(ev.eventType, pkg, rootPkg, root.className?.toString().orEmpty())) return false
+        if (!ScopedTamperGuard.isExplicitSystemTamperHost(pkg, rootPkg, root.className?.toString().orEmpty())) return false
 
         val sb = StringBuilder()
         collectText(root, sb, 0, intArrayOf(250))
@@ -9981,6 +10016,21 @@ class BlockerAccessibilityService : AccessibilityService() {
                 performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
             }
             BlockerStore.incr(this, "tamper")
+            AccessibilityPenaltyController.recordDiagnostic(
+                context = this,
+                entry = AccessibilityPenaltyController.TamperDiagnosticEntry(
+                    timestamp = System.currentTimeMillis(),
+                    packageName = rootPkg.ifEmpty { currentFgPkg.orEmpty() },
+                    windowClass = runCatching { root?.className?.toString().orEmpty() }.getOrDefault(""),
+                    windowType = -1,
+                    eventType = AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
+                    detectionRule = "LOCK_OUT_OF_SETTINGS",
+                    reason = message,
+                    strikeBefore = AccessibilityPenaltyController.getWarningCount(this),
+                    strikeAfter = AccessibilityPenaltyController.getWarningCount(this),
+                    actionTaken = "HOME_KICK_AND_OVERLAY"
+                )
+            )
             showOverlay(getTamperHeading(), formatTamperCovenantBody(message), 5000, getTamperSubheading(), getUnderstoodButton())
         } finally {
             // cleanup complete

@@ -432,6 +432,9 @@ class BlockerForegroundService : Service {
         )
         if (isVivoPlayStore) {
             runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(this, elapsedMs) }
+            if (!BlockerAccessibilityService.isServiceConnected) {
+                runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsedMs) }
+            }
         }
 
         val decision = evaluateUsageFocusFallbackPure(

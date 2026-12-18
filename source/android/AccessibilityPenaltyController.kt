@@ -29,6 +29,7 @@ object AccessibilityPenaltyController {
     private const val KEY_WARNING_COUNT = "penalty_warning_count"
     private const val KEY_HAS_SERVED_INITIAL_LOCK = "penalty_has_served_initial_lock"
     private const val KEY_LAST_STRIKE_RECORDED_ELAPSED = "penalty_last_strike_elapsed"
+    private const val KEY_HAS_LEFT_TAMPER_TARGET = "penalty_has_left_tamper_target"
     private const val KEY_PENDING_UNLOCK_TITLE = "penalty_pending_unlock_title"
     private const val KEY_PENDING_UNLOCK_MSG = "penalty_pending_unlock_msg"
     private const val KEY_PENDING_UNLOCK_ELAPSED = "penalty_pending_unlock_elapsed"
@@ -40,7 +41,7 @@ object AccessibilityPenaltyController {
     const val SETTINGS_LOCK_DURATION_MS = BuildPolicyConfig.RELEASE_SETTINGS_LOCK_DURATION_MS
     const val STAGE4_PHONE_LOCK_DURATION_MS = BuildPolicyConfig.RELEASE_STAGE4_PHONE_LOCK_DURATION_MS
     const val PENALTY_FOCUS_DURATION_MS = BuildPolicyConfig.RELEASE_STAGE4_TOTAL_FOCUS_DURATION_MS
-    const val STRIKE_DEBOUNCE_MS = 8_000L
+    const val STRIKE_DEBOUNCE_MS = 15_000L
     const val PANIC_LOCK_COOLDOWN_MS = 4_000L
     const val STAGE4_RELOCK_DEBOUNCE_MS = 1_500L
 
@@ -72,7 +73,8 @@ object AccessibilityPenaltyController {
         val penaltyFocusEndElapsedMs: Long = 0L,
         val warningCount: Int = 0,
         val hasServedInitialLock: Boolean = false,
-        val lastStrikeRecordedElapsedMs: Long = 0L
+        val lastStrikeRecordedElapsedMs: Long = 0L,
+        val hasLeftTamperTargetSinceStrike: Boolean = true
     )
 
     interface StateStore {
@@ -115,7 +117,8 @@ object AccessibilityPenaltyController {
                 penaltyFocusEndElapsedMs = prefs.getLong(KEY_PENALTY_FOCUS_END_ELAPSED, 0L),
                 warningCount = prefs.getInt(KEY_WARNING_COUNT, 0),
                 hasServedInitialLock = prefs.getBoolean(KEY_HAS_SERVED_INITIAL_LOCK, false),
-                lastStrikeRecordedElapsedMs = prefs.getLong(KEY_LAST_STRIKE_RECORDED_ELAPSED, 0L)
+                lastStrikeRecordedElapsedMs = prefs.getLong(KEY_LAST_STRIKE_RECORDED_ELAPSED, 0L),
+                hasLeftTamperTargetSinceStrike = prefs.getBoolean(KEY_HAS_LEFT_TAMPER_TARGET, true)
             )
         }
 
@@ -128,6 +131,7 @@ object AccessibilityPenaltyController {
                 .putInt(KEY_WARNING_COUNT, state.warningCount)
                 .putBoolean(KEY_HAS_SERVED_INITIAL_LOCK, state.hasServedInitialLock)
                 .putLong(KEY_LAST_STRIKE_RECORDED_ELAPSED, state.lastStrikeRecordedElapsedMs)
+                .putBoolean(KEY_HAS_LEFT_TAMPER_TARGET, state.hasLeftTamperTargetSinceStrike)
                 .commit()
         }
 
@@ -140,6 +144,7 @@ object AccessibilityPenaltyController {
                 .remove(KEY_WARNING_COUNT)
                 .remove(KEY_HAS_SERVED_INITIAL_LOCK)
                 .remove(KEY_LAST_STRIKE_RECORDED_ELAPSED)
+                .remove(KEY_HAS_LEFT_TAMPER_TARGET)
                 .remove(KEY_PENDING_UNLOCK_TITLE)
                 .remove(KEY_PENDING_UNLOCK_MSG)
                 .remove(KEY_PENDING_UNLOCK_ELAPSED)
@@ -294,6 +299,13 @@ object AccessibilityPenaltyController {
 
         fun getStateSnapshot(nowElapsedMs: Long): PenaltyState = reconcile(nowElapsedMs)
 
+        fun markLeftTamperTarget() = synchronized(lock) {
+            val cur = store.load()
+            if (!cur.hasLeftTamperTargetSinceStrike) {
+                store.save(cur.copy(hasLeftTamperTargetSinceStrike = true))
+            }
+        }
+
         fun clearAll() = synchronized(lock) {
             store.clear()
         }
@@ -322,6 +334,10 @@ object AccessibilityPenaltyController {
                 return PenaltyOutcome.DEBOUNCED
             }
 
+            if (!cur.hasLeftTamperTargetSinceStrike) {
+                return PenaltyOutcome.DEBOUNCED
+            }
+
             val settingsDur = BuildPolicyConfig.settingsLockDurationMs(isDebugBuild)
             val nextSettingsEnd = nowElapsedMs + settingsDur
             store.onStartSettingsLock(settingsDur)
@@ -333,7 +349,8 @@ object AccessibilityPenaltyController {
                         phoneLockEndElapsedMs = 0L,
                         hasServedInitialLock = true,
                         warningCount = 0,
-                        lastStrikeRecordedElapsedMs = nowElapsedMs
+                        lastStrikeRecordedElapsedMs = nowElapsedMs,
+                        hasLeftTamperTargetSinceStrike = false
                     ) to PenaltyOutcome.INITIAL_LOCK_15M
                 }
                 cur.warningCount == 0 -> {
@@ -341,7 +358,8 @@ object AccessibilityPenaltyController {
                         settingsLockEndElapsedMs = nextSettingsEnd,
                         phoneLockEndElapsedMs = 0L,
                         warningCount = 1,
-                        lastStrikeRecordedElapsedMs = nowElapsedMs
+                        lastStrikeRecordedElapsedMs = nowElapsedMs,
+                        hasLeftTamperTargetSinceStrike = false
                     ) to PenaltyOutcome.WARNING_1_OF_3
                 }
                 cur.warningCount == 1 -> {
@@ -349,7 +367,8 @@ object AccessibilityPenaltyController {
                         settingsLockEndElapsedMs = nextSettingsEnd,
                         phoneLockEndElapsedMs = 0L,
                         warningCount = 2,
-                        lastStrikeRecordedElapsedMs = nowElapsedMs
+                        lastStrikeRecordedElapsedMs = nowElapsedMs,
+                        hasLeftTamperTargetSinceStrike = false
                     ) to PenaltyOutcome.WARNING_2_OF_3
                 }
                 cur.warningCount == 2 -> {
@@ -357,7 +376,8 @@ object AccessibilityPenaltyController {
                         settingsLockEndElapsedMs = nextSettingsEnd,
                         phoneLockEndElapsedMs = 0L,
                         warningCount = 3,
-                        lastStrikeRecordedElapsedMs = nowElapsedMs
+                        lastStrikeRecordedElapsedMs = nowElapsedMs,
+                        hasLeftTamperTargetSinceStrike = false
                     ) to PenaltyOutcome.WARNING_3_OF_3
                 }
                 else -> {
@@ -369,7 +389,8 @@ object AccessibilityPenaltyController {
                         settingsLockEndElapsedMs = nextSettingsEnd,
                         phoneLockEndElapsedMs = nowElapsedMs + phoneLockDur,
                         penaltyFocusEndElapsedMs = nowElapsedMs + focusSpan,
-                        lastStrikeRecordedElapsedMs = nowElapsedMs
+                        lastStrikeRecordedElapsedMs = nowElapsedMs,
+                        hasLeftTamperTargetSinceStrike = false
                     ) to PenaltyOutcome.ACTIVATE_STRICT_FOCUS_1H
                 }
             }
@@ -567,7 +588,8 @@ object AccessibilityPenaltyController {
         val appCtx = context.applicationContext
         val phoneLockActive = isPhoneLockoutActive(appCtx, nowElapsedMs)
         val inCallOrEmergency = if (phoneLockActive) {
-            OemPackageResolver.isCallOrEmergencyInProgress(appCtx, foregroundPkg)
+            OemPackageResolver.isCallOrEmergencyInProgress(appCtx, foregroundPkg) ||
+                OemPackageResolver.isEmergencyAndCommsAllowlisted(appCtx, foregroundPkg)
         } else false
         val pkgLower = foregroundPkg?.trim()?.lowercase().orEmpty()
         val isHomeOrSysUi = pkgLower == "com.android.systemui" ||
@@ -753,6 +775,110 @@ object AccessibilityPenaltyController {
         } else {
             "${secs}s"
         }
+    }
+
+    fun markLeftTamperTarget(context: Context) {
+        engineFor(context.applicationContext).markLeftTamperTarget()
+    }
+
+    data class TamperDiagnosticEntry(
+        val timestamp: Long,
+        val packageName: String,
+        val windowClass: String,
+        val windowType: Int,
+        val eventType: Int,
+        val detectionRule: String,
+        val reason: String,
+        val strikeBefore: Int,
+        val strikeAfter: Int,
+        val actionTaken: String
+    )
+
+    private const val DIAG_PREF_NAME = "blocker_tamper_diagnostics"
+    private const val DIAG_KEY_ENTRIES = "entries_json"
+    private const val DIAG_MAX_ENTRIES = 50
+    private val diagLock = Any()
+
+    fun recordDiagnostic(context: Context, entry: TamperDiagnosticEntry) {
+        synchronized(diagLock) {
+            runCatching {
+                val prefs = context.applicationContext.getSharedPreferences(DIAG_PREF_NAME, Context.MODE_PRIVATE)
+                val raw = prefs.getString(DIAG_KEY_ENTRIES, "[]") ?: "[]"
+                val arr = org.json.JSONArray(raw)
+                val list = ArrayList<org.json.JSONObject>(arr.length() + 1)
+                val obj = org.json.JSONObject().apply {
+                    put("timestamp", entry.timestamp)
+                    put("packageName", entry.packageName)
+                    put("windowClass", entry.windowClass)
+                    put("windowType", entry.windowType)
+                    put("eventType", entry.eventType)
+                    put("detectionRule", entry.detectionRule)
+                    put("reason", entry.reason)
+                    put("strikeBefore", entry.strikeBefore)
+                    put("strikeAfter", entry.strikeAfter)
+                    put("actionTaken", entry.actionTaken)
+                }
+                list.add(obj)
+                for (i in 0 until arr.length()) {
+                    if (list.size >= DIAG_MAX_ENTRIES) break
+                    arr.optJSONObject(i)?.let { list.add(it) }
+                }
+                val outArr = org.json.JSONArray()
+                list.forEach { outArr.put(it) }
+                prefs.edit().putString(DIAG_KEY_ENTRIES, outArr.toString()).commit()
+            }
+        }
+    }
+
+    fun getDiagnosticEntries(context: Context): List<TamperDiagnosticEntry> = synchronized(diagLock) {
+        runCatching {
+            val prefs = context.applicationContext.getSharedPreferences(DIAG_PREF_NAME, Context.MODE_PRIVATE)
+            val raw = prefs.getString(DIAG_KEY_ENTRIES, "[]") ?: "[]"
+            val arr = org.json.JSONArray(raw)
+            buildList(arr.length()) {
+                for (i in 0 until arr.length()) {
+                    val o = arr.optJSONObject(i) ?: continue
+                    add(
+                        TamperDiagnosticEntry(
+                            timestamp = o.optLong("timestamp", 0L),
+                            packageName = o.optString("packageName", ""),
+                            windowClass = o.optString("windowClass", ""),
+                            windowType = o.optInt("windowType", -1),
+                            eventType = o.optInt("eventType", 0),
+                            detectionRule = o.optString("detectionRule", ""),
+                            reason = o.optString("reason", ""),
+                            strikeBefore = o.optInt("strikeBefore", 0),
+                            strikeAfter = o.optInt("strikeAfter", 0),
+                            actionTaken = o.optString("actionTaken", "")
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    fun clearDiagnosticEntries(context: Context) = synchronized(diagLock) {
+        runCatching {
+            context.applicationContext.getSharedPreferences(DIAG_PREF_NAME, Context.MODE_PRIVATE)
+                .edit().remove(DIAG_KEY_ENTRIES).commit()
+        }
+    }
+
+    fun formatDiagnosticsForExport(context: Context): String {
+        val entries = getDiagnosticEntries(context)
+        val sb = StringBuilder()
+        sb.appendLine("Blocker Tamper Diagnostics")
+        sb.appendLine("Device: ${Build.BRAND} ${Build.MODEL}")
+        sb.appendLine("Android SDK: ${Build.VERSION.SDK_INT}")
+        sb.appendLine("App Version: v1.0.7.3")
+        sb.appendLine("Entries: ${entries.size}")
+        sb.appendLine("---")
+        val fmt = java.text.SimpleDateFormat("yyyy-MM-dd HH:mm:ss", java.util.Locale.US)
+        for (e in entries) {
+            val ts = fmt.format(java.util.Date(e.timestamp))
+            sb.appendLine("[$ts] pkg=${e.packageName} cls=${e.windowClass} winType=${e.windowType} ev=${e.eventType} rule=${e.detectionRule} strike=${e.strikeBefore}->${e.strikeAfter} action=${e.actionTaken} reason=${e.reason}")
+        }
+        return sb.toString().trimEnd()
     }
 
     fun formatRemainingMinutesCompact(remainingMs: Long): String {

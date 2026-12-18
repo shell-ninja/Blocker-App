@@ -14,9 +14,9 @@ class FalsePositiveTamperAndSetupGateTest {
         assertFalse(ScopedTamperGuard.isExplicitSystemTamperHost("com.whatsapp", null))
         assertFalse(ScopedTamperGuard.isExplicitSystemTamperHost("com.google.android.apps.nbu.files", null))
 
-        // SystemUI is only allowed for explicit system/device-admin/permission dialogs
+        // SystemUI is strictly ignored for text-based tamper scanning
         assertFalse(ScopedTamperGuard.isExplicitSystemTamperHost("com.android.systemui", null, textLower = "notification shade"))
-        assertTrue(ScopedTamperGuard.isExplicitSystemTamperHost("com.android.systemui", null, textLower = "device admin deactivate"))
+        assertFalse(ScopedTamperGuard.isExplicitSystemTamperHost("com.android.systemui", null, textLower = "device admin deactivate"))
 
         // Explicit system tamper packages are allowed
         assertTrue(ScopedTamperGuard.isExplicitSystemTamperHost("com.android.settings", null))

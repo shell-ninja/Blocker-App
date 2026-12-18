@@ -9,7 +9,11 @@ object ScopedTamperGuard {
 
     const val EVENT_VIEW_CLICKED = 1
     const val EVENT_WINDOW_STATE_CHANGED = 32
+    const val EVENT_NOTIFICATION_STATE_CHANGED = 64
     const val EVENT_WINDOW_CONTENT_CHANGED = 2048
+
+    const val WINDOW_TYPE_INPUT_METHOD = 2
+    const val WINDOW_TYPE_SYSTEM = 3
 
     val VERIFIED_SYSTEM_SETTINGS_PACKAGES = setOf(
         "com.android.settings",
@@ -42,6 +46,13 @@ object ScopedTamperGuard {
         "com.miui.packageinstaller"
     )
 
+    val IGNORED_TAMPER_PACKAGES = setOf(
+        "com.android.systemui",
+        "com.vivo.upslide",
+        "com.vivo.gamecube",
+        "com.vivo.gamespace"
+    )
+
     val EXPLICIT_SYSTEM_TAMPER_PACKAGES = setOf(
         "com.android.settings",
         "com.android.packageinstaller",
@@ -49,14 +60,34 @@ object ScopedTamperGuard {
         "com.android.permissioncontroller",
         "com.google.android.permissioncontroller",
         "com.vivo.permissionmanager",
-        "com.iqoo.secure",
-        "com.vivo.appfilter",
-        "com.android.systemui"
+        "com.iqoo.secure"
     ) + VERIFIED_SYSTEM_SETTINGS_PACKAGES + VERIFIED_INSTALLER_PACKAGES
 
     const val POST_SETUP_GRACE_WINDOW_MS = 20_000L
+    const val POST_BOOT_GRACE_WINDOW_MS = 20_000L
 
     fun hasApkFileReference(textLower: String): Boolean = ".apk" in textLower
+
+    fun isIgnoredTamperEventPure(
+        eventType: Int,
+        eventPkg: String?,
+        rootPkg: String?,
+        className: String = "",
+        windowType: Int = -1,
+        isImeWindow: Boolean = false
+    ): Boolean {
+        if (eventType == EVENT_NOTIFICATION_STATE_CHANGED) return true
+        if (isImeWindow) return true
+        if (windowType == WINDOW_TYPE_SYSTEM || windowType == WINDOW_TYPE_INPUT_METHOD) return true
+        val e = eventPkg?.trim()?.lowercase().orEmpty()
+        val r = rootPkg?.trim()?.lowercase().orEmpty()
+        if (e in IGNORED_TAMPER_PACKAGES || r in IGNORED_TAMPER_PACKAGES) return true
+        val clsLower = className.lowercase()
+        if ("seekbar" in clsLower || "volumeslider" in clsLower || "brightnessslider" in clsLower || "inputmethod" in clsLower) {
+            return true
+        }
+        return false
+    }
 
     fun isExplicitSystemTamperHost(
         eventPkg: String?,
@@ -66,19 +97,22 @@ object ScopedTamperGuard {
     ): Boolean {
         val r = rootPkg?.trim()?.lowercase().orEmpty()
         val e = eventPkg?.trim()?.lowercase().orEmpty()
+        if (r in IGNORED_TAMPER_PACKAGES || e in IGNORED_TAMPER_PACKAGES) return false
+        val clsLower = className.lowercase()
+        if ("seekbar" in clsLower || "volumeslider" in clsLower || "brightnessslider" in clsLower) return false
         val active = if (r.isNotEmpty()) r else e
         if (active.isEmpty() || active !in EXPLICIT_SYSTEM_TAMPER_PACKAGES) return false
-        if (active == "com.android.systemui") {
-            val clsLower = className.lowercase()
-            return "device admin" in textLower ||
-                "permission" in textLower ||
-                "uninstall" in textLower ||
-                "force stop" in textLower ||
-                "deactivate" in textLower ||
-                "dialog" in clsLower ||
-                "alert" in clsLower
-        }
         return true
+    }
+
+    fun hasActionableTamperControl(textLower: String): Boolean {
+        return "uninstall" in textLower ||
+            "force stop" in textLower ||
+            "deactivate" in textLower ||
+            "turn off" in textLower ||
+            "disable" in textLower ||
+            "clear data" in textLower ||
+            "আনইনস্টল" in textLower
     }
 
     fun isTamperEngineArmedPure(
@@ -86,9 +120,11 @@ object ScopedTamperGuard {
         isProtectionActive: Boolean,
         hasExitedSettingsSinceConnect: Boolean,
         elapsedSinceConnectMs: Long,
-        postSetupGraceWindowMs: Long = POST_SETUP_GRACE_WINDOW_MS
+        postSetupGraceWindowMs: Long = POST_SETUP_GRACE_WINDOW_MS,
+        elapsedRealtimeMs: Long = POST_BOOT_GRACE_WINDOW_MS
     ): Boolean {
         if (!isSetupComplete || !isProtectionActive) return false
+        if (elapsedRealtimeMs < POST_BOOT_GRACE_WINDOW_MS) return false
         return hasExitedSettingsSinceConnect || elapsedSinceConnectMs >= postSetupGraceWindowMs
     }
 
@@ -651,7 +687,7 @@ object ScopedTamperGuard {
     }
 
     private fun isSystemPromptPackage(pkgLower: String): Boolean =
-        pkgLower == "android" || pkgLower == "com.android.systemui"
+        pkgLower == "android"
 
     @Suppress("UNUSED_PARAMETER")
     fun evaluate(input: TamperEvalInput): TamperDecision {
@@ -661,6 +697,12 @@ object ScopedTamperGuard {
 
         val evPkg = input.eventPackage.trim().lowercase()
         val rootPkg = input.rootPackage.trim().lowercase()
+        if (isIgnoredTamperEventPure(input.eventType, evPkg, rootPkg, input.className)) {
+            return TamperDecision.Allow
+        }
+        if (rootPkg.isNotEmpty() && rootPkg !in EXPLICIT_SYSTEM_TAMPER_PACKAGES && !isSystemPromptPackage(rootPkg)) {
+            return TamperDecision.Allow
+        }
         val appPkgLower = input.appPackage.trim().lowercase().ifEmpty { "com.blocker" }
         val appNameLower = input.appLabel.trim().lowercase().ifEmpty { "blocker" }
 
