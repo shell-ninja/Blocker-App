@@ -401,6 +401,25 @@ object SecureTime {
 }
 
 /** Shared state between the RN module, accessibility service and device admin receiver. */
+enum class SiteLimitMutationResult {
+    ADDED,
+    INVALID_PATTERN,
+    INVALID_MINUTES,
+    DUPLICATE_OR_CONFLICT,
+    LOCKED
+}
+
+data class SiteUsageLimit(
+    val pattern: String,
+    val dailyLimitMinutes: Int,
+    val usedSecondsToday: Long = 0L,
+    val lastResetDate: String = "",
+    val createdAt: Long = 0L
+) {
+    val limitSeconds: Long get() = dailyLimitMinutes.coerceAtLeast(1) * 60L
+    val isBlockedToday: Boolean get() = usedSecondsToday >= limitSeconds
+}
+
 object BlockerStore {
     val APP_VERSION: String get() = BuildConfig.VERSION_NAME
     val DISPLAY_VERSION: String get() = BuildConfig.VERSION_NAME
@@ -1656,5 +1675,178 @@ object BlockerStore {
             res[k] = minOf(res[k] ?: 0L, elapsedToday)
         }
         return res
+    }
+
+    // ---------- Custom URL Daily Usage Limits ----------
+
+    private const val KEY_SITE_USAGE_LIMITS = "site_usage_limits_json"
+
+    fun todayLocalDateString(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    fun parseNormalizedHostAndPath(raw: String): Pair<String, String>? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || ' ' in trimmed || '\n' in trimmed || '\t' in trimmed) return null
+        val noScheme = trimmed
+            .removePrefix("https://").removePrefix("HTTPS://")
+            .removePrefix("http://").removePrefix("HTTP://")
+        val hostPartCheck = noScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        if ('.' !in hostPartCheck) return null
+
+        val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+        val parsed = runCatching { android.net.Uri.parse(withScheme) }.getOrNull()
+        val rawHost = (parsed?.host ?: hostPartCheck.substringBefore(':'))
+            .trim()
+            .lowercase(java.util.Locale.ROOT)
+            .removePrefix("www.")
+            .substringBefore(':')
+        if (rawHost.isEmpty() || '.' !in rawHost) return null
+
+        val rawPath = (parsed?.encodedPath ?: noScheme.substringAfter('/', "").substringBefore('?').substringBefore('#'))
+            .trim()
+            .lowercase(java.util.Locale.ROOT)
+            .trim('/')
+        return rawHost to rawPath
+    }
+
+    fun normalizeSiteLimitPattern(raw: String): String {
+        val (host, path) = parseNormalizedHostAndPath(raw) ?: return ""
+        return if (path.isEmpty()) host else "$host/$path"
+    }
+
+    fun matchesSiteLimitPattern(rawUrl: String, pattern: String): Boolean {
+        val (urlHost, urlPath) = parseNormalizedHostAndPath(rawUrl) ?: return false
+        val (patHost, patPath) = parseNormalizedHostAndPath(pattern) ?: return false
+        val hostMatches = urlHost == patHost || urlHost.endsWith(".$patHost")
+        if (!hostMatches) return false
+        if (patPath.isEmpty()) return true
+        return urlPath == patPath || urlPath.startsWith("$patPath/")
+    }
+
+    private fun hostsOverlap(hostA: String, hostB: String): Boolean {
+        return hostA == hostB || hostA.endsWith(".$hostB") || hostB.endsWith(".$hostA")
+    }
+
+    @Synchronized
+    fun getSiteUsageLimits(c: Context): List<SiteUsageLimit> {
+        val today = todayLocalDateString()
+        val raw = prefs(c).getString(KEY_SITE_USAGE_LIMITS, "[]") ?: "[]"
+        val out = mutableListOf<SiteUsageLimit>()
+        var needsSave = false
+        runCatching {
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val pattern = normalizeSiteLimitPattern(obj.optString("pattern", ""))
+                if (pattern.isEmpty()) continue
+                val limitMin = obj.optInt("dailyLimitMinutes", 1).coerceIn(1, 1440)
+                val storedDate = obj.optString("lastResetDate", "")
+                val usedSec = if (storedDate == today) {
+                    obj.optLong("usedSecondsToday", 0L).coerceAtLeast(0L)
+                } else {
+                    needsSave = true
+                    0L
+                }
+                val createdAt = obj.optLong("createdAt", 0L)
+                out.add(
+                    SiteUsageLimit(
+                        pattern = pattern,
+                        dailyLimitMinutes = limitMin,
+                        usedSecondsToday = usedSec,
+                        lastResetDate = today,
+                        createdAt = createdAt
+                    )
+                )
+            }
+        }
+        val sorted = out.sortedByDescending { it.createdAt }
+        if (needsSave) {
+            saveSiteUsageLimits(c, sorted)
+        }
+        return sorted
+    }
+
+    @Synchronized
+    fun saveSiteUsageLimits(c: Context, limits: List<SiteUsageLimit>) {
+        runCatching {
+            val arr = org.json.JSONArray()
+            for (l in limits) {
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("pattern", l.pattern)
+                        put("dailyLimitMinutes", l.dailyLimitMinutes.coerceIn(1, 1440))
+                        put("usedSecondsToday", l.usedSecondsToday.coerceAtLeast(0L))
+                        put("lastResetDate", l.lastResetDate.ifBlank { todayLocalDateString() })
+                        put("createdAt", l.createdAt)
+                    }
+                )
+            }
+            prefs(c).edit().putString(KEY_SITE_USAGE_LIMITS, arr.toString()).commit()
+        }
+    }
+
+    @Synchronized
+    fun addSiteUsageLimit(c: Context, rawPattern: String, dailyLimitMinutes: Int): Pair<SiteLimitMutationResult, List<SiteUsageLimit>> {
+        val parsedNew = parseNormalizedHostAndPath(rawPattern)
+            ?: return SiteLimitMutationResult.INVALID_PATTERN to getSiteUsageLimits(c)
+        if (dailyLimitMinutes < 1 || dailyLimitMinutes > 1440) {
+            return SiteLimitMutationResult.INVALID_MINUTES to getSiteUsageLimits(c)
+        }
+        val (newHost, newPath) = parsedNew
+        val norm = if (newPath.isEmpty()) newHost else "$newHost/$newPath"
+        val current = getSiteUsageLimits(c).toMutableList()
+        val hasConflict = current.any { existing ->
+            val (exHost, exPath) = parseNormalizedHostAndPath(existing.pattern) ?: return@any false
+            if (existing.pattern == norm) return@any true
+            if (newPath.isEmpty() && exPath.isEmpty()) {
+                hostsOverlap(newHost, exHost)
+            } else {
+                (newPath.isEmpty() && hostsOverlap(newHost, exHost)) ||
+                    (exPath.isEmpty() && hostsOverlap(newHost, exHost)) ||
+                    (newHost == exHost && (newPath == exPath || newPath.startsWith("$exPath/") || exPath.startsWith("$newPath/")))
+            }
+        }
+        if (hasConflict) {
+            return SiteLimitMutationResult.DUPLICATE_OR_CONFLICT to current
+        }
+        val today = todayLocalDateString()
+        current.add(
+            SiteUsageLimit(
+                pattern = norm,
+                dailyLimitMinutes = dailyLimitMinutes,
+                usedSecondsToday = 0L,
+                lastResetDate = today,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        val sorted = current.sortedByDescending { it.createdAt }
+        saveSiteUsageLimits(c, sorted)
+        return SiteLimitMutationResult.ADDED to sorted
+    }
+
+    @Synchronized
+    fun removeSiteUsageLimit(c: Context, pattern: String): Pair<SiteLimitMutationResult, List<SiteUsageLimit>> {
+        // Active site usage limits are locked against instant deletion to prevent timer bypass
+        val current = getSiteUsageLimits(c)
+        val norm = normalizeSiteLimitPattern(pattern)
+        if (current.any { it.pattern == norm }) {
+            return SiteLimitMutationResult.LOCKED to current
+        }
+        return SiteLimitMutationResult.LOCKED to current
+    }
+
+    @Synchronized
+    fun addSiteUsageSeconds(c: Context, pattern: String, deltaSeconds: Long): SiteUsageLimit? {
+        if (deltaSeconds <= 0L) return getSiteUsageLimits(c).firstOrNull { it.pattern == normalizeSiteLimitPattern(pattern) }
+        val norm = normalizeSiteLimitPattern(pattern)
+        val current = getSiteUsageLimits(c).toMutableList()
+        val idx = current.indexOfFirst { it.pattern == norm }
+        if (idx < 0) return null
+        val prev = current[idx]
+        val nextUsed = (prev.usedSecondsToday + deltaSeconds).coerceAtMost(prev.limitSeconds)
+        val updated = prev.copy(usedSecondsToday = nextUsed, lastResetDate = todayLocalDateString())
+        current[idx] = updated
+        saveSiteUsageLimits(c, current)
+        return updated
     }
 }

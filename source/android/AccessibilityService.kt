@@ -720,6 +720,127 @@ class BlockerAccessibilityService : AccessibilityService() {
     @Volatile private var lastIncognitoKickElapsed = 0L
     @Volatile private var lastSafeSearchSettingsKickElapsed = 0L
     private val lastBrowserUrlMap = HashMap<String, String>()
+    @Volatile private var activeSiteLimitPattern: String? = null
+    @Volatile private var activeSiteLimitBrowserPkg: String? = null
+    @Volatile private var activeSiteLimitLastTickElapsedMs: Long = 0L
+    @Volatile private var activeSiteLimitPendingFlushSec: Long = 0L
+    @Volatile private var siteLimitTickerRunning: Boolean = false
+    private val siteLimitTickerRunnable = object : Runnable {
+        override fun run() {
+            runCatching {
+                val pattern = activeSiteLimitPattern ?: return
+                val bPkg = activeSiteLimitBrowserPkg ?: return
+                val interactive = powerManager?.isInteractive != false
+                if (!interactive || isDeviceKeyguardLocked() || currentFgPkg != bPkg) {
+                    stopAndFlushSiteUsageLimit()
+                    return
+                }
+                val nowEl = SystemClock.elapsedRealtime()
+                val deltaSec = if (activeSiteLimitLastTickElapsedMs > 0L) {
+                    ((nowEl - activeSiteLimitLastTickElapsedMs) / 1000L).coerceIn(0L, 5L)
+                } else 0L
+                if (deltaSec > 0L) {
+                    activeSiteLimitLastTickElapsedMs += deltaSec * 1000L
+                    activeSiteLimitPendingFlushSec += deltaSec
+                }
+                val limits = BlockerStore.getSiteUsageLimits(this@BlockerAccessibilityService)
+                val matched = limits.firstOrNull { it.pattern == pattern }
+                if (matched == null) {
+                    stopAndFlushSiteUsageLimit()
+                    return
+                }
+                val totalUsed = matched.usedSecondsToday + activeSiteLimitPendingFlushSec
+                if (totalUsed >= matched.limitSeconds) {
+                    val flush = activeSiteLimitPendingFlushSec
+                    activeSiteLimitPendingFlushSec = 0L
+                    if (flush > 0L) {
+                        BlockerStore.addSiteUsageSeconds(this@BlockerAccessibilityService, pattern, flush)
+                    }
+                    stopAndFlushSiteUsageLimit()
+                    blockSiteForDailyLimit(bPkg, matched)
+                    return
+                }
+                if (activeSiteLimitPendingFlushSec >= 10L) {
+                    val flush = activeSiteLimitPendingFlushSec
+                    activeSiteLimitPendingFlushSec = 0L
+                    BlockerStore.addSiteUsageSeconds(this@BlockerAccessibilityService, pattern, flush)
+                }
+                main.postDelayed(this, 1_000L)
+            }.onFailure {
+                stopAndFlushSiteUsageLimit()
+            }
+        }
+    }
+
+    private fun stopAndFlushSiteUsageLimit() {
+        main.removeCallbacks(siteLimitTickerRunnable)
+        val pat = activeSiteLimitPattern
+        val pending = activeSiteLimitPendingFlushSec
+        activeSiteLimitPattern = null
+        activeSiteLimitBrowserPkg = null
+        activeSiteLimitLastTickElapsedMs = 0L
+        activeSiteLimitPendingFlushSec = 0L
+        siteLimitTickerRunning = false
+        if (!pat.isNullOrEmpty() && pending > 0L) {
+            runCatching { BlockerStore.addSiteUsageSeconds(this, pat, pending) }
+        }
+    }
+
+    private fun blockSiteForDailyLimit(pkg: String, limit: SiteUsageLimit) {
+        val reason = BlockReason(
+            BlockCategory.DOMAIN_URL,
+            "Daily limit reached (${limit.dailyLimitMinutes}m) for ${limit.pattern}",
+            "${limit.pattern} এর দৈনিক সীমা (${limit.dailyLimitMinutes} মি.) শেষ হয়েছে"
+        )
+        TamperShieldManager.showInstantShield(this)
+        redirectBrowser(
+            pkg,
+            limit.pattern,
+            if (isBangla()) "দৈনিক সাইট সীমা শেষ" else "Daily Site Limit Reached",
+            if (isBangla()) reason.banglaValue else reason.triggerValue,
+            getProtectionActiveSubheading(),
+            reason
+        )
+        BlockerStore.incr(this, "sites")
+    }
+
+    private fun checkAndTrackSiteUsageLimit(pkg: String, rawUrl: String): Boolean {
+        if (rawUrl.isBlank()) {
+            stopAndFlushSiteUsageLimit()
+            return false
+        }
+        val limits = BlockerStore.getSiteUsageLimits(this)
+        if (limits.isEmpty()) {
+            stopAndFlushSiteUsageLimit()
+            return false
+        }
+        val matched = limits
+            .filter { BlockerStore.matchesSiteLimitPattern(rawUrl, it.pattern) }
+            .maxByOrNull { it.pattern.length }
+        if (matched == null) {
+            stopAndFlushSiteUsageLimit()
+            return false
+        }
+        val pendingForSame = if (activeSiteLimitPattern == matched.pattern) activeSiteLimitPendingFlushSec else 0L
+        if (matched.usedSecondsToday + pendingForSame >= matched.limitSeconds) {
+            stopAndFlushSiteUsageLimit()
+            blockSiteForDailyLimit(pkg, matched)
+            return true
+        }
+        if (activeSiteLimitPattern != matched.pattern || activeSiteLimitBrowserPkg != pkg) {
+            stopAndFlushSiteUsageLimit()
+            activeSiteLimitPattern = matched.pattern
+            activeSiteLimitBrowserPkg = pkg
+            activeSiteLimitLastTickElapsedMs = SystemClock.elapsedRealtime()
+            activeSiteLimitPendingFlushSec = 0L
+        }
+        if (!siteLimitTickerRunning) {
+            siteLimitTickerRunning = true
+            main.removeCallbacks(siteLimitTickerRunnable)
+            main.postDelayed(siteLimitTickerRunnable, 1_000L)
+        }
+        return false
+    }
     private val lastSafeSearchEnforcedMap = HashMap<String, Long>()
     private var previousEventPkg = ""
     private val appInfoLock = Any()
@@ -1446,6 +1567,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     isScreenInteractive = false
+                    stopAndFlushSiteUsageLimit()
                     cancelPendingStrikeAndUnlockRunnables()
                     MonotonicClockGuard.checkpointAll(this@BlockerAccessibilityService, fromShutdown = true)
                     TamperCurtainOverlay.dismissImmediately(this@BlockerAccessibilityService)
@@ -4008,6 +4130,9 @@ class BlockerAccessibilityService : AccessibilityService() {
                 resetSelfWindowTrackingState()
                 return
             }
+            if (siteLimitTickerRunning && pkg != activeSiteLimitBrowserPkg && !isImePkg(pkg)) {
+                stopAndFlushSiteUsageLimit()
+            }
             if (isImePkg(pkg)) return
 
             val eventType = ev.eventType
@@ -6092,6 +6217,11 @@ class BlockerAccessibilityService : AccessibilityService() {
             val currentUrl = extractedUrl.ifEmpty { lastBrowserUrlMap[pkg].orEmpty() }
             if (currentUrl.isNotEmpty()) {
                 lastBrowserUrlMap[pkg] = currentUrl
+                if (checkAndTrackSiteUsageLimit(pkg, currentUrl)) {
+                    return true
+                }
+            } else {
+                stopAndFlushSiteUsageLimit()
             }
             if (enforceSafeSearchGuard && isSettingsInteract) {
                 val inPageAction = SafeSearchGuard.evaluateInPageSafeSearchAction(ev, root, currentUrl)
@@ -6165,11 +6295,11 @@ class BlockerAccessibilityService : AccessibilityService() {
             for (node in nodes) {
                 if (found.isEmpty()) {
                     val t = node.safeText()?.toString()?.trim().orEmpty()
-                    if ('.' in t || "://" in t) {
+                    if (t.isNotEmpty() && ' ' !in t && ('.' in t || "://" in t)) {
                         found = t
                     } else {
                         val cd = node.safeDesc()?.toString()?.trim().orEmpty()
-                        if ('.' in cd || "://" in cd) {
+                        if (cd.isNotEmpty() && ' ' !in cd && ('.' in cd || "://" in cd)) {
                             found = cd
                         }
                     }
@@ -6392,8 +6522,11 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (MessagingAppExclusions.isExcludedMessagingApp(this, pkg)) return false
         val str = text.toString().trim()
         if (str.isEmpty()) return false
-        if ('.' in str || "://" in str) {
+        if (' ' !in str && ('.' in str || "://" in str) && BlockerStore.parseNormalizedHostAndPath(str) != null) {
             lastBrowserUrlMap[pkg] = str
+            if (checkAndTrackSiteUsageLimit(pkg, str)) {
+                return true
+            }
         }
         val textHash = str.hashCode()
         val nowElapsed = SystemClock.elapsedRealtime()

@@ -6,7 +6,7 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ## v1.0.7.3 (Current Release)
 
-**Release Date:** December 18, 2026  
+**Release Date:** December 19, 2026  
 **Version:** 1.0.7.3  
 **Build:** `versionCode`: `1007487` debug / `1107487` release (`versionName`: `"1.0.7.3"`)  
 **Release SHA-256:** `c78c94781641bbe13dc61dc02de0c2b8836cd18f67b6b465e0d2283f8fb694b0`
@@ -26,5 +26,8 @@ This document contains release notes, changelogs, and notable changes for all re
   - Synchronized both the popup progress bar and seconds countdown to a single monotonic clock (`33 ms` tick) dismissing only when `remainingMs <= 0L`.
 - **Vivo/iQOO Play Store Focus Guard:**
   - Enforced `com.android.vending` detection in both `BlockerAccessibilityService` and `BlockerForegroundService` (`UsageStatsManager` fallback) during Focus Mode on Vivo/iQOO devices, activating the 15-minute `com.android.settings` lock and triggering `AccessibilityAutoRestoreWatchdog`.
+- **Custom URL Daily Usage Limits (`SiteUsageLimit`, `BlocklistScreen`, `BlockerAccessibilityService`):**
+  - Added a **Site Usage Limits** card on the **Web** page to cap daily time on specific allowed domains or paths (e.g., `wikipedia.org`, `reddit.com/r/linux`) with `15m` / `30m` / `1h` presets, live progress bars, `Active` / `Blocked Today` badges, and automatic local-midnight reset.
+  - Tracks active browser time via `SystemClock.elapsedRealtime()` (pausing and flushing on navigation, app switch, or screen-off) with normalized scheme-less subdomain matching (`wikipedia.org` -> `en.wikipedia.org`, `en.m.wikipedia.org`), locks active timers against editing/deletion/subdomain-conflict overwrites, and blocks the site for the rest of the day once the limit is reached.
 
 ---

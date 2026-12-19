@@ -206,6 +206,9 @@ class BlockerRepository(private val context: Context) {
     private val _blockedDomains = MutableStateFlow<Set<String>>(emptySet())
     val blockedDomains: StateFlow<Set<String>> = _blockedDomains.asStateFlow()
 
+    private val _siteUsageLimits = MutableStateFlow<List<com.blocker.SiteUsageLimit>>(emptyList())
+    val siteUsageLimits: StateFlow<List<com.blocker.SiteUsageLimit>> = _siteUsageLimits.asStateFlow()
+
     private val _blockedKeywords = MutableStateFlow<Set<String>>(emptySet())
     val blockedKeywords: StateFlow<Set<String>> = _blockedKeywords.asStateFlow()
 
@@ -555,6 +558,7 @@ class BlockerRepository(private val context: Context) {
         EncryptedBlocklistLoader.initAsync(appContext)
         _blockedApps.value = BlockerStore.set(appContext, "apps")
         _blockedDomains.value = BlockerStore.set(appContext, "domains")
+        _siteUsageLimits.value = BlockerStore.getSiteUsageLimits(appContext)
         _blockedKeywords.value = BlockerStore.set(appContext, "keywords")
         RuleSnapshotHolder.syncFromStore(appContext)
     }
@@ -1268,6 +1272,22 @@ class BlockerRepository(private val context: Context) {
         current.remove(domain)
         BlockerStore.putSet(appContext, "domains", current)
         _blockedDomains.value = current
+    }
+
+    fun refreshSiteUsageLimits() {
+        _siteUsageLimits.value = BlockerStore.getSiteUsageLimits(appContext)
+    }
+
+    fun addSiteUsageLimit(pattern: String, dailyLimitMinutes: Int): com.blocker.SiteLimitMutationResult {
+        val (result, updated) = BlockerStore.addSiteUsageLimit(appContext, pattern, dailyLimitMinutes)
+        _siteUsageLimits.value = updated
+        return result
+    }
+
+    fun removeSiteUsageLimit(pattern: String): com.blocker.SiteLimitMutationResult {
+        val (result, updated) = BlockerStore.removeSiteUsageLimit(appContext, pattern)
+        _siteUsageLimits.value = updated
+        return result
     }
 
     fun addKeyword(keyword: String) {

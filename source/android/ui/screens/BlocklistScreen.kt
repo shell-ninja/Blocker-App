@@ -9,6 +9,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,10 +19,16 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import com.blocker.BlockerStore
+import com.blocker.SiteLimitMutationResult
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.components.*
 import com.blocker.ui.theme.*
@@ -38,6 +45,7 @@ fun BlocklistScreen(
 ) {
     val domains by repo.blockedDomains.collectAsState()
     val keywords by repo.blockedKeywords.collectAsState()
+    val siteUsageLimits by repo.siteUsageLimits.collectAsState()
     val builtinCounts by repo.builtinBlocklistCounts.collectAsState()
     val protection by repo.protectionState.collectAsState()
     val focus by repo.focusState.collectAsState()
@@ -51,8 +59,23 @@ fun BlocklistScreen(
 
     var rulesTab by remember { mutableStateOf(0) } // 0 = Domains, 1 = Keywords
     var ruleInput by remember { mutableStateOf("") }
+    var limitUrlInput by remember { mutableStateOf("") }
+    var limitMinutesInput by remember { mutableStateOf("30") }
+    var limitError by remember { mutableStateOf<String?>(null) }
     var testInput by remember { mutableStateOf("") }
     var testResult by remember { mutableStateOf<String?>(null) }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        repo.refreshSiteUsageLimits()
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                repo.refreshSiteUsageLimits()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     Column(
         modifier = modifier
@@ -421,6 +444,256 @@ fun BlocklistScreen(
                                         else repo.removeKeyword(item)
                                     }
                             )
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // SECTION 2B: Site Usage Limits Card (Custom Daily Caps)
+        Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                RaisedSquirclePedestal(size = 36.dp) {
+                    Icon(
+                        imageVector = CyberIcons.Clock,
+                        contentDescription = null,
+                        tint = NordicColors.AccentPrimary,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "Site Usage Limits",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = "Cap daily time on allowed websites & forums",
+                        color = NordicColors.TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            OutlinedTextField(
+                value = limitUrlInput,
+                onValueChange = {
+                    limitUrlInput = it
+                    limitError = null
+                },
+                placeholder = {
+                    Text(
+                        "e.g. forum.example.com or reddit.com/r/linux",
+                        color = NordicColors.TextSecondary.copy(alpha = 0.6f),
+                        fontSize = 12.sp
+                    )
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = ClayColors.WellBody,
+                    unfocusedContainerColor = ClayColors.WellBody,
+                    focusedTextColor = NordicColors.TextPrimary,
+                    unfocusedTextColor = NordicColors.TextPrimary,
+                    focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
+                )
+            )
+
+            Spacer(modifier = Modifier.height(8.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = limitMinutesInput,
+                    onValueChange = { next ->
+                        limitMinutesInput = next.filter { it.isDigit() }.take(4)
+                        limitError = null
+                    },
+                    label = { Text("Min/day", fontSize = 11.sp) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.width(104.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedContainerColor = ClayColors.WellBody,
+                        unfocusedContainerColor = ClayColors.WellBody,
+                        focusedTextColor = NordicColors.TextPrimary,
+                        unfocusedTextColor = NordicColors.TextPrimary,
+                        focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
+                        unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
+                    )
+                )
+                listOf(15 to "15m", 30 to "30m", 60 to "1h").forEach { (mins, label) ->
+                    ClayPill(
+                        label = label,
+                        tone = if (limitMinutesInput == mins.toString()) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                        onClick = {
+                            limitMinutesInput = mins.toString()
+                            limitError = null
+                        },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+
+            if (limitError != null) {
+                Spacer(modifier = Modifier.height(6.dp))
+                Text(
+                    text = limitError.orEmpty(),
+                    color = NordicColors.AlertMuted,
+                    fontSize = 11.5.sp
+                )
+            }
+
+            Spacer(modifier = Modifier.height(10.dp))
+
+            Tactile3DButton(
+                onClick = {
+                    val norm = BlockerStore.normalizeSiteLimitPattern(limitUrlInput)
+                    val mins = limitMinutesInput.toIntOrNull() ?: 0
+                    when {
+                        norm.isEmpty() -> limitError = "Enter a valid website or path."
+                        mins < 1 || mins > 1440 -> limitError = "Daily limit must be between 1 and 1440 minutes."
+                        else -> {
+                            when (repo.addSiteUsageLimit(norm, mins)) {
+                                SiteLimitMutationResult.ADDED -> {
+                                    limitUrlInput = ""
+                                    limitError = null
+                                }
+                                SiteLimitMutationResult.DUPLICATE_OR_CONFLICT -> {
+                                    limitError = "Limit already active for this site"
+                                }
+                                SiteLimitMutationResult.INVALID_PATTERN -> {
+                                    limitError = "Enter a valid website or path."
+                                }
+                                SiteLimitMutationResult.INVALID_MINUTES -> {
+                                    limitError = "Daily limit must be between 1 and 1440 minutes."
+                                }
+                                SiteLimitMutationResult.LOCKED -> {
+                                    limitError = "Limit already active for this site"
+                                }
+                            }
+                        }
+                    }
+                },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    imageVector = CyberIcons.Add,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(16.dp)
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = "Add Limit",
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (siteUsageLimits.isEmpty()) {
+                Text(
+                    text = "No site usage limits added yet",
+                    color = NordicColors.TextSecondary,
+                    fontSize = 12.sp,
+                    modifier = Modifier.padding(vertical = 4.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    siteUsageLimits.forEach { limit ->
+                        val usedMin = (limit.usedSecondsToday / 60L).toInt()
+                        val progress = (limit.usedSecondsToday.toFloat() / limit.limitSeconds.toFloat()).coerceIn(0f, 1f)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(Color(0xFF160F30))
+                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(12.dp))
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = limit.pattern,
+                                    color = NordicColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(
+                                            if (limit.isBlockedToday) Color(0xFF4A1D2D) else Color(0xFF18362D)
+                                        )
+                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                                ) {
+                                    Text(
+                                        text = if (limit.isBlockedToday) "Blocked Today" else "Active",
+                                        color = if (limit.isBlockedToday) Color(0xFFFF7A96) else Color(0xFF5CE1B8),
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                            }
+
+                            LinearProgressIndicator(
+                                progress = progress,
+                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                                color = if (limit.isBlockedToday) Color(0xFFFF5C7C) else NordicColors.AccentPrimary,
+                                trackColor = Color.White.copy(alpha = 0.08f)
+                            )
+
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = "${usedMin}m / ${limit.dailyLimitMinutes}m today",
+                                    color = NordicColors.TextSecondary,
+                                    fontSize = 11.5.sp
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                    Icon(
+                                        imageVector = CyberIcons.Lock,
+                                        contentDescription = "Timer locked",
+                                        tint = NordicColors.TextSecondary.copy(alpha = 0.65f),
+                                        modifier = Modifier.size(14.dp)
+                                    )
+                                    Text(
+                                        text = "Locked",
+                                        color = NordicColors.TextSecondary.copy(alpha = 0.65f),
+                                        fontSize = 10.5.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
                         }
                     }
                 }

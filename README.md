@@ -55,6 +55,9 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
   - Synchronized both the popup progress bar and seconds countdown to a single monotonic clock (`33 ms` tick) dismissing only when `remainingMs <= 0L`.
 - **Vivo/iQOO Play Store Focus Guard:**
   - Verified and wired `BlockerAccessibilityService` + `BlockerForegroundService` (`UsageStatsManager` fallback) to exit `com.android.vending` during Focus Mode on Vivo/iQOO devices, lock `com.android.settings` for 15 minutes, and trigger `AccessibilityAutoRestoreWatchdog`.
+- **Custom URL Daily Usage Limits (`SiteUsageLimit` & `BlocklistScreen`):**
+  - Added a **Site Usage Limits** card on the **Web** page to cap daily browsing time on specific domains or paths (e.g., `wikipedia.org`, `reddit.com/r/linux`) with `15m` / `30m` / `1h` presets, live progress bars, `Active` / `Blocked Today` badges, and automatic midnight reset.
+  - Tracks active browser viewing time via `SystemClock.elapsedRealtime()` (pausing and flushing on navigation, app switch, or screen-off) with scheme-less subdomain matching (`wikipedia.org` matches `en.wikipedia.org` and `en.m.wikipedia.org`), locks active timers against editing/deletion/duplicate-subdomain bypass, and blocks the site for the rest of the day once the limit is reached.
 
 ---
 
