@@ -489,20 +489,21 @@ object AccessibilityPenaltyController {
     }
 
     /**
-     * Directly activates and persists the 15-minute System Settings lock (`now + 15 * 60_000L`)
+     * Directly activates and persists the System Settings lock for `maxOf(focusRemainingMs, 15 * 60_000L)`
      * without incrementing tamper warning counters (used by Vivo/iQOO Play Store Focus guard).
      */
     fun activateSettingsLock15Min(
         context: Context,
-        nowElapsedMs: Long = SystemClock.elapsedRealtime()
+        nowElapsedMs: Long = SystemClock.elapsedRealtime(),
+        minDurationMs: Long = 15L * 60_000L
     ): Long {
         val appCtx = context.applicationContext
         val store = PrefsStateStore(appCtx)
         val cur = store.load()
-        val durationMs = 15L * 60_000L
+        val durationMs = maxOf(15L * 60_000L, minDurationMs)
         val targetEnd = maxOf(cur.settingsLockEndElapsedMs, nowElapsedMs + durationMs)
         store.save(cur.copy(settingsLockEndElapsedMs = targetEnd))
-        runCatching { MonotonicClockGuard.startTimer(appCtx, "a11y_penalty_settings_lock", durationMs) }
+        runCatching { MonotonicClockGuard.startTimer(appCtx, TIMER_SETTINGS_LOCK, targetEnd - nowElapsedMs) }
         return targetEnd
     }
 

@@ -431,7 +431,13 @@ class BlockerForegroundService : Service {
             pkg = topPkg
         )
         if (isVivoPlayStore) {
-            runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(this, elapsedMs) }
+            runCatching {
+                AccessibilityPenaltyController.activateSettingsLock15Min(
+                    context = this,
+                    nowElapsedMs = elapsedMs,
+                    minDurationMs = FocusEnforcer.getActiveFocusRemainingMs(this)
+                )
+            }
             if (!BlockerAccessibilityService.isServiceConnected) {
                 runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsedMs) }
             }

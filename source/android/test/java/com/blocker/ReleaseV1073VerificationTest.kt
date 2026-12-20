@@ -158,4 +158,29 @@ class ReleaseV1073VerificationTest {
         assertEquals(0.0f, controller.progressFraction(20_000L), 0.001f)
         assertFalse(dismissed)
     }
+
+    @Test
+    fun focusModeUnconditionallyBlocksSettingsEvenIfWhitelisted() {
+        val allowedWithSettings = setOf("com.android.settings", "com.vivo.settings", "com.iqoo.secure", "com.whatsapp")
+        for (settingsPkg in listOf("com.android.settings", "com.vivo.settings", "com.vivo.permissionmanager", "com.iqoo.secure")) {
+            assertTrue(
+                "$settingsPkg must be Focus-locked",
+                FocusEnforcer.isPackageBlockedByFocusPure(
+                    pkg = settingsPkg,
+                    isStrictPenaltyFocusActive = false,
+                    isNormalFocusActive = true,
+                    allowedUserPackages = allowedWithSettings
+                )
+            )
+        }
+        assertFalse(
+            "com.whatsapp should still be allowed in normal Focus Mode",
+            FocusEnforcer.isPackageBlockedByFocusPure(
+                pkg = "com.whatsapp",
+                isStrictPenaltyFocusActive = false,
+                isNormalFocusActive = true,
+                allowedUserPackages = allowedWithSettings
+            )
+        )
+    }
 }

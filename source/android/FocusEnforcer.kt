@@ -53,12 +53,30 @@ object FocusEnforcer {
     fun isStrictCoreSystemExempt(context: Context, pkg: String): Boolean =
         isPackageExemptNow(context, pkg, AccessibilityPenaltyController.isStrictPenaltyFocusActive(context))
 
+    fun isAnyFocusActiveNow(context: Context): Boolean {
+        if (AccessibilityPenaltyController.isStrictPenaltyFocusActive(context)) return true
+        val snapshot = RuleSnapshotHolder.getFreshSnapshot(context)
+        return snapshot.isManualFocusRunningNow() ||
+            snapshot.getActiveScheduleNow() != null ||
+            snapshot.getActivePrayerSlotNow() != null
+    }
+
+    fun getActiveFocusRemainingMs(context: Context): Long {
+        val nowEpochMs = System.currentTimeMillis()
+        val snapshot = RuleSnapshotHolder.getFreshSnapshot(context)
+        val manualRem = if (snapshot.focusUntilMs > nowEpochMs) snapshot.focusUntilMs - nowEpochMs else 0L
+        val penaltyRem = AccessibilityPenaltyController.getPenaltyFocusRemainingMs(context)
+        return maxOf(manualRem, penaltyRem)
+    }
+
     /**
      * Exact system whitelist: uses strict Stage 4 exemptions when [isStage4StrictFocus] is true,
-     * otherwise delegates to [SystemExemptions.isNeverBlockPackage]. App stores are never exempt.
+     * otherwise delegates to [SystemExemptions.isNeverBlockPackage].
+     * App stores and Settings packages are NEVER exempt during Focus Mode.
      */
     private fun isPackageExemptNow(context: Context, pkg: String?, isStage4StrictFocus: Boolean): Boolean {
         if (SystemExemptions.isAppStorePackage(pkg)) return false
+        if (SystemExemptions.isFocusLockedSettingsPackage(context, pkg)) return false
         return if (isStage4StrictFocus) {
             OemPackageResolver.isStage4FocusExemptPackage(context, pkg)
         } else {
@@ -97,8 +115,10 @@ object FocusEnforcer {
         isStrictPenaltyFocusActive: Boolean,
         isNormalFocusActive: Boolean,
         allowedUserPackages: Set<String>,
-        isSystemExempt: Boolean
+        isSystemExempt: Boolean,
+        isFocusLockedSettingsPkg: Boolean = false
     ): Boolean {
+        if (isFocusLockedSettingsPkg && (isStrictPenaltyFocusActive || isNormalFocusActive)) return false
         if (isSystemExempt) return true
         if (isStrictPenaltyFocusActive) return false
         if (!isNormalFocusActive) return true
@@ -118,6 +138,8 @@ object FocusEnforcer {
         isBackupSafAllowed: Boolean = false
     ): Boolean {
         if (pkg.isNullOrBlank()) return false
+        val isSettingsLockedPkg = SystemExemptions.isFocusLockedSettingsPackagePure(pkg, emptySet(), ownPackage)
+        if (isSettingsLockedPkg && (isStrictPenaltyFocusActive || isNormalFocusActive)) return true
         if (!isStrictPenaltyFocusActive && isBackupSafAllowed) return false
         val sysExempt = if (isStrictPenaltyFocusActive) {
             OemPackageResolver.isStage4FocusExemptPackagePure(
@@ -141,7 +163,8 @@ object FocusEnforcer {
             isStrictPenaltyFocusActive = isStrictPenaltyFocusActive,
             isNormalFocusActive = isNormalFocusActive,
             allowedUserPackages = allowedUserPackages,
-            isSystemExempt = false
+            isSystemExempt = false,
+            isFocusLockedSettingsPkg = isSettingsLockedPkg
         )
     }
 
@@ -184,7 +207,8 @@ object FocusEnforcer {
             isStrictPenaltyFocusActive = isPenaltyFocusActive,
             isNormalFocusActive = isNormalFocusActive,
             allowedUserPackages = allowedUserPackages,
-            isSystemExempt = false
+            isSystemExempt = false,
+            isFocusLockedSettingsPkg = SystemExemptions.isFocusLockedSettingsPackage(context, pkg)
         )
     }
 
@@ -248,7 +272,8 @@ object FocusEnforcer {
                             isStrictPenaltyFocusActive = isPenaltyFocusActive,
                             isNormalFocusActive = isNormalFocusActive,
                             allowedUserPackages = allowedUserPackages,
-                            isSystemExempt = false
+                            isSystemExempt = false,
+                            isFocusLockedSettingsPkg = SystemExemptions.isFocusLockedSettingsPackage(service, candidate)
                         )
                 }
 
@@ -265,7 +290,12 @@ object FocusEnforcer {
                         runCatching { service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME) }
                         runCatching { scheduleVerifyKick(candidatePkg) }
                         if (shouldTriggerVivoPlayStoreSettingsLock(isVivoOrIqooDevice(), true, candidatePkg)) {
-                            runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(service) }
+                            runCatching {
+                                AccessibilityPenaltyController.activateSettingsLock15Min(
+                                    context = service,
+                                    minDurationMs = getActiveFocusRemainingMs(service)
+                                )
+                            }
                         }
 
                         val isDuplicate = (candidatePkg == lastEnforcedPackage && nowElapsed - lastEnforcedElapsedMs < 250L)
@@ -389,7 +419,8 @@ object FocusEnforcer {
                 isStrictPenaltyFocusActive = isPenaltyFocusActive,
                 isNormalFocusActive = isManualFocus || activeSchedule != null || activePrayer != null,
                 allowedUserPackages = allowedUserPackages,
-                isSystemExempt = isExempt
+                isSystemExempt = isExempt,
+                isFocusLockedSettingsPkg = SystemExemptions.isFocusLockedSettingsPackage(service, foregroundPkg)
             )
         ) {
             return false
@@ -441,7 +472,12 @@ object FocusEnforcer {
         // Set grace period and dispatch GLOBAL_ACTION_HOME via live foregroundPkg (never raw CATEGORY_HOME)
         SystemExemptions.lastFocusHomeKickElapsedMs = SystemClock.elapsedRealtime()
         if (shouldTriggerVivoPlayStoreSettingsLock(isVivoOrIqooDevice(), true, foregroundPkg)) {
-            runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(service) }
+            runCatching {
+                AccessibilityPenaltyController.activateSettingsLock15Min(
+                    context = service,
+                    minDurationMs = getActiveFocusRemainingMs(service)
+                )
+            }
         }
         TamperKickDispatcher.dispatchKick(
             service = service,
@@ -502,7 +538,8 @@ object FocusEnforcer {
                 isStrictPenaltyFocusActive = isPenaltyFocusActive,
                 isNormalFocusActive = isManualFocus || activeSchedule != null || activePrayer != null,
                 allowedUserPackages = allowedUserPackages,
-                isSystemExempt = isExempt
+                isSystemExempt = isExempt,
+                isFocusLockedSettingsPkg = SystemExemptions.isFocusLockedSettingsPackage(context, topPkg)
             )
         ) {
             return false

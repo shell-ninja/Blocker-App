@@ -414,10 +414,12 @@ data class SiteUsageLimit(
     val dailyLimitMinutes: Int,
     val usedSecondsToday: Long = 0L,
     val lastResetDate: String = "",
-    val createdAt: Long = 0L
+    val createdAt: Long = 0L,
+    val pendingDeleteAtMillis: Long? = null
 ) {
     val limitSeconds: Long get() = dailyLimitMinutes.coerceAtLeast(1) * 60L
     val isBlockedToday: Boolean get() = usedSecondsToday >= limitSeconds
+    val isPendingDelete: Boolean get() = pendingDeleteAtMillis != null && pendingDeleteAtMillis > 0L
 }
 
 object BlockerStore {
@@ -929,7 +931,8 @@ object BlockerStore {
 
     val DEFAULT_FOCUS_APPS = setOf("com.whatsapp", "com.facebook.orca", "com.google.android.apps.translate")
     fun focusApps(c: Context): Set<String> =
-        prefs(c).getStringSet("focus_apps", DEFAULT_FOCUS_APPS)?.toSet() ?: DEFAULT_FOCUS_APPS
+        (prefs(c).getStringSet("focus_apps", DEFAULT_FOCUS_APPS)?.toSet() ?: DEFAULT_FOCUS_APPS)
+            .filterNotTo(LinkedHashSet()) { SystemExemptions.isFocusLockedSettingsPackagePure(it) }
 
     // ---- Focus mode: a one-off countdown (focus_end_time_millis / focus_until) plus any number of named daily schedules ----
     const val KEY_FOCUS_END_TIME_MILLIS = "focus_end_time_millis"
@@ -1680,6 +1683,7 @@ object BlockerStore {
     // ---------- Custom URL Daily Usage Limits ----------
 
     private const val KEY_SITE_USAGE_LIMITS = "site_usage_limits_json"
+    const val SITE_LIMIT_DELETE_DELAY_MS = 24L * 60L * 60L * 1000L
 
     fun todayLocalDateString(): String =
         java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
@@ -1728,7 +1732,7 @@ object BlockerStore {
     }
 
     @Synchronized
-    fun getSiteUsageLimits(c: Context): List<SiteUsageLimit> {
+    fun getSiteUsageLimits(c: Context, nowEpochMs: Long = System.currentTimeMillis()): List<SiteUsageLimit> {
         val today = todayLocalDateString()
         val raw = prefs(c).getString(KEY_SITE_USAGE_LIMITS, "[]") ?: "[]"
         val out = mutableListOf<SiteUsageLimit>()
@@ -1739,6 +1743,15 @@ object BlockerStore {
                 val obj = arr.optJSONObject(i) ?: continue
                 val pattern = normalizeSiteLimitPattern(obj.optString("pattern", ""))
                 if (pattern.isEmpty()) continue
+                val pendingDel = if (obj.has("pendingDeleteAtMillis") && !obj.isNull("pendingDeleteAtMillis")) {
+                    obj.optLong("pendingDeleteAtMillis", -1L).takeIf { it > 0L }
+                } else {
+                    null
+                }
+                if (pendingDel != null && nowEpochMs >= pendingDel) {
+                    needsSave = true
+                    continue
+                }
                 val limitMin = obj.optInt("dailyLimitMinutes", 1).coerceIn(1, 1440)
                 val storedDate = obj.optString("lastResetDate", "")
                 val usedSec = if (storedDate == today) {
@@ -1754,7 +1767,8 @@ object BlockerStore {
                         dailyLimitMinutes = limitMin,
                         usedSecondsToday = usedSec,
                         lastResetDate = today,
-                        createdAt = createdAt
+                        createdAt = createdAt,
+                        pendingDeleteAtMillis = pendingDel
                     )
                 )
             }
@@ -1778,6 +1792,9 @@ object BlockerStore {
                         put("usedSecondsToday", l.usedSecondsToday.coerceAtLeast(0L))
                         put("lastResetDate", l.lastResetDate.ifBlank { todayLocalDateString() })
                         put("createdAt", l.createdAt)
+                        if (l.pendingDeleteAtMillis != null && l.pendingDeleteAtMillis > 0L) {
+                            put("pendingDeleteAtMillis", l.pendingDeleteAtMillis)
+                        }
                     }
                 )
             }
@@ -1822,6 +1839,38 @@ object BlockerStore {
         val sorted = current.sortedByDescending { it.createdAt }
         saveSiteUsageLimits(c, sorted)
         return SiteLimitMutationResult.ADDED to sorted
+    }
+
+    @Synchronized
+    fun requestDeleteSiteUsageLimit(
+        c: Context,
+        pattern: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): List<SiteUsageLimit> {
+        val norm = normalizeSiteLimitPattern(pattern)
+        val current = getSiteUsageLimits(c, nowEpochMs).map {
+            if (it.pattern == norm && it.pendingDeleteAtMillis == null) {
+                it.copy(pendingDeleteAtMillis = nowEpochMs + SITE_LIMIT_DELETE_DELAY_MS)
+            } else {
+                it
+            }
+        }
+        saveSiteUsageLimits(c, current)
+        return current
+    }
+
+    @Synchronized
+    fun cancelDeleteSiteUsageLimit(c: Context, pattern: String): List<SiteUsageLimit> {
+        val norm = normalizeSiteLimitPattern(pattern)
+        val current = getSiteUsageLimits(c).map {
+            if (it.pattern == norm) {
+                it.copy(pendingDeleteAtMillis = null)
+            } else {
+                it
+            }
+        }
+        saveSiteUsageLimits(c, current)
+        return current
     }
 
     @Synchronized

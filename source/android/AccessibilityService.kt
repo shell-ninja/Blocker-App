@@ -4208,8 +4208,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     return
                 }
             }
-            if (!isSettingsPkg(pkg) &&
-                FocusEnforcer.evaluateMainThreadFastPath(
+            if (FocusEnforcer.evaluateMainThreadFastPath(
                     service = this,
                     evPkg = evPkg,
                     cachedRootPkg = liveRootPkgCache,

@@ -1290,6 +1290,14 @@ class BlockerRepository(private val context: Context) {
         return result
     }
 
+    fun requestDeleteSiteUsageLimit(pattern: String) {
+        _siteUsageLimits.value = BlockerStore.requestDeleteSiteUsageLimit(appContext, pattern)
+    }
+
+    fun cancelDeleteSiteUsageLimit(pattern: String) {
+        _siteUsageLimits.value = BlockerStore.cancelDeleteSiteUsageLimit(appContext, pattern)
+    }
+
     fun addKeyword(keyword: String) {
         val clean = keyword.trim().lowercase()
         if (clean.isEmpty()) return
@@ -1632,6 +1640,9 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun addSchedule(label: String, startMin: Int, endMin: Int, allowedApps: Set<String> = emptySet(), daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)) {
+        val filteredAllowed = allowedApps.filterNotTo(LinkedHashSet()) {
+            com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, it)
+        }
         val current = BlockerStore.schedules(appContext).toMutableList()
         val nowMs = System.currentTimeMillis()
         var id = "sched_$nowMs"
@@ -1640,7 +1651,7 @@ class BlockerRepository(private val context: Context) {
             id = "sched_${nowMs}_$suffix"
             suffix++
         }
-        current.add(FocusSchedule(id = id, label = label.ifBlank { "Focus Window" }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = true, allowedApps = allowedApps, allowedPackages = allowedApps, daysOfWeek = daysOfWeek))
+        current.add(FocusSchedule(id = id, label = label.ifBlank { "Focus Window" }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = true, allowedApps = filteredAllowed, allowedPackages = filteredAllowed, daysOfWeek = daysOfWeek))
         BlockerStore.putSchedules(appContext, current)
         refreshFocusAndStudy()
     }
@@ -1664,8 +1675,11 @@ class BlockerRepository(private val context: Context) {
             refreshFocusAndStudy()
             return
         }
+        val filteredAllowed = allowedApps.filterNotTo(LinkedHashSet()) {
+            com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, it)
+        }
         val updated = current.map {
-            if (it.id == id) it.copy(label = label.ifBlank { it.label }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = enabled, allowedApps = allowedApps, allowedPackages = allowedApps, daysOfWeek = daysOfWeek) else it
+            if (it.id == id) it.copy(label = label.ifBlank { it.label }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = enabled, allowedApps = filteredAllowed, allowedPackages = filteredAllowed, daysOfWeek = daysOfWeek) else it
         }
         BlockerStore.putSchedules(appContext, updated)
         com.blocker.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
@@ -1847,6 +1861,9 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun toggleAllowedFocusApp(pkg: String) {
+        if (com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, pkg)) {
+            return
+        }
         val current = BlockerStore.focusApps(appContext).toMutableSet()
         val isCurrentlyAllowed = current.contains(pkg)
         val isFocusRunning = isFocusCurrentlyLocked()
@@ -1895,6 +1912,9 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun toggleScheduleAllowedApp(scheduleId: String, pkg: String) {
+        if (com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, pkg)) {
+            return
+        }
         val currentSchedules = BlockerStore.schedules(appContext)
         val sched = currentSchedules.find { it.id == scheduleId } ?: return
         val currentApps = sched.allowedApps.toMutableSet()

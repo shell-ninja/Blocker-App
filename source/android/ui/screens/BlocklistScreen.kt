@@ -29,6 +29,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.blocker.BlockerStore
 import com.blocker.SiteLimitMutationResult
+import com.blocker.SiteUsageLimit
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.components.*
 import com.blocker.ui.theme.*
@@ -62,6 +63,8 @@ fun BlocklistScreen(
     var limitUrlInput by remember { mutableStateOf("") }
     var limitMinutesInput by remember { mutableStateOf("30") }
     var limitError by remember { mutableStateOf<String?>(null) }
+    var pendingDeleteConfirmTarget by remember { mutableStateOf<SiteUsageLimit?>(null) }
+    var nowEpochTickMs by remember { mutableStateOf(System.currentTimeMillis()) }
     var testInput by remember { mutableStateOf("") }
     var testResult by remember { mutableStateOf<String?>(null) }
 
@@ -75,6 +78,18 @@ fun BlocklistScreen(
         }
         lifecycleOwner.lifecycle.addObserver(observer)
         onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(siteUsageLimits) {
+        val hasPendingDelete = siteUsageLimits.any { it.isPendingDelete }
+        while (hasPendingDelete) {
+            val now = System.currentTimeMillis()
+            nowEpochTickMs = now
+            if (siteUsageLimits.any { val d = it.pendingDeleteAtMillis; d != null && now >= d }) {
+                repo.refreshSiteUsageLimits()
+            }
+            delay(1_000L)
+        }
     }
 
     Column(
@@ -413,7 +428,19 @@ fun BlocklistScreen(
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                LaunchedEffect(siteUsageLimits) {
+        val hasPendingDelete = siteUsageLimits.any { it.isPendingDelete }
+        while (hasPendingDelete) {
+            val now = System.currentTimeMillis()
+            nowEpochTickMs = now
+            if (siteUsageLimits.any { val d = it.pendingDeleteAtMillis; d != null && now >= d }) {
+                repo.refreshSiteUsageLimits()
+            }
+            delay(1_000L)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     activeList.forEach { item ->
                         Row(
                             modifier = Modifier
@@ -618,11 +645,35 @@ fun BlocklistScreen(
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                LaunchedEffect(siteUsageLimits) {
+        val hasPendingDelete = siteUsageLimits.any { it.isPendingDelete }
+        while (hasPendingDelete) {
+            val now = System.currentTimeMillis()
+            nowEpochTickMs = now
+            if (siteUsageLimits.any { val d = it.pendingDeleteAtMillis; d != null && now >= d }) {
+                repo.refreshSiteUsageLimits()
+            }
+            delay(1_000L)
+        }
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     siteUsageLimits.forEach { limit ->
                         val usedMin = (limit.usedSecondsToday / 60L).toInt()
                         val progress = (limit.usedSecondsToday.toFloat() / limit.limitSeconds.toFloat()).coerceIn(0f, 1f)
-                        Column(
+                        LaunchedEffect(siteUsageLimits) {
+        val hasPendingDelete = siteUsageLimits.any { it.isPendingDelete }
+        while (hasPendingDelete) {
+            val now = System.currentTimeMillis()
+            nowEpochTickMs = now
+            if (siteUsageLimits.any { val d = it.pendingDeleteAtMillis; d != null && now >= d }) {
+                repo.refreshSiteUsageLimits()
+            }
+            delay(1_000L)
+        }
+    }
+
+    Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clip(RoundedCornerShape(12.dp))
@@ -680,24 +731,85 @@ fun BlocklistScreen(
                                     fontSize = 11.5.sp
                                 )
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    Icon(
-                                        imageVector = CyberIcons.Lock,
-                                        contentDescription = "Timer locked",
-                                        tint = NordicColors.TextSecondary.copy(alpha = 0.65f),
-                                        modifier = Modifier.size(14.dp)
-                                    )
-                                    Text(
-                                        text = "Locked",
-                                        color = NordicColors.TextSecondary.copy(alpha = 0.65f),
-                                        fontSize = 10.5.sp,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
+                                    val deleteTarget = limit.pendingDeleteAtMillis
+                                    if (deleteTarget != null && deleteTarget > 0L) {
+                                        val remMs = (deleteTarget - nowEpochTickMs).coerceAtLeast(0L)
+                                        val totalMin = remMs / 60_000L
+                                        val hrs = totalMin / 60L
+                                        val mins = totalMin % 60L
+                                        val label = if (hrs > 0L) "Deletes in ${hrs}h ${mins}m" else "Deletes in ${mins}m"
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(Color(0xFF3E2918))
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = label,
+                                                color = Color(0xFFFFB86C),
+                                                fontSize = 10.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                        ClayPill(
+                                            label = "Cancel",
+                                            tone = ClayPillTone.NEUTRAL,
+                                            small = true,
+                                            onClick = { repo.cancelDeleteSiteUsageLimit(limit.pattern) }
+                                        )
+                                    } else {
+                                        Icon(
+                                            imageVector = CyberIcons.Lock,
+                                            contentDescription = "Timer locked",
+                                            tint = NordicColors.TextSecondary.copy(alpha = 0.65f),
+                                            modifier = Modifier.size(14.dp)
+                                        )
+                                        Text(
+                                            text = "Locked",
+                                            color = NordicColors.TextSecondary.copy(alpha = 0.65f),
+                                            fontSize = 10.5.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Icon(
+                                            imageVector = CyberIcons.Delete,
+                                            contentDescription = "Schedule 24h delete",
+                                            tint = NordicColors.AlertMuted,
+                                            modifier = Modifier
+                                                .size(17.dp)
+                                                .clickable { pendingDeleteConfirmTarget = limit }
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
+
+        val confirmDel = pendingDeleteConfirmTarget
+        if (confirmDel != null) {
+            AlertDialog(
+                onDismissRequest = { pendingDeleteConfirmTarget = null },
+                containerColor = Color(0xFF1A1728),
+                title = { Text("Delete Site Limit?", color = NordicColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
+                text = {
+                    Text(
+                        text = "Deleting ${confirmDel.pattern} starts a 24-hour waiting period. The daily limit remains active and enforced until the countdown finishes.",
+                        color = NordicColors.TextSecondary,
+                        fontSize = 12.5.sp
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        repo.requestDeleteSiteUsageLimit(confirmDel.pattern)
+                        pendingDeleteConfirmTarget = null
+                    }) { Text("Start 24h Delete", color = NordicColors.AlertMuted, fontWeight = FontWeight.Bold) }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDeleteConfirmTarget = null }) { Text("Cancel", color = NordicColors.TextSecondary) }
+                }
+            )
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -845,6 +957,7 @@ private fun WebShieldRow(
     onCheckedChange: (Boolean) -> Unit
 ) {
     val isPending = pendingUnlockUntil > 0L
+
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier.fillMaxWidth(),

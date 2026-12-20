@@ -58,6 +58,10 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 - **Custom URL Daily Usage Limits (`SiteUsageLimit` & `BlocklistScreen`):**
   - Added a **Site Usage Limits** card on the **Web** page to cap daily browsing time on specific domains or paths (e.g., `wikipedia.org`, `reddit.com/r/linux`) with `15m` / `30m` / `1h` presets, live progress bars, `Active` / `Blocked Today` badges, and automatic midnight reset.
   - Tracks active browser viewing time via `SystemClock.elapsedRealtime()` (pausing and flushing on navigation, app switch, or screen-off) with scheme-less subdomain matching (`wikipedia.org` matches `en.wikipedia.org` and `en.m.wikipedia.org`), locks active timers against editing/deletion/duplicate-subdomain bypass, and blocks the site for the rest of the day once the limit is reached.
+  - Added a persisted **24-hour timed delete** button (with confirmation dialog, live `Deletes in Xh Ym` countdown, **Cancel** action, and automatic removal on expiry) while keeping the limit enforced during the countdown.
+- **Unconditional System Settings Lock During Focus Mode:**
+  - Hard-locks `com.android.settings` (and Vivo/iQOO settings/permission packages) across both `BlockerAccessibilityService` and `UsageStatsManager` fallback during **any** active Focus Mode session, ignoring user allowlist exclusions and marking Settings as **System Locked** in the Focus Mode app pickers.
+  - Preserves the Vivo/iQOO Play Store guard (`maxOf(focusEndTimeMillis, now + 15m)` Settings lock + `AccessibilityAutoRestoreWatchdog`) and `EMERGENCY_AND_COMMS_ALLOWLIST` (Phone, Dialer, Contacts, InCallUI, SOS).
 
 ---
 
