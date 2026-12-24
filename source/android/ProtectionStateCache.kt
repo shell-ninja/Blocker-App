@@ -54,6 +54,12 @@ object ProtectionStateCache {
 
     fun ensureLoaded(context: Context) {
         if (loaded) return
+        if (!DirectBootState.isUserUnlocked(context)) {
+            val dp = DirectBootState.load(context)
+            hasCompletedPermissions = dp.protectionEnabled
+            isProtectionActive = dp.protectionEnabled
+            return
+        }
         synchronized(lock) {
             if (loaded) return
             val gp = guardPrefs(context)
@@ -151,6 +157,7 @@ object ProtectionStateCache {
                 .putBoolean("active", active)
                 .commit()
         }
+        DirectBootState.updateProtectionEnabled(context, active)
         if (!active) {
             runCatching { AccessibilityPenaltyController.clearAll(context) }
         }

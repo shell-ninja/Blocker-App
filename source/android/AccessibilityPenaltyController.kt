@@ -483,6 +483,7 @@ object AccessibilityPenaltyController {
             nowElapsedMs = nowElapsedMs
         )
         if (outcome == PenaltyOutcome.ACTIVATE_STRICT_FOCUS_1H) {
+            DirectBootState.updateStrictModeEnabled(appCtx, true)
             syncStage4LockoutNotification(appCtx, forceUpdate = true, nowElapsedMs = nowElapsedMs)
         }
         return outcome
@@ -520,6 +521,7 @@ object AccessibilityPenaltyController {
         } else {
             syncStage4LockoutNotification(appCtx, forceUpdate = false, nowElapsedMs = nowElapsedMs)
         }
+        DirectBootState.updateStrictModeEnabled(appCtx, state.penaltyFocusEndElapsedMs > nowElapsedMs)
         return state
     }
 

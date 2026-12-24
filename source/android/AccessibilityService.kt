@@ -760,6 +760,20 @@ class BlockerAccessibilityService : AccessibilityService() {
                     blockSiteForDailyLimit(bPkg, matched)
                     return
                 }
+                if (BlockerStore.shouldTriggerHalfwayToast(matched, totalUsed)) {
+                    val flush = activeSiteLimitPendingFlushSec
+                    activeSiteLimitPendingFlushSec = 0L
+                    if (flush > 0L) {
+                        BlockerStore.addSiteUsageSeconds(this@BlockerAccessibilityService, pattern, flush)
+                    }
+                    BlockerStore.markSiteUsageHalfwayNotified(this@BlockerAccessibilityService, pattern)
+                    val remainingSec = (matched.limitSeconds - totalUsed).coerceAtLeast(1L)
+                    SiteLimitHalfwayToastOverlay.show(
+                        service = this@BlockerAccessibilityService,
+                        pattern = matched.pattern,
+                        remainingFormatted = BlockerStore.formatHalfwayRemainingTime(remainingSec)
+                    )
+                }
                 if (activeSiteLimitPendingFlushSec >= 10L) {
                     val flush = activeSiteLimitPendingFlushSec
                     activeSiteLimitPendingFlushSec = 0L
@@ -1587,6 +1601,12 @@ class BlockerAccessibilityService : AccessibilityService() {
                     isScreenInteractive = true
                     fgStartTime = SystemClock.elapsedRealtime()
                 }
+                Intent.ACTION_USER_UNLOCKED -> {
+                    isScreenInteractive = true
+                    engineScope.launch(Dispatchers.IO) {
+                        loadUnlockedProtectionEnginesAsync()
+                    }
+                }
                 Intent.ACTION_USER_PRESENT -> {
                     isScreenInteractive = true
                     pendingStrikeLockRunnable?.let { main.removeCallbacks(it) }
@@ -1813,63 +1833,13 @@ class BlockerAccessibilityService : AccessibilityService() {
             isServiceConnected = true
             lastConnectedElapsedMs = SystemClock.elapsedRealtime()
             hasExitedSettingsSinceConnect = false
+            val bootState = DirectBootState.load(this)
+            isProtectionActive = bootState.protectionEnabled
             AccessibilityAutoRestoreWatchdog.onServiceConnected(this)
             keyguardManager = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
-            val pendingA11yReturn = PermissionAutoReturnMonitor.consumeIfWaitingFor(PermissionType.ACCESSIBILITY)
-            MonotonicClockGuard.onBootCompleted(this)
-            com.blocker.data.EncryptedBlocklistLoader.initAsync(this)
-            com.blocker.data.AdultAppBlockEngine.initAsync(this)
-            com.blocker.engine.tamper.AccessibilityPauseController.cancelExpiryAlarm(this)
-            val snap = com.blocker.engine.tamper.AccessibilityPauseState.load(this)
-            if (!snap.isPausedNow()) {
-                com.blocker.engine.tamper.AccessibilityPauseState.clearAllOnAccessibilityReconnected(this)
-            }
-            ProtectionStateCache.ensureLoaded(this)
-            isProtectionActive = ProtectionStateCache.isProtectionActiveNow(this)
-            com.blocker.engine.tamper.AccessibilityPauseGuardService.stop(this)
-            SystemExemptions.init(this)
-            runCatching {
-                val notif = buildQuietOngoingNotification()
-                if (Build.VERSION.SDK_INT >= 34) {
-                    startForeground(
-                        1001,
-                        notif,
-                        ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-                    )
-                } else {
-                    startForeground(1001, notif)
-                }
-            }
-            runCatching {
-                val originalHandler = Thread.getDefaultUncaughtExceptionHandler()
-                Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-                    Log.e(TAG, "Uncaught exception on thread ${thread.name}", throwable)
-                    runCatching { BlockerForegroundService.start(this) }
-                    originalHandler?.uncaughtException(thread, throwable)
-                }
-            }
-            BlockerForegroundService.start(this)
-            runCatching {
-                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-                nm?.cancel(BlockerStore.NOTIFICATION_ID_BANKING_MODE)
-                BlockerStore.setBankingMode(this, false)
-            }
-            DeviceOwnerHelper.enforceDisallowSafeBoot(this)
-            DeviceOwnerController.applyMaxLockdown(this)
-            loadAppIdentity()
-            engineScope.launch {
-                for (req in scanChannel) {
-                    runCatching {
-                        processScanRequest(req)
-                    }
-                }
-            }
-            BlockerStore.seedDefaultApps(this)   // default app blocks work even before Blocker's own UI is ever opened
-            BlockerStore.seedDefaultKeywordsMigration(this)
-            refreshLauncherPackages()
-            refreshImePackages()
-            neverBlock = neverBlock + launcherPackages() + cameraPackages()
-            reload()
+            powerManager = getSystemService(Context.POWER_SERVICE) as? PowerManager
+
+            // Arm Settings/App Info/PackageInstaller tamper guard FIRST with zero blocking disk I/O
             runCatching {
                 val info = serviceInfo ?: AccessibilityServiceInfo()
                 info.notificationTimeout = 50L
@@ -1883,20 +1853,106 @@ class BlockerAccessibilityService : AccessibilityService() {
                 info.flags = AccessibilityServiceInfo.DEFAULT or
                     AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
                     AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
-                info.packageNames = null // Global monitoring across all packages
+                info.packageNames = null
                 serviceInfo = info
             }
-            OverlayHudManager.init(this)
-            TamperShieldManager.init(this)
-            BlockerStore.prefs(this).registerOnSharedPreferenceChangeListener(prefListener)
+
+            engineScope.launch {
+                for (req in scanChannel) {
+                    runCatching {
+                        processScanRequest(req)
+                    }
+                }
+            }
+
             runCatching {
                 val filter = IntentFilter().apply {
                     addAction(Intent.ACTION_SCREEN_OFF)
                     addAction(Intent.ACTION_SCREEN_ON)
                     addAction(Intent.ACTION_USER_PRESENT)
+                    addAction(Intent.ACTION_USER_UNLOCKED)
                 }
                 registerReceiver(screenReceiver, filter)
             }
+
+            engineScope.launch(Dispatchers.IO) {
+                loadUnlockedProtectionEnginesAsync()
+            }
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error in onServiceConnected", t)
+        }
+    }
+
+    private fun loadUnlockedProtectionEnginesAsync() {
+        if (!DirectBootState.isUserUnlocked(this)) return
+        runCatching {
+            val pendingA11yReturn = PermissionAutoReturnMonitor.consumeIfWaitingFor(PermissionType.ACCESSIBILITY)
+            MonotonicClockGuard.onBootCompleted(this)
+            com.blocker.data.EncryptedBlocklistLoader.initAsync(this)
+            com.blocker.data.AdultAppBlockEngine.initAsync(this)
+            com.blocker.engine.tamper.AccessibilityPauseController.cancelExpiryAlarm(this)
+            val snap = com.blocker.engine.tamper.AccessibilityPauseState.load(this)
+            if (!snap.isPausedNow()) {
+                com.blocker.engine.tamper.AccessibilityPauseState.clearAllOnAccessibilityReconnected(this)
+            }
+            ProtectionStateCache.ensureLoaded(this)
+            isProtectionActive = ProtectionStateCache.isProtectionActiveNow(this)
+            com.blocker.engine.tamper.AccessibilityPauseGuardService.stop(this)
+            SystemExemptions.init(this)
+            DirectBootState.syncFromCredentialProtected(this)
+
+            main.post {
+                runCatching {
+                    val notif = buildQuietOngoingNotification()
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        startForeground(
+                            1001,
+                            notif,
+                            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+                        )
+                    } else {
+                        startForeground(1001, notif)
+                    }
+                }
+                runCatching {
+                    val originalHandler = Thread.getDefaultUncaughtExceptionHandler()
+                    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+                        Log.e(TAG, "Uncaught exception on thread ${thread.name}", throwable)
+                        runCatching { BlockerForegroundService.start(this@BlockerAccessibilityService) }
+                        originalHandler?.uncaughtException(thread, throwable)
+                    }
+                }
+                BlockerForegroundService.start(this@BlockerAccessibilityService)
+                OverlayHudManager.init(this@BlockerAccessibilityService)
+                TamperShieldManager.init(this@BlockerAccessibilityService)
+                BlockerStore.prefs(this@BlockerAccessibilityService).registerOnSharedPreferenceChangeListener(prefListener)
+                tamperObserver?.unregister()
+                tamperObserver = SystemSettingsTamperObserver(applicationContext, main).also {
+                    it.register()
+                    it.evaluateNow(fromStartupOrUnlock = true)
+                }
+                enforceAdbOff(notify = false, forceWrite = true)
+                main.post(appLimitWatchdog)
+                main.post(appBlockWatchdog)
+                if (pendingA11yReturn != null) {
+                    PermissionAutoReturnMonitor.launchReturnToBlocker(this@BlockerAccessibilityService, pendingA11yReturn)
+                }
+            }
+
+            runCatching {
+                val nm = getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+                nm?.cancel(BlockerStore.NOTIFICATION_ID_BANKING_MODE)
+                BlockerStore.setBankingMode(this, false)
+            }
+            DeviceOwnerHelper.enforceDisallowSafeBoot(this)
+            DeviceOwnerController.applyMaxLockdown(this)
+            loadAppIdentity()
+            BlockerStore.seedDefaultApps(this)
+            BlockerStore.seedDefaultKeywordsMigration(this)
+            refreshLauncherPackages()
+            refreshImePackages()
+            neverBlock = neverBlock + launcherPackages() + cameraPackages()
+            reload()
             runCatching {
                 val pkgFilter = IntentFilter().apply {
                     addAction(Intent.ACTION_PACKAGE_ADDED)
@@ -1907,20 +1963,9 @@ class BlockerAccessibilityService : AccessibilityService() {
                 registerReceiver(packageChangeReceiver, pkgFilter)
             }
             BrowserRegistry.refresh(this)
-            tamperObserver?.unregister()
-            tamperObserver = SystemSettingsTamperObserver(applicationContext, main).also {
-                it.register()
-                it.evaluateNow(fromStartupOrUnlock = true)
-            }
-            enforceAdbOff(notify = false, forceWrite = true)
             com.blocker.data.MappedBlocklistEngine.load(this)
-            main.post(appLimitWatchdog)
-            main.post(appBlockWatchdog)
-            if (pendingA11yReturn != null) {
-                PermissionAutoReturnMonitor.launchReturnToBlocker(this, pendingA11yReturn)
-            }
-        } catch (t: Throwable) {
-            Log.e(TAG, "Error in onServiceConnected", t)
+        }.onFailure { t ->
+            Log.e(TAG, "Error in loadUnlockedProtectionEnginesAsync", t)
         }
     }
 
@@ -1952,6 +1997,8 @@ class BlockerAccessibilityService : AccessibilityService() {
                 appInfoBg = null
                 appInfoLoopRunning = false
             }
+            stopAndFlushSiteUsageLimit()
+            SiteLimitHalfwayToastOverlay.cleanup()
             BlockedFullPageOverlay.dismissImmediately()
             BlockedFullPageOverlay.cleanup()
             TamperCurtainOverlay.dismissImmediately(this)
@@ -1971,6 +2018,8 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     override fun onInterrupt() {
         try {
+            stopAndFlushSiteUsageLimit()
+            SiteLimitHalfwayToastOverlay.dismissImmediately()
             AccessibilityToggleMuteOverlay.hide()
             TamperCurtainOverlay.dismissImmediately(this)
             AccessibilityKickCurtain.dismissImmediately()
@@ -3956,6 +4005,9 @@ class BlockerAccessibilityService : AccessibilityService() {
     private var hasExitedSettingsSinceConnect: Boolean = false
 
     private fun isTamperEngineArmedNow(): Boolean {
+        if (!DirectBootState.isUserUnlocked(this)) {
+            return DirectBootState.load(this).protectionEnabled
+        }
         val isSetupComplete = ProtectionStateCache.hasCompletedPermissionsNow(this)
         val isProtActive = ProtectionStateCache.isProtectionActiveNow(this)
         val nowElapsed = SystemClock.elapsedRealtime()
@@ -4003,6 +4055,22 @@ class BlockerAccessibilityService : AccessibilityService() {
                 AccessibilityToggleMuteOverlay.hide()
                 AccessibilityKickCurtain.dismissImmediately()
                 BlockedFullPageOverlay.dismissImmediately()
+                return
+            }
+
+            if (!DirectBootState.isUserUnlocked(this)) {
+                val bootSnap = DirectBootState.load(this)
+                if (!bootSnap.protectionEnabled) return
+                val evPkgDirect = ev.packageName?.toString().orEmpty()
+                if (evPkgDirect.isNotEmpty() &&
+                    (ev.eventType == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED ||
+                        ev.eventType == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED ||
+                        ev.eventType == AccessibilityEvent.TYPE_VIEW_CLICKED)
+                ) {
+                    val evClsDirect = ev.className?.toString().orEmpty()
+                    val txtDirect = ev.text.joinToString(" ").take(512)
+                    evaluatePriorityTamperSync(ev, evPkgDirect, evClsDirect, txtDirect)
+                }
                 return
             }
 

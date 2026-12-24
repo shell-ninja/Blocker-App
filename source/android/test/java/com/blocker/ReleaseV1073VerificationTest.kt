@@ -46,13 +46,14 @@ class ReleaseV1073VerificationTest {
                 textLower = "uninstall blocker"
             )
         )
-        assertFalse(
+        // Post-boot tamper engine stays armed immediately (no 20s post-boot loophole) once setup is complete
+        assertTrue(
             ScopedTamperGuard.isTamperEngineArmedPure(
                 isSetupComplete = true,
                 isProtectionActive = true,
                 hasExitedSettingsSinceConnect = true,
                 elapsedSinceConnectMs = 25_000L,
-                elapsedRealtimeMs = 15_000L
+                elapsedRealtimeMs = 5_000L
             )
         )
     }
@@ -182,5 +183,22 @@ class ReleaseV1073VerificationTest {
                 allowedUserPackages = allowedWithSettings
             )
         )
+    }
+
+    @Test
+    fun halfwayToastTriggersOnceAtHalfLimitAndNotAtFullLimit() {
+        val oneMin = SiteUsageLimit(
+            pattern = "wikipedia.org",
+            dailyLimitMinutes = 1,
+            usedSecondsToday = 29L,
+            halfwayNotifiedToday = false
+        )
+        assertFalse(BlockerStore.shouldTriggerHalfwayToast(oneMin, 29L))
+        assertTrue(BlockerStore.shouldTriggerHalfwayToast(oneMin, 30L))
+        assertFalse(BlockerStore.shouldTriggerHalfwayToast(oneMin, 60L))
+        assertFalse(BlockerStore.shouldTriggerHalfwayToast(oneMin.copy(halfwayNotifiedToday = true), 35L))
+        assertEquals("30s", BlockerStore.formatHalfwayRemainingTime(30L))
+        assertEquals("15m", BlockerStore.formatHalfwayRemainingTime(900L))
+        assertEquals("1h 30m", BlockerStore.formatHalfwayRemainingTime(5400L))
     }
 }

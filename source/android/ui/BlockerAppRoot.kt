@@ -1,9 +1,11 @@
 package com.blocker.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.annotation.DrawableRes
 import androidx.compose.animation.*
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -21,6 +23,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -30,6 +33,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import com.blocker.ProtectionRoutes
+import com.blocker.R
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.components.AccentGlassColors
 import com.blocker.ui.components.BrandTopBar
@@ -45,12 +49,12 @@ import com.blocker.ui.components.matteClayCushion
 import com.blocker.ui.screens.*
 import com.blocker.ui.theme.NordicColors
 
-enum class NavTab(val label: String, val icon: ImageVector) {
-    HOME("Home", CyberIcons.Home),
-    FOCUS("Focus", CyberIcons.Focus),
-    APPS("Apps", CyberIcons.Apps),
-    WEB("Web", CyberIcons.Web),
-    SETTINGS("Settings", CyberIcons.Settings)
+enum class NavTab(val label: String, val icon: ImageVector, @DrawableRes val iconRes: Int) {
+    HOME("Home", CyberIcons.Home, R.drawable.ic_nav_home_3d),
+    FOCUS("Focus", CyberIcons.Focus, R.drawable.ic_nav_focus_3d),
+    APPS("Apps", CyberIcons.Apps, R.drawable.ic_nav_apps_3d),
+    WEB("Web", CyberIcons.Web, R.drawable.ic_nav_web_3d),
+    SETTINGS("Settings", CyberIcons.Settings, R.drawable.ic_nav_settings_3d)
 }
 
 @Composable
@@ -390,11 +394,6 @@ fun CyberBottomNav(
         ) {
             NavTab.values().forEach { tab ->
                 val isSelected = selectedTab == tab
-                val iconTint by animateColorAsState(
-                    targetValue = if (isSelected) Color.White else Color(0xFF8C84B4),
-                    animationSpec = tween(180),
-                    label = "dock_icon_tint"
-                )
                 val labelColor by animateColorAsState(
                     targetValue = if (isSelected) Color(0xFFF5F3FF) else Color(0xFF8C84B4),
                     animationSpec = tween(180),
@@ -454,11 +453,12 @@ fun CyberBottomNav(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
+                            Image(
+                                painter = painterResource(id = tab.iconRes),
                                 contentDescription = tab.label,
-                                tint = iconTint,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer { alpha = 1.0f }
                             )
                         }
                     } else {
@@ -466,11 +466,12 @@ fun CyberBottomNav(
                             modifier = Modifier.size(width = pillWidth, height = 32.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Icon(
-                                imageVector = tab.icon,
+                            Image(
+                                painter = painterResource(id = tab.iconRes),
                                 contentDescription = tab.label,
-                                tint = iconTint,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier
+                                    .size(21.dp)
+                                    .graphicsLayer { alpha = 0.72f }
                             )
                         }
                     }

@@ -121,10 +121,9 @@ object ScopedTamperGuard {
         hasExitedSettingsSinceConnect: Boolean,
         elapsedSinceConnectMs: Long,
         postSetupGraceWindowMs: Long = POST_SETUP_GRACE_WINDOW_MS,
-        elapsedRealtimeMs: Long = POST_BOOT_GRACE_WINDOW_MS
+        @Suppress("UNUSED_PARAMETER") elapsedRealtimeMs: Long = POST_BOOT_GRACE_WINDOW_MS
     ): Boolean {
         if (!isSetupComplete || !isProtectionActive) return false
-        if (elapsedRealtimeMs < POST_BOOT_GRACE_WINDOW_MS) return false
         return hasExitedSettingsSinceConnect || elapsedSinceConnectMs >= postSetupGraceWindowMs
     }
 

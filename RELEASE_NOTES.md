@@ -6,7 +6,7 @@ This document contains release notes, changelogs, and notable changes for all re
 
 ## v1.0.7.3 (Current Release)
 
-**Release Date:** December 20, 2026  
+**Release Date:** December 24, 2026  
 **Version:** 1.0.7.3  
 **Build:** `versionCode`: `1007487` debug / `1107487` release (`versionName`: `"1.0.7.3"`)  
 **Release SHA-256:** `c78c94781641bbe13dc61dc02de0c2b8836cd18f67b6b465e0d2283f8fb694b0`
@@ -33,5 +33,13 @@ This document contains release notes, changelogs, and notable changes for all re
 - **Unconditional System Settings Lock During Focus Mode:**
   - Hard-locks `com.android.settings` (and Vivo/iQOO settings/permission packages) across both `BlockerAccessibilityService` and `UsageStatsManager` fallback during **any** active Focus Mode session, ignoring user allowlist exclusions and marking Settings as **System Locked** in the Focus Mode app pickers.
   - Preserves the Vivo/iQOO Play Store guard (`maxOf(focusEndTimeMillis, now + 15m)` Settings lock + `AccessibilityAutoRestoreWatchdog`) and `EMERGENCY_AND_COMMS_ALLOWLIST` (Phone, Dialer, Contacts, InCallUI, SOS).
+- **Halfway Notification Toast for Custom URL Limits (`SiteLimitHalfwayToastOverlay`):**
+  - Displays a non-blocking, auto-dismissing (`4s`) top-of-screen `TYPE_ACCESSIBILITY_OVERLAY` toast pill once per day when active browsing reaches 50% of a custom URL's daily limit (e.g., `"Halfway on wikipedia.org • 30s left today"`), resetting automatically at local midnight.
+- **Direct Boot Post-Reboot Protection & Thin Startup (`DirectBootState`, `BootReceiver`, `MainApplication`):**
+  - Added `android:directBootAware="true"` to `BlockerAccessibilityService`, `BootReceiver`, and `ProtectionWatchdogService` with a Device-Protected Storage mirror (`DirectBootState`) for minimal lock flags, safe `LOCKED_BOOT_COMPLETED` / `USER_UNLOCKED` / `BOOT_COMPLETED` handling, `ForegroundServiceStartNotAllowedException` guards, and thin cold-start initialization on `Dispatchers.IO`.
+  - Removed the 20-second post-boot suppression of verified Settings/Installer tamper checks (while keeping `com.android.systemui`, Keyguard, and screen-off ignored) and added a compact, dismissible **Background Reliability Warning** card in Settings with one-tap **Unrestricted Battery** and **OEM Autostart** actions.
+- **3D Clay Gradient Bottom Navigation & Email Support (`BlockerAppRoot`, `SettingsScreen`):**
+  - Replaced monochrome bottom navigation bar icons with crisp, un-tinted 24dp multi-stop 3D clay gradient `VectorDrawable` XMLs (`1.0f` active / `0.72f` inactive alpha).
+  - Replaced WhatsApp contact with **Email Support** (`shellninja.sh@gmail.com`), featuring a 3D clay coral-red envelope icon (`ic_mail_3d.xml`), pre-filled `ACTION_SENDTO` `mailto:` intent with device/Android/app version info, and safe clipboard fallback.
 
 ---

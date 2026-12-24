@@ -415,7 +415,8 @@ data class SiteUsageLimit(
     val usedSecondsToday: Long = 0L,
     val lastResetDate: String = "",
     val createdAt: Long = 0L,
-    val pendingDeleteAtMillis: Long? = null
+    val pendingDeleteAtMillis: Long? = null,
+    val halfwayNotifiedToday: Boolean = false
 ) {
     val limitSeconds: Long get() = dailyLimitMinutes.coerceAtLeast(1) * 60L
     val isBlockedToday: Boolean get() = usedSecondsToday >= limitSeconds
@@ -1101,6 +1102,7 @@ object BlockerStore {
             .putLong(KEY_FOCUS_END_TIME_MILLIS, endTimeMillis)
             .putLong("focus_until", endTimeMillis)
             .commit()
+        DirectBootState.updateFocusEndTimeMillis(c, endTimeMillis)
         updateIntegrityHmac(c)
         return endTimeMillis
     }
@@ -1111,7 +1113,15 @@ object BlockerStore {
             .putLong(KEY_FOCUS_END_TIME_MILLIS, 0L)
             .putLong("focus_until", 0L)
             .commit()
+        DirectBootState.updateFocusEndTimeMillis(c, 0L)
         updateIntegrityHmac(c)
+    }
+
+    fun isBatteryWarningDismissed(c: Context): Boolean =
+        prefs(c).getBoolean("battery_autostart_warning_dismissed", false)
+
+    fun setBatteryWarningDismissed(c: Context, dismissed: Boolean) {
+        prefs(c).edit().putBoolean("battery_autostart_warning_dismissed", dismissed).apply()
     }
 
     fun getAuthoritativeFocusEndTimeMillis(c: Context, nowMs: Long = System.currentTimeMillis()): Long {
@@ -1754,11 +1764,15 @@ object BlockerStore {
                 }
                 val limitMin = obj.optInt("dailyLimitMinutes", 1).coerceIn(1, 1440)
                 val storedDate = obj.optString("lastResetDate", "")
-                val usedSec = if (storedDate == today) {
-                    obj.optLong("usedSecondsToday", 0L).coerceAtLeast(0L)
+                val usedSec: Long
+                val halfwayNotified: Boolean
+                if (storedDate == today) {
+                    usedSec = obj.optLong("usedSecondsToday", 0L).coerceAtLeast(0L)
+                    halfwayNotified = obj.optBoolean("halfwayNotifiedToday", false)
                 } else {
                     needsSave = true
-                    0L
+                    usedSec = 0L
+                    halfwayNotified = false
                 }
                 val createdAt = obj.optLong("createdAt", 0L)
                 out.add(
@@ -1768,7 +1782,8 @@ object BlockerStore {
                         usedSecondsToday = usedSec,
                         lastResetDate = today,
                         createdAt = createdAt,
-                        pendingDeleteAtMillis = pendingDel
+                        pendingDeleteAtMillis = pendingDel,
+                        halfwayNotifiedToday = halfwayNotified
                     )
                 )
             }
@@ -1792,6 +1807,7 @@ object BlockerStore {
                         put("usedSecondsToday", l.usedSecondsToday.coerceAtLeast(0L))
                         put("lastResetDate", l.lastResetDate.ifBlank { todayLocalDateString() })
                         put("createdAt", l.createdAt)
+                        put("halfwayNotifiedToday", l.halfwayNotifiedToday)
                         if (l.pendingDeleteAtMillis != null && l.pendingDeleteAtMillis > 0L) {
                             put("pendingDeleteAtMillis", l.pendingDeleteAtMillis)
                         }
@@ -1894,6 +1910,39 @@ object BlockerStore {
         val prev = current[idx]
         val nextUsed = (prev.usedSecondsToday + deltaSeconds).coerceAtMost(prev.limitSeconds)
         val updated = prev.copy(usedSecondsToday = nextUsed, lastResetDate = todayLocalDateString())
+        current[idx] = updated
+        saveSiteUsageLimits(c, current)
+        return updated
+    }
+
+    fun shouldTriggerHalfwayToast(limit: SiteUsageLimit, totalUsedSeconds: Long): Boolean {
+        val limitSeconds = limit.limitSeconds
+        val halfwaySeconds = limitSeconds / 2L
+        return !limit.halfwayNotifiedToday &&
+            totalUsedSeconds >= halfwaySeconds &&
+            totalUsedSeconds < limitSeconds
+    }
+
+    fun formatHalfwayRemainingTime(remainingSeconds: Long): String {
+        val clamped = remainingSeconds.coerceAtLeast(1L)
+        return when {
+            clamped >= 3600L -> {
+                val hrs = clamped / 3600L
+                val mins = (clamped % 3600L) / 60L
+                if (mins > 0L) "${hrs}h ${mins}m" else "${hrs}h"
+            }
+            clamped >= 60L -> "${clamped / 60L}m"
+            else -> "${clamped}s"
+        }
+    }
+
+    @Synchronized
+    fun markSiteUsageHalfwayNotified(c: Context, pattern: String): SiteUsageLimit? {
+        val norm = normalizeSiteLimitPattern(pattern)
+        val current = getSiteUsageLimits(c).toMutableList()
+        val idx = current.indexOfFirst { it.pattern == norm }
+        if (idx < 0) return null
+        val updated = current[idx].copy(halfwayNotifiedToday = true, lastResetDate = todayLocalDateString())
         current[idx] = updated
         saveSiteUsageLimits(c, current)
         return updated
