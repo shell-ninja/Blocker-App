@@ -120,12 +120,16 @@ class BlockerForegroundService : Service {
 
         fun start(ctx: Context) {
             DeviceOwnerHelper.enforceDisallowSafeBoot(ctx)
-            runCatching {
+            try {
                 val intent = Intent(ctx, BlockerForegroundService::class.java)
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     ctx.startForegroundService(intent)
                 } else {
                     ctx.startService(intent)
+                }
+            } catch (t: Throwable) {
+                if (Build.VERSION.SDK_INT >= 31 && t is android.app.ForegroundServiceStartNotAllowedException) {
+                    // Ignored on Android 12-15+ when OS blocks background FGS start
                 }
             }
         }
@@ -431,7 +435,16 @@ class BlockerForegroundService : Service {
             pkg = topPkg
         )
         if (isVivoPlayStore) {
-            runCatching { AccessibilityPenaltyController.activateSettingsLock15Min(this, elapsedMs) }
+            runCatching {
+                AccessibilityPenaltyController.activateSettingsLock15Min(
+                    context = this,
+                    nowElapsedMs = elapsedMs,
+                    minDurationMs = FocusEnforcer.getActiveFocusRemainingMs(this)
+                )
+            }
+            if (!BlockerAccessibilityService.isServiceConnected) {
+                runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsedMs) }
+            }
         }
 
         val decision = evaluateUsageFocusFallbackPure(

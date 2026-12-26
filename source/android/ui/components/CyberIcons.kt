@@ -55,4 +55,6 @@ object CyberIcons {
     val Phone: ImageVector = Icons.Rounded.Phone
     val Edit: ImageVector = Icons.Rounded.Edit
     val Plus: ImageVector = Icons.Rounded.Add
+    val Sun: ImageVector = Icons.Rounded.LightMode
+    val Moon: ImageVector = Icons.Rounded.DarkMode
 }

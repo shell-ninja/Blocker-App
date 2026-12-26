@@ -229,6 +229,7 @@ if "BlockerAccessibilityService" not in t:
         android:name=".BlockerAccessibilityService"
         android:label="@string/app_name"
         android:exported="false"
+        android:directBootAware="true"
         android:stopWithTask="false"
         android:foregroundServiceType="specialUse"
         android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
@@ -265,9 +266,12 @@ if "BlockerAccessibilityService" not in t:
 
     <receiver
         android:name=".BootReceiver"
+        android:directBootAware="true"
         android:exported="true">
         <intent-filter>
+            <action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/>
             <action android:name="android.intent.action.BOOT_COMPLETED"/>
+            <action android:name="android.intent.action.USER_UNLOCKED"/>
             <action android:name="android.intent.action.MY_PACKAGE_REPLACED"/>
             <action android:name="android.intent.action.USER_PRESENT"/>
         </intent-filter>
@@ -275,6 +279,7 @@ if "BlockerAccessibilityService" not in t:
     <service
         android:name=".ProtectionWatchdogService"
         android:permission="android.permission.BIND_JOB_SERVICE"
+        android:directBootAware="true"
         android:exported="false" />
     <receiver
         android:name=".AdbRelockReceiver"
@@ -458,6 +463,21 @@ if "USER_PRESENT" not in t and 'android:name=".BootReceiver"' in t:
         1
     )
     write(mf, t)
+t = read(mf)
+if "LOCKED_BOOT_COMPLETED" not in t and 'android:name=".BootReceiver"' in t:
+    t = t.replace(
+        '<action android:name="android.intent.action.BOOT_COMPLETED"/>',
+        '<action android:name="android.intent.action.LOCKED_BOOT_COMPLETED"/>\n            <action android:name="android.intent.action.BOOT_COMPLETED"/>\n            <action android:name="android.intent.action.USER_UNLOCKED"/>',
+        1
+    )
+    write(mf, t)
+for comp_name in [".BlockerAccessibilityService", ".BootReceiver", ".ProtectionWatchdogService"]:
+    t = read(mf)
+    pattern = rf'(<(?:service|receiver)\s+[^>]*android:name="{re.escape(comp_name)}"[^>]*)(>)'
+    m_comp = re.search(pattern, t)
+    if m_comp and 'android:directBootAware="true"' not in m_comp.group(1):
+        t = t[:m_comp.start(1)] + m_comp.group(1) + '\n        android:directBootAware="true"' + t[m_comp.end(1):]
+        write(mf, t)
 if extra_components:
     t = t.replace("</application>", "\n".join(extra_components) + "\n</application>", 1)
     write(mf, t)

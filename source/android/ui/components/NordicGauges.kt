@@ -47,6 +47,8 @@ import kotlin.math.sin
 @Composable
 fun BrandTopBar(
     isProtected: Boolean = true,
+    isDarkTheme: Boolean = true,
+    onToggleTheme: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val dotColor = if (isProtected) ClayColors.EmeraldText else ClayColors.CrimsonText
@@ -102,13 +104,35 @@ fun BrandTopBar(
                     )
                 }
 
-                ClayPill(
-                    label = statusText,
-                    tone = if (isProtected) ClayPillTone.EMERALD else ClayPillTone.CRIMSON,
-                    dotColor = dotColor,
-                    dotAlpha = dotAlpha,
-                    small = true
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    if (onToggleTheme != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(30.dp)
+                                .clip(androidx.compose.foundation.shape.CircleShape)
+                                .background(ClayColors.NeutralChipBody)
+                                .clickable { onToggleTheme() },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isDarkTheme) CyberIcons.Sun else CyberIcons.Moon,
+                                contentDescription = if (isDarkTheme) "Switch to Light mode" else "Switch to Dark mode",
+                                tint = if (isDarkTheme) Color(0xFFFBBF24) else NordicColors.AccentPrimary,
+                                modifier = Modifier.size(16.dp)
+                            )
+                        }
+                    }
+                    ClayPill(
+                        label = statusText,
+                        tone = if (isProtected) ClayPillTone.EMERALD else ClayPillTone.CRIMSON,
+                        dotColor = dotColor,
+                        dotAlpha = dotAlpha,
+                        small = true
+                    )
+                }
             }
         }
     }

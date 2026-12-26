@@ -37,7 +37,7 @@ object SystemExemptions {
 
     private val perPackageProbeCache = ConcurrentHashMap<String, Boolean>()
 
-    internal val DIALER_PACKAGES = OemPackageResolver.CORE_EMERGENCY_CALL_PACKAGES + OemPackageResolver.DIALER_APP_PACKAGES
+    internal val DIALER_PACKAGES = OemPackageResolver.EMERGENCY_AND_COMMS_ALLOWLIST
 
     /**
      * Explicit app store package set: NEVER implicitly exempt from Focus Mode blocking even if an
@@ -56,6 +56,36 @@ object SystemExemptions {
         "com.oppo.market",
         "com.oneplus.market"
     )
+
+    internal val FOCUS_LOCKED_SETTINGS_PACKAGES_LOWER: Set<String> =
+        OemPackageResolver.FALLBACK_SETTINGS_PACKAGES + setOf(
+            "com.android.settings",
+            "com.vivo.settings",
+            "com.vivo.permissionmanager",
+            "com.vivo.safecenter",
+            "com.iqoo.secure"
+        )
+
+    fun isFocusLockedSettingsPackagePure(
+        rawPkg: String?,
+        dynamicSettingsLower: Set<String> = emptySet(),
+        ownPackage: String = "com.blocker"
+    ): Boolean {
+        val pkg = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
+        if (pkg.isEmpty()) return false
+        if (pkg == ownPackage.trim().lowercase(Locale.ROOT)) return false
+        return pkg in FOCUS_LOCKED_SETTINGS_PACKAGES_LOWER ||
+            pkg in dynamicSettingsLower ||
+            OemPackageResolver.isSettingsPackagePure(pkg, dynamicSettingsLower, ownPackage)
+    }
+
+    fun isFocusLockedSettingsPackage(context: Context, rawPkg: String?): Boolean {
+        return isFocusLockedSettingsPackagePure(
+            rawPkg = rawPkg,
+            dynamicSettingsLower = OemPackageResolver.getSettingsPackages(context),
+            ownPackage = context.packageName
+        )
+    }
 
     fun isAppStorePackage(rawPkg: String?): Boolean {
         val pkg = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
@@ -217,9 +247,11 @@ object SystemExemptions {
         if (pkg == "android" || pkg == "com.android.systemui") return true
         if (isLauncherPackage(context, rawPkg)) return true
         if (pkg in getImePackages(context)) return true
-        if (pkg in DIALER_PACKAGES) return true
+        if (pkg in DIALER_PACKAGES || OemPackageResolver.isEmergencyAndCommsAllowlisted(context, rawPkg)) return true
         if (BackupRestoreFlowGuard.isAllowedSafPackage(pkg)) return true
-        if (PermissionFlowTracker.isLaunchingPermissionIntent) {
+        if (PermissionFlowTracker.isLaunchingPermissionIntent &&
+            !FocusEnforcer.isAnyFocusActiveNow(context)
+        ) {
             if (pkg == "com.android.permissioncontroller" ||
                 pkg == "com.google.android.permissioncontroller" ||
                 pkg == "com.android.settings") {

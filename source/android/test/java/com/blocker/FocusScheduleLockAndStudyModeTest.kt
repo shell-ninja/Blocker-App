@@ -209,9 +209,11 @@ class FocusScheduleLockAndStudyModeTest {
         val debugSettingsLockMs = BuildPolicyConfig.settingsLockDurationMs(isDebug = true) // 60_000L
         // Escalate to Stage 4 Total Focus Mode in Debug (Initial -> W1 -> W2 -> W3 -> Stage 4)
         repeat(4) {
+            penaltyEngine.markLeftTamperTarget()
             penaltyEngine.onAccessibilityTamperDetected(isDebugBuild = true, isProtectionActive = true, nowElapsedMs = clockMs)
             clockMs += debugSettingsLockMs + 1_000L
         }
+        penaltyEngine.markLeftTamperTarget()
         val stage4 = penaltyEngine.onAccessibilityTamperDetected(isDebugBuild = true, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(AccessibilityPenaltyController.PenaltyOutcome.ACTIVATE_STRICT_FOCUS_1H, stage4)
         assertTrue(penaltyEngine.isStrictPenaltyFocusActive(clockMs))

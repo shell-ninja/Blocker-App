@@ -15,6 +15,11 @@ class ProtectionWatchdogService : JobService() {
 
     override fun onStartJob(params: JobParameters?): Boolean {
         runCatching {
+            DirectBootState.load(applicationContext)
+            if (!DirectBootState.isUserUnlocked(applicationContext)) {
+                jobFinished(params, false)
+                return false
+            }
             if (BlockerStore.active(applicationContext) || BlockerStore.focusActive(applicationContext)) {
                 BlockerForegroundService.start(applicationContext)
                 AccessibilityAutoRestoreWatchdog.checkAndHeal(applicationContext)

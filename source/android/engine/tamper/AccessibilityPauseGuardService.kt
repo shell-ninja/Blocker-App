@@ -61,7 +61,13 @@ class AccessibilityPauseGuardService : Service() {
                 putExtra(EXTRA_TRIGGER_EXPIRY, triggerExpiryPrompt)
                 putExtra(EXTRA_FORCE_LOCKDOWN, forceLockdownNow)
             }
-            runCatching { ContextCompat.startForegroundService(context, intent) }
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (t: Throwable) {
+                if (android.os.Build.VERSION.SDK_INT >= 31 && t is android.app.ForegroundServiceStartNotAllowedException) {
+                    // Ignored on Android 12-15+ when OS restricts background FGS start
+                }
+            }
         }
 
         fun stop(context: Context) {

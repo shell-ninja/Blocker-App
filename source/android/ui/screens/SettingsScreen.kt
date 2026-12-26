@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
+import com.blocker.AccessibilityPenaltyController
 import com.blocker.BlockerAccessibilityService
 import com.blocker.MainActivity
 import com.blocker.PermissionFlowTracker
@@ -51,11 +52,13 @@ import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalTextToolbar
 import androidx.compose.ui.platform.TextToolbar
 import androidx.compose.ui.platform.TextToolbarStatus
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -90,32 +93,47 @@ private fun formatCountdown(ms: Long): String {
 }
 
 private object ContactMeHelper {
-    private const val ENCODED_NUMBER = "ODgwMTQwMTUyNDM5Mg=="
-    private const val PREFILL_MESSAGE =
-        "Hey there!\n\nI'm using your *Blocker App* and _it's really good_. I would like to discuss a few things about the app.\n\n_Please reply whenever you are free._"
+    private const val SUPPORT_EMAIL = "shellninja.sh@gmail.com"
 
-    /** Opens WhatsApp (or fallback web wa.me link) without exposing the phone number in the UI. */
-    fun openDeveloperWhatsApp(context: Context) {
+    fun openEmailSupport(context: Context) {
         MainActivity.isLaunchingExternal = true
-        val number = String(android.util.Base64.decode(ENCODED_NUMBER, android.util.Base64.NO_WRAP))
-        val uri = Uri.parse("https://wa.me/$number?text=${Uri.encode(PREFILL_MESSAGE)}")
-
-        val waPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
-        for (pkg in waPackages) {
-            val intent = Intent(Intent.ACTION_VIEW, uri).apply {
-                setPackage(pkg)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
-            if (intent.resolveActivity(context.packageManager) != null) {
-                runCatching { context.startActivity(intent) }
-                return
-            }
+        val appVerName = com.blocker.BuildConfig.VERSION_NAME
+        val appVerCode = com.blocker.BuildConfig.VERSION_CODE
+        val subject = "Blocker App v$appVerName - Support"
+        val body = buildString {
+            appendLine("[Describe your issue or feedback here]")
+            appendLine()
+            appendLine("---")
+            appendLine("App Version: $appVerName ($appVerCode)")
+            appendLine("Device: ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+            append("Android: ${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
         }
-        // Fallback to browser wa.me link if WhatsApp app is not installed
-        val fallback = Intent(Intent.ACTION_VIEW, uri).apply {
+        val intent = Intent(Intent.ACTION_SENDTO).apply {
+            data = Uri.parse("mailto:")
+            putExtra(Intent.EXTRA_EMAIL, arrayOf(SUPPORT_EMAIL))
+            putExtra(Intent.EXTRA_SUBJECT, subject)
+            putExtra(Intent.EXTRA_TEXT, body)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        runCatching { context.startActivity(fallback) }
+        try {
+            context.startActivity(intent)
+        } catch (_: android.content.ActivityNotFoundException) {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Support Email", SUPPORT_EMAIL))
+            android.widget.Toast.makeText(
+                context,
+                "Email copied: $SUPPORT_EMAIL",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        } catch (_: Throwable) {
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? android.content.ClipboardManager
+            cm?.setPrimaryClip(android.content.ClipData.newPlainText("Support Email", SUPPORT_EMAIL))
+            android.widget.Toast.makeText(
+                context,
+                "Email copied: $SUPPORT_EMAIL",
+                android.widget.Toast.LENGTH_SHORT
+            ).show()
+        }
     }
 }
 
@@ -268,6 +286,119 @@ fun SettingsScreen(
             .verticalScroll(scrollState)
             .padding(horizontal = 16.dp, vertical = 12.dp)
     ) {
+        // 0. Compact Dismissible OEM Autostart & Unrestricted Battery Warning Banner
+        val batteryUnrestricted = remember(permissions) {
+            com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
+        }
+        var batteryBannerDismissed by remember {
+            mutableStateOf(com.blocker.BlockerStore.isBatteryWarningDismissed(context))
+        }
+        if (!batteryUnrestricted && !batteryBannerDismissed) {
+            ClayCard(
+                modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp),
+                cornerRadius = 20.dp,
+                tone = ClayTone.DARK,
+                contentPadding = PaddingValues(14.dp)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = CyberIcons.Battery,
+                                contentDescription = null,
+                                tint = Color(0xFFFBBF24),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Text(
+                                text = "Background Reliability Warning",
+                                color = NordicColors.TextPrimary,
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                        Icon(
+                            imageVector = CyberIcons.Close,
+                            contentDescription = "Dismiss warning",
+                            tint = NordicColors.TextSecondary,
+                            modifier = Modifier
+                                .size(18.dp)
+                                .clickable {
+                                    batteryBannerDismissed = true
+                                    com.blocker.BlockerStore.setBatteryWarningDismissed(context, true)
+                                }
+                        )
+                    }
+                    Text(
+                        text = com.blocker.BackgroundSurvivalHelper.getBrandGuidance().instruction,
+                        color = NordicColors.TextSecondary,
+                        fontSize = 11.5.sp,
+                        lineHeight = 16.sp
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ClayPill(
+                            label = "Unrestricted Battery",
+                            tone = ClayPillTone.ACCENT,
+                            small = true,
+                            onClick = { com.blocker.BackgroundSurvivalHelper.requestIgnoreBatteryOptimizations(context) },
+                            modifier = Modifier.weight(1f)
+                        )
+                        ClayPill(
+                            label = "OEM Autostart",
+                            tone = ClayPillTone.NEUTRAL,
+                            small = true,
+                            onClick = { com.blocker.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context) },
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+
+        // 0. Appearance (Light | Dark | System)
+        val themeMode by repo.appThemeMode.collectAsState()
+        SectionHeader(
+            title = "Appearance",
+            icon = if (com.blocker.ui.theme.BlockerThemeState.isDark) CyberIcons.Moon else CyberIcons.Sun,
+            subtitle = "Switch between Light, Dark, or System clay styling"
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val options = listOf(
+                    com.blocker.BlockerStore.THEME_LIGHT to "Light",
+                    com.blocker.BlockerStore.THEME_DARK to "Dark",
+                    com.blocker.BlockerStore.THEME_SYSTEM to "System"
+                )
+                options.forEach { (mode, label) ->
+                    val selected = themeMode == mode
+                    ClayPill(
+                        label = label,
+                        tone = if (selected) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                        onClick = { repo.setAppThemeMode(mode) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
         // 1. Parental Security & App Lock
         SectionHeader(
             title = "Parental & Child Safety Lock",
@@ -582,6 +713,325 @@ fun SettingsScreen(
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Blocked Popup Message Card
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 24.dp,
+            tone = ClayTone.DARK,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            val isCustomMode = protection.popupMessageMode == BlockerStore.POPUP_MODE_CUSTOM
+            var customHeadingDraft by remember(protection.customPopupHeading) {
+                mutableStateOf(protection.customPopupHeading)
+            }
+            var customDraft by remember(protection.customPopupMessage) {
+                mutableStateOf(protection.customPopupMessage)
+            }
+            var sliderDuration by remember(protection.popupDurationSeconds) {
+                mutableStateOf(protection.popupDurationSeconds.toFloat())
+            }
+            val popupHaptics = LocalHapticFeedback.current
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    ClayIconTile(
+                        size = 44.dp,
+                        cornerRadius = 15.dp,
+                        accentTint = NordicColors.AccentPrimary
+                    ) {
+                        ClayVectorIcon(
+                            imageVector = CyberIcons.Shield,
+                            topColor = Color(0xFFC4B5FD),
+                            bottomColor = Color(0xFF7C53FA),
+                            modifier = Modifier.size(21.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Blocked Popup Message",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Customize message style and popup display duration",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 12.sp,
+                            maxLines = 2,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                ClayWell(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(5.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        listOf(
+                            BlockerStore.POPUP_MODE_ISLAMIC to "Islamic Messages",
+                            BlockerStore.POPUP_MODE_CUSTOM to "Custom Message"
+                        ).forEach { (modeKey, label) ->
+                            val selected = protection.popupMessageMode == modeKey
+                            if (selected) {
+                                ClayPill(
+                                    label = label,
+                                    tone = ClayPillTone.ACCENT,
+                                    onClick = {
+                                        popupHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        repo.setPopupMessageMode(modeKey)
+                                    },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(50))
+                                        .clickable {
+                                            popupHaptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            repo.setPopupMessageMode(modeKey)
+                                        }
+                                        .padding(vertical = 8.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = label,
+                                        color = NordicColors.TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (isCustomMode) {
+                    OutlinedTextField(
+                        value = customHeadingDraft,
+                        onValueChange = { next ->
+                            val capped = next.take(BlockerStore.MAX_CUSTOM_POPUP_HEADING_LEN)
+                            customHeadingDraft = capped
+                            repo.setCustomPopupHeading(capped)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Custom Heading (max 60 chars)", fontSize = 12.sp) },
+                        placeholder = {
+                            Text(
+                                "Leave empty to use \"Stay Focused\"",
+                                color = NordicColors.TextMuted,
+                                fontSize = 12.sp
+                            )
+                        },
+                        supportingText = {
+                            Text(
+                                "${customHeadingDraft.trim().length}/${BlockerStore.MAX_CUSTOM_POPUP_HEADING_LEN}",
+                                color = NordicColors.TextMuted,
+                                fontSize = 11.sp
+                            )
+                        },
+                        maxLines = 1,
+                        singleLine = true,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = NordicColors.TextPrimary,
+                            unfocusedTextColor = NordicColors.TextPrimary,
+                            focusedBorderColor = NordicColors.AccentPrimary,
+                            unfocusedBorderColor = Color(0xFF2D2A3E),
+                            focusedLabelColor = NordicColors.AccentPrimary,
+                            unfocusedLabelColor = NordicColors.TextSecondary
+                        )
+                    )
+
+                    OutlinedTextField(
+                        value = customDraft,
+                        onValueChange = { next ->
+                            val capped = next.take(BlockerStore.MAX_CUSTOM_POPUP_MESSAGE_LEN)
+                            customDraft = capped
+                            repo.setCustomPopupMessage(capped)
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        label = { Text("Custom Body Message (max 200 chars)", fontSize = 12.sp) },
+                        placeholder = {
+                            Text(
+                                "Leave empty to use \"This app or content is blocked.\"",
+                                color = NordicColors.TextMuted,
+                                fontSize = 12.sp
+                            )
+                        },
+                        supportingText = {
+                            Text(
+                                "${customDraft.trim().length}/${BlockerStore.MAX_CUSTOM_POPUP_MESSAGE_LEN}",
+                                color = NordicColors.TextMuted,
+                                fontSize = 11.sp
+                            )
+                        },
+                        maxLines = 3,
+                        singleLine = false,
+                        colors = OutlinedTextFieldDefaults.colors(
+                            focusedTextColor = NordicColors.TextPrimary,
+                            unfocusedTextColor = NordicColors.TextPrimary,
+                            focusedBorderColor = NordicColors.AccentPrimary,
+                            unfocusedBorderColor = Color(0xFF2D2A3E),
+                            focusedLabelColor = NordicColors.AccentPrimary,
+                            unfocusedLabelColor = NordicColors.TextSecondary
+                        )
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "Popup Duration",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                        Text(
+                            text = "${sliderDuration.toInt()}s",
+                            color = NordicColors.AccentPrimary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    Slider(
+                        value = sliderDuration,
+                        onValueChange = { v -> sliderDuration = v },
+                        onValueChangeFinished = {
+                            repo.setPopupDurationSeconds(sliderDuration.toInt())
+                        },
+                        valueRange = BlockerStore.MIN_POPUP_DURATION_SECONDS.toFloat()..BlockerStore.MAX_POPUP_DURATION_SECONDS.toFloat(),
+                        steps = BlockerStore.MAX_POPUP_DURATION_SECONDS - BlockerStore.MIN_POPUP_DURATION_SECONDS - 1,
+                        colors = SliderDefaults.colors(
+                            thumbColor = NordicColors.AccentPrimary,
+                            activeTrackColor = NordicColors.AccentPrimary,
+                            inactiveTrackColor = Color(0xFF2D2A3E)
+                        )
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(16.dp))
+
+        // Tamper Diagnostic History Card
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 24.dp,
+            tone = ClayTone.DARK,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            val clipboard = LocalClipboardManager.current
+            var diagEntries by remember {
+                mutableStateOf(AccessibilityPenaltyController.getDiagnosticEntries(context))
+            }
+            val timeFmt = remember {
+                java.text.SimpleDateFormat("MM-dd HH:mm:ss", Locale.US)
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Tamper Diagnostic History",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = "Last ${diagEntries.size} tamper detections & penalty events",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 12.sp
+                        )
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        ClayPill(
+                            label = "Copy Diagnostics",
+                            tone = ClayPillTone.ACCENT,
+                            onClick = {
+                                val text = AccessibilityPenaltyController.formatDiagnosticsForExport(context)
+                                clipboard.setText(AnnotatedString(text))
+                                android.widget.Toast.makeText(
+                                    context,
+                                    "Diagnostics copied to clipboard",
+                                    android.widget.Toast.LENGTH_SHORT
+                                ).show()
+                            }
+                        )
+                    }
+                }
+
+                if (diagEntries.isEmpty()) {
+                    Text(
+                        text = "No tamper events recorded yet.",
+                        color = NordicColors.TextMuted,
+                        fontSize = 12.sp
+                    )
+                } else {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        diagEntries.take(10).forEach { entry ->
+                            ClayWell(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(14.dp),
+                                contentPadding = PaddingValues(10.dp)
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Text(
+                                        text = "${timeFmt.format(java.util.Date(entry.timestamp))} • ${entry.detectionRule}",
+                                        color = NordicColors.TextPrimary,
+                                        fontSize = 11.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = "${entry.packageName} (${entry.windowClass.ifBlank { "-" }}) • strike ${entry.strikeBefore}→${entry.strikeAfter} • ${entry.actionTaken}",
+                                        color = NordicColors.TextSecondary,
+                                        fontSize = 11.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    if (entry.reason.isNotBlank()) {
+                                        Text(
+                                            text = entry.reason,
+                                            color = NordicColors.TextMuted,
+                                            fontSize = 10.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -992,19 +1442,19 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Support & Feedback Card (WhatsApp Contact Me)
+        // Support & Feedback Card (Email Support)
         Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
             Text(
                 text = "SUPPORT & FEEDBACK",
-                color = Color(0xFFA78BFA),
+                color = Color(0xFFEA4335),
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 0.8.sp
             )
             Spacer(modifier = Modifier.height(6.dp))
             Text(
-                text = "Have feedback, feature ideas, or found a bug? Message the developer directly on WhatsApp.",
-                color = Color(0xFF9E94C4),
+                text = "Have feedback, feature ideas, or found a bug? Reach the developer via email.",
+                color = NordicColors.TextSecondary,
                 fontSize = 12.5.sp,
                 lineHeight = 18.sp
             )
@@ -1018,48 +1468,58 @@ fun SettingsScreen(
                         shadowElevation = 10.dp.toPx()
                         shape = btnShape
                         clip = false
-                        spotShadowColor = Color(0xFF25D366).copy(alpha = 0.35f)
+                        spotShadowColor = Color(0xFFEA4335).copy(alpha = 0.35f)
                         ambientShadowColor = Color.Black.copy(alpha = 0.4f)
                     }
                     .clip(btnShape)
                     .background(
                         Brush.verticalGradient(
-                            listOf(Color(0xFF172B27), Color(0xFF0E1B1B), Color(0xFF0A1116))
+                            listOf(
+                                Color(0xFFEA4335).copy(alpha = 0.22f),
+                                Color(0xFFEA4335).copy(alpha = 0.12f)
+                            )
                         )
                     )
                     .border(
                         width = 1.dp,
                         brush = Brush.verticalGradient(
-                            listOf(Color(0xFF25D366).copy(alpha = 0.65f), Color(0xFF1A6B4A).copy(alpha = 0.45f))
+                            listOf(Color(0xFFEA4335).copy(alpha = 0.65f), Color(0xFFB91C1C).copy(alpha = 0.45f))
                         ),
                         shape = btnShape
                     )
                     .pressScaleClickable {
-                        ContactMeHelper.openDeveloperWhatsApp(context)
+                        ContactMeHelper.openEmailSupport(context)
                     }
-                    .padding(vertical = 13.dp, horizontal = 16.dp),
+                    .padding(vertical = 12.dp, horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.Center
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    Icon(
-                        painter = painterResource(id = R.drawable.ic_whatsapp),
-                        contentDescription = "WhatsApp",
-                        tint = Color(0xFF25D366),
-                        modifier = Modifier.size(20.dp)
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_mail_3d),
+                        contentDescription = "Email Support",
+                        modifier = Modifier.size(24.dp)
                     )
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Text(
-                        text = "Contact Me",
-                        color = Color(0xFFF5F3FF),
-                        fontSize = 14.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Column {
+                        Text(
+                            text = "Email Support",
+                            color = NordicColors.TextPrimary,
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "shellninja.sh@gmail.com",
+                            color = NordicColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

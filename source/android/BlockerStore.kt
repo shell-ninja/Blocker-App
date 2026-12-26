@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.TimePickerDialog
+import android.app.UiModeManager
 import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
@@ -401,6 +402,35 @@ object SecureTime {
 }
 
 /** Shared state between the RN module, accessibility service and device admin receiver. */
+enum class SiteLimitMutationResult {
+    ADDED,
+    INVALID_PATTERN,
+    INVALID_MINUTES,
+    DUPLICATE_OR_CONFLICT,
+    LOCKED
+}
+
+enum class SiteLimitThresholdWarning {
+    NONE,
+    HALFWAY_50,
+    WARNING_75
+}
+
+data class SiteUsageLimit(
+    val pattern: String,
+    val dailyLimitMinutes: Int,
+    val usedSecondsToday: Long = 0L,
+    val lastResetDate: String = "",
+    val createdAt: Long = 0L,
+    val pendingDeleteAtMillis: Long? = null,
+    val halfwayNotifiedToday: Boolean = false,
+    val seventyFiveNotifiedToday: Boolean = false
+) {
+    val limitSeconds: Long get() = dailyLimitMinutes.coerceAtLeast(1) * 60L
+    val isBlockedToday: Boolean get() = usedSecondsToday >= limitSeconds
+    val isPendingDelete: Boolean get() = pendingDeleteAtMillis != null && pendingDeleteAtMillis > 0L
+}
+
 object BlockerStore {
     val APP_VERSION: String get() = BuildConfig.VERSION_NAME
     val DISPLAY_VERSION: String get() = BuildConfig.VERSION_NAME
@@ -731,6 +761,51 @@ object BlockerStore {
         prefs(c).edit().putString("popup_language", if (lang == "bn") "bn" else "en").apply()
     }
 
+    const val POPUP_MODE_ISLAMIC = "islamic"
+    const val POPUP_MODE_CUSTOM = "custom"
+    const val DEFAULT_POPUP_DURATION_SECONDS = 5
+    const val MIN_POPUP_DURATION_SECONDS = 2
+    const val MAX_POPUP_DURATION_SECONDS = 30
+    const val MAX_CUSTOM_POPUP_MESSAGE_LEN = 200
+    const val MAX_CUSTOM_POPUP_HEADING_LEN = 60
+
+    fun popupMessageMode(c: Context): String {
+        val raw = prefs(c).getString("popup_message_mode", POPUP_MODE_ISLAMIC)
+        return if (raw == POPUP_MODE_CUSTOM) POPUP_MODE_CUSTOM else POPUP_MODE_ISLAMIC
+    }
+
+    fun setPopupMessageMode(c: Context, mode: String) {
+        val norm = if (mode == POPUP_MODE_CUSTOM) POPUP_MODE_CUSTOM else POPUP_MODE_ISLAMIC
+        prefs(c).edit().putString("popup_message_mode", norm).apply()
+    }
+
+    fun customPopupHeading(c: Context): String =
+        (prefs(c).getString("custom_popup_heading", "") ?: "").trim().take(MAX_CUSTOM_POPUP_HEADING_LEN)
+
+    fun setCustomPopupHeading(c: Context, heading: String) {
+        val clean = heading.trim().take(MAX_CUSTOM_POPUP_HEADING_LEN)
+        prefs(c).edit().putString("custom_popup_heading", clean).apply()
+    }
+
+    fun customPopupMessage(c: Context): String =
+        (prefs(c).getString("custom_popup_message", "") ?: "").trim().take(MAX_CUSTOM_POPUP_MESSAGE_LEN)
+
+    fun setCustomPopupMessage(c: Context, msg: String) {
+        val clean = msg.trim().take(MAX_CUSTOM_POPUP_MESSAGE_LEN)
+        prefs(c).edit().putString("custom_popup_message", clean).apply()
+    }
+
+    fun popupDurationSeconds(c: Context): Int =
+        prefs(c).getInt("popup_duration_seconds", DEFAULT_POPUP_DURATION_SECONDS)
+            .coerceIn(MIN_POPUP_DURATION_SECONDS, MAX_POPUP_DURATION_SECONDS)
+
+    fun setPopupDurationSeconds(c: Context, seconds: Int) {
+        prefs(c).edit().putInt(
+            "popup_duration_seconds",
+            seconds.coerceIn(MIN_POPUP_DURATION_SECONDS, MAX_POPUP_DURATION_SECONDS)
+        ).apply()
+    }
+
     fun delayDays(c: Context): Int = 1
     // Strict 5-second cooldown in debug builds, strict 24-hour waiting period in production
     fun delayMs(c: Context): Long = resolveUnlockDelayDurationMs(c)
@@ -865,7 +940,8 @@ object BlockerStore {
 
     val DEFAULT_FOCUS_APPS = setOf("com.whatsapp", "com.facebook.orca", "com.google.android.apps.translate")
     fun focusApps(c: Context): Set<String> =
-        prefs(c).getStringSet("focus_apps", DEFAULT_FOCUS_APPS)?.toSet() ?: DEFAULT_FOCUS_APPS
+        (prefs(c).getStringSet("focus_apps", DEFAULT_FOCUS_APPS)?.toSet() ?: DEFAULT_FOCUS_APPS)
+            .filterNotTo(LinkedHashSet()) { SystemExemptions.isFocusLockedSettingsPackagePure(it) }
 
     // ---- Focus mode: a one-off countdown (focus_end_time_millis / focus_until) plus any number of named daily schedules ----
     const val KEY_FOCUS_END_TIME_MILLIS = "focus_end_time_millis"
@@ -1034,6 +1110,7 @@ object BlockerStore {
             .putLong(KEY_FOCUS_END_TIME_MILLIS, endTimeMillis)
             .putLong("focus_until", endTimeMillis)
             .commit()
+        DirectBootState.updateFocusEndTimeMillis(c, endTimeMillis)
         updateIntegrityHmac(c)
         return endTimeMillis
     }
@@ -1044,7 +1121,65 @@ object BlockerStore {
             .putLong(KEY_FOCUS_END_TIME_MILLIS, 0L)
             .putLong("focus_until", 0L)
             .commit()
+        DirectBootState.updateFocusEndTimeMillis(c, 0L)
         updateIntegrityHmac(c)
+    }
+
+    fun isBatteryWarningDismissed(c: Context): Boolean =
+        prefs(c).getBoolean("battery_autostart_warning_dismissed", false)
+
+    fun setBatteryWarningDismissed(c: Context, dismissed: Boolean) {
+        prefs(c).edit().putBoolean("battery_autostart_warning_dismissed", dismissed).apply()
+    }
+
+    fun isAutostartConfigured(c: Context): Boolean =
+        prefs(c).getBoolean("oem_autostart_configured", false)
+
+    fun setAutostartConfigured(c: Context, configured: Boolean) {
+        prefs(c).edit().putBoolean("oem_autostart_configured", configured).apply()
+    }
+
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
+    const val THEME_SYSTEM = "system"
+
+    fun appThemeMode(c: Context): String {
+        val raw = prefs(c).getString("app_theme_mode", THEME_SYSTEM) ?: THEME_SYSTEM
+        return when (raw) {
+            THEME_LIGHT, THEME_DARK, THEME_SYSTEM -> raw
+            else -> THEME_SYSTEM
+        }
+    }
+
+    fun setAppThemeMode(c: Context, mode: String) {
+        val norm = when (mode) {
+            THEME_LIGHT, THEME_DARK, THEME_SYSTEM -> mode
+            else -> THEME_SYSTEM
+        }
+        prefs(c).edit().putString("app_theme_mode", norm).apply()
+        applyNightMode(c, norm)
+    }
+
+    fun applyNightMode(c: Context, mode: String = appThemeMode(c)) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val ui = c.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+                ui?.setApplicationNightMode(
+                    when (mode) {
+                        THEME_LIGHT -> UiModeManager.MODE_NIGHT_NO
+                        THEME_DARK -> UiModeManager.MODE_NIGHT_YES
+                        else -> UiModeManager.MODE_NIGHT_AUTO
+                    }
+                )
+            }
+            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                when (mode) {
+                    THEME_LIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                    THEME_DARK -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                    else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                }
+            )
+        }
     }
 
     fun getAuthoritativeFocusEndTimeMillis(c: Context, nowMs: Long = System.currentTimeMillis()): Long {
@@ -1612,4 +1747,293 @@ object BlockerStore {
         }
         return res
     }
+
+    // ---------- Custom URL Daily Usage Limits ----------
+
+    private const val KEY_SITE_USAGE_LIMITS = "site_usage_limits_json"
+    const val SITE_LIMIT_DELETE_DELAY_MS = 24L * 60L * 60L * 1000L
+
+    fun todayLocalDateString(): String =
+        java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+
+    fun parseNormalizedHostAndPath(raw: String): Pair<String, String>? {
+        val trimmed = raw.trim()
+        if (trimmed.isEmpty() || ' ' in trimmed || '\n' in trimmed || '\t' in trimmed) return null
+        val noScheme = trimmed
+            .removePrefix("https://").removePrefix("HTTPS://")
+            .removePrefix("http://").removePrefix("HTTP://")
+        val hostPartCheck = noScheme.substringBefore('/').substringBefore('?').substringBefore('#')
+        if ('.' !in hostPartCheck) return null
+
+        val withScheme = if ("://" in trimmed) trimmed else "https://$trimmed"
+        val parsed = runCatching { android.net.Uri.parse(withScheme) }.getOrNull()
+        val rawHost = (parsed?.host ?: hostPartCheck.substringBefore(':'))
+            .trim()
+            .lowercase(java.util.Locale.ROOT)
+            .removePrefix("www.")
+            .substringBefore(':')
+        if (rawHost.isEmpty() || '.' !in rawHost) return null
+
+        val rawPath = (parsed?.encodedPath ?: noScheme.substringAfter('/', "").substringBefore('?').substringBefore('#'))
+            .trim()
+            .lowercase(java.util.Locale.ROOT)
+            .trim('/')
+        return rawHost to rawPath
+    }
+
+    fun normalizeSiteLimitPattern(raw: String): String {
+        val (host, path) = parseNormalizedHostAndPath(raw) ?: return ""
+        return if (path.isEmpty()) host else "$host/$path"
+    }
+
+    fun matchesSiteLimitPattern(rawUrl: String, pattern: String): Boolean {
+        val (urlHost, urlPath) = parseNormalizedHostAndPath(rawUrl) ?: return false
+        val (patHost, patPath) = parseNormalizedHostAndPath(pattern) ?: return false
+        val hostMatches = urlHost == patHost || urlHost.endsWith(".$patHost")
+        if (!hostMatches) return false
+        if (patPath.isEmpty()) return true
+        return urlPath == patPath || urlPath.startsWith("$patPath/")
+    }
+
+    private fun hostsOverlap(hostA: String, hostB: String): Boolean {
+        return hostA == hostB || hostA.endsWith(".$hostB") || hostB.endsWith(".$hostA")
+    }
+
+    @Synchronized
+    fun getSiteUsageLimits(c: Context, nowEpochMs: Long = System.currentTimeMillis()): List<SiteUsageLimit> {
+        val today = todayLocalDateString()
+        val raw = prefs(c).getString(KEY_SITE_USAGE_LIMITS, "[]") ?: "[]"
+        val out = mutableListOf<SiteUsageLimit>()
+        var needsSave = false
+        runCatching {
+            val arr = org.json.JSONArray(raw)
+            for (i in 0 until arr.length()) {
+                val obj = arr.optJSONObject(i) ?: continue
+                val pattern = normalizeSiteLimitPattern(obj.optString("pattern", ""))
+                if (pattern.isEmpty()) continue
+                val pendingDel = if (obj.has("pendingDeleteAtMillis") && !obj.isNull("pendingDeleteAtMillis")) {
+                    obj.optLong("pendingDeleteAtMillis", -1L).takeIf { it > 0L }
+                } else {
+                    null
+                }
+                if (pendingDel != null && nowEpochMs >= pendingDel) {
+                    needsSave = true
+                    continue
+                }
+                val limitMin = obj.optInt("dailyLimitMinutes", 1).coerceIn(1, 1440)
+                val storedDate = obj.optString("lastResetDate", "")
+                val usedSec: Long
+                val halfwayNotified: Boolean
+                val seventyFiveNotified: Boolean
+                if (storedDate == today) {
+                    usedSec = obj.optLong("usedSecondsToday", 0L).coerceAtLeast(0L)
+                    halfwayNotified = obj.optBoolean("halfwayNotifiedToday", false)
+                    seventyFiveNotified = obj.optBoolean("seventyFiveNotifiedToday", false)
+                } else {
+                    needsSave = true
+                    usedSec = 0L
+                    halfwayNotified = false
+                    seventyFiveNotified = false
+                }
+                val createdAt = obj.optLong("createdAt", 0L)
+                out.add(
+                    SiteUsageLimit(
+                        pattern = pattern,
+                        dailyLimitMinutes = limitMin,
+                        usedSecondsToday = usedSec,
+                        lastResetDate = today,
+                        createdAt = createdAt,
+                        pendingDeleteAtMillis = pendingDel,
+                        halfwayNotifiedToday = halfwayNotified,
+                        seventyFiveNotifiedToday = seventyFiveNotified
+                    )
+                )
+            }
+        }
+        val sorted = out.sortedByDescending { it.createdAt }
+        if (needsSave) {
+            saveSiteUsageLimits(c, sorted)
+        }
+        return sorted
+    }
+
+    @Synchronized
+    fun saveSiteUsageLimits(c: Context, limits: List<SiteUsageLimit>) {
+        runCatching {
+            val arr = org.json.JSONArray()
+            for (l in limits) {
+                arr.put(
+                    org.json.JSONObject().apply {
+                        put("pattern", l.pattern)
+                        put("dailyLimitMinutes", l.dailyLimitMinutes.coerceIn(1, 1440))
+                        put("usedSecondsToday", l.usedSecondsToday.coerceAtLeast(0L))
+                        put("lastResetDate", l.lastResetDate.ifBlank { todayLocalDateString() })
+                        put("createdAt", l.createdAt)
+                        put("halfwayNotifiedToday", l.halfwayNotifiedToday)
+                        put("seventyFiveNotifiedToday", l.seventyFiveNotifiedToday)
+                        if (l.pendingDeleteAtMillis != null && l.pendingDeleteAtMillis > 0L) {
+                            put("pendingDeleteAtMillis", l.pendingDeleteAtMillis)
+                        }
+                    }
+                )
+            }
+            prefs(c).edit().putString(KEY_SITE_USAGE_LIMITS, arr.toString()).commit()
+        }
+    }
+
+    @Synchronized
+    fun addSiteUsageLimit(c: Context, rawPattern: String, dailyLimitMinutes: Int): Pair<SiteLimitMutationResult, List<SiteUsageLimit>> {
+        val parsedNew = parseNormalizedHostAndPath(rawPattern)
+            ?: return SiteLimitMutationResult.INVALID_PATTERN to getSiteUsageLimits(c)
+        if (dailyLimitMinutes < 1 || dailyLimitMinutes > 1440) {
+            return SiteLimitMutationResult.INVALID_MINUTES to getSiteUsageLimits(c)
+        }
+        val (newHost, newPath) = parsedNew
+        val norm = if (newPath.isEmpty()) newHost else "$newHost/$newPath"
+        val current = getSiteUsageLimits(c).toMutableList()
+        val hasConflict = current.any { existing ->
+            val (exHost, exPath) = parseNormalizedHostAndPath(existing.pattern) ?: return@any false
+            if (existing.pattern == norm) return@any true
+            if (newPath.isEmpty() && exPath.isEmpty()) {
+                hostsOverlap(newHost, exHost)
+            } else {
+                (newPath.isEmpty() && hostsOverlap(newHost, exHost)) ||
+                    (exPath.isEmpty() && hostsOverlap(newHost, exHost)) ||
+                    (newHost == exHost && (newPath == exPath || newPath.startsWith("$exPath/") || exPath.startsWith("$newPath/")))
+            }
+        }
+        if (hasConflict) {
+            return SiteLimitMutationResult.DUPLICATE_OR_CONFLICT to current
+        }
+        val today = todayLocalDateString()
+        current.add(
+            SiteUsageLimit(
+                pattern = norm,
+                dailyLimitMinutes = dailyLimitMinutes,
+                usedSecondsToday = 0L,
+                lastResetDate = today,
+                createdAt = System.currentTimeMillis()
+            )
+        )
+        val sorted = current.sortedByDescending { it.createdAt }
+        saveSiteUsageLimits(c, sorted)
+        return SiteLimitMutationResult.ADDED to sorted
+    }
+
+    @Synchronized
+    fun requestDeleteSiteUsageLimit(
+        c: Context,
+        pattern: String,
+        nowEpochMs: Long = System.currentTimeMillis()
+    ): List<SiteUsageLimit> {
+        val norm = normalizeSiteLimitPattern(pattern)
+        val current = getSiteUsageLimits(c, nowEpochMs).map {
+            if (it.pattern == norm && it.pendingDeleteAtMillis == null) {
+                it.copy(pendingDeleteAtMillis = nowEpochMs + SITE_LIMIT_DELETE_DELAY_MS)
+            } else {
+                it
+            }
+        }
+        saveSiteUsageLimits(c, current)
+        return current
+    }
+
+    @Synchronized
+    fun cancelDeleteSiteUsageLimit(c: Context, pattern: String): List<SiteUsageLimit> {
+        val norm = normalizeSiteLimitPattern(pattern)
+        val current = getSiteUsageLimits(c).map {
+            if (it.pattern == norm) {
+                it.copy(pendingDeleteAtMillis = null)
+            } else {
+                it
+            }
+        }
+        saveSiteUsageLimits(c, current)
+        return current
+    }
+
+    @Synchronized
+    fun removeSiteUsageLimit(c: Context, pattern: String): Pair<SiteLimitMutationResult, List<SiteUsageLimit>> {
+        // Active site usage limits are locked against instant deletion to prevent timer bypass
+        val current = getSiteUsageLimits(c)
+        val norm = normalizeSiteLimitPattern(pattern)
+        if (current.any { it.pattern == norm }) {
+            return SiteLimitMutationResult.LOCKED to current
+        }
+        return SiteLimitMutationResult.LOCKED to current
+    }
+
+    @Synchronized
+    fun addSiteUsageSeconds(c: Context, pattern: String, deltaSeconds: Long): SiteUsageLimit? {
+        if (deltaSeconds <= 0L) return getSiteUsageLimits(c).firstOrNull { it.pattern == normalizeSiteLimitPattern(pattern) }
+        val norm = normalizeSiteLimitPattern(pattern)
+        val current = getSiteUsageLimits(c).toMutableList()
+        val idx = current.indexOfFirst { it.pattern == norm }
+        if (idx < 0) return null
+        val prev = current[idx]
+        val nextUsed = (prev.usedSecondsToday + deltaSeconds).coerceAtMost(prev.limitSeconds)
+        val updated = prev.copy(usedSecondsToday = nextUsed, lastResetDate = todayLocalDateString())
+        current[idx] = updated
+        saveSiteUsageLimits(c, current)
+        return updated
+    }
+
+    fun evaluateSiteLimitThresholdWarning(
+        limit: SiteUsageLimit,
+        totalUsedSeconds: Long
+    ): SiteLimitThresholdWarning {
+        val limitSec = limit.limitSeconds
+        val halfSec = limitSec / 2L
+        val threeQSec = (limitSec * 3L) / 4L
+        if (totalUsedSeconds >= limitSec) return SiteLimitThresholdWarning.NONE
+        if (!limit.seventyFiveNotifiedToday && totalUsedSeconds >= threeQSec) {
+            return SiteLimitThresholdWarning.WARNING_75
+        }
+        if (!limit.halfwayNotifiedToday && totalUsedSeconds >= halfSec && totalUsedSeconds < threeQSec) {
+            return SiteLimitThresholdWarning.HALFWAY_50
+        }
+        return SiteLimitThresholdWarning.NONE
+    }
+
+    fun shouldTriggerHalfwayToast(limit: SiteUsageLimit, totalUsedSeconds: Long): Boolean {
+        return evaluateSiteLimitThresholdWarning(limit, totalUsedSeconds) != SiteLimitThresholdWarning.NONE
+    }
+
+    fun formatHalfwayRemainingTime(remainingSeconds: Long): String {
+        val clamped = remainingSeconds.coerceAtLeast(1L)
+        return when {
+            clamped >= 3600L -> {
+                val hrs = clamped / 3600L
+                val mins = (clamped % 3600L) / 60L
+                if (mins > 0L) "${hrs}h ${mins}m" else "${hrs}h"
+            }
+            clamped >= 60L -> "${clamped / 60L}m"
+            else -> "${clamped}s"
+        }
+    }
+
+    @Synchronized
+    fun markSiteUsageThresholdNotified(
+        c: Context,
+        pattern: String,
+        isSeventyFive: Boolean
+    ): SiteUsageLimit? {
+        val norm = normalizeSiteLimitPattern(pattern)
+        val current = getSiteUsageLimits(c).toMutableList()
+        val idx = current.indexOfFirst { it.pattern == norm }
+        if (idx < 0) return null
+        val prev = current[idx]
+        val updated = prev.copy(
+            halfwayNotifiedToday = true,
+            seventyFiveNotifiedToday = prev.seventyFiveNotifiedToday || isSeventyFive,
+            lastResetDate = todayLocalDateString()
+        )
+        current[idx] = updated
+        saveSiteUsageLimits(c, current)
+        return updated
+    }
+
+    @Synchronized
+    fun markSiteUsageHalfwayNotified(c: Context, pattern: String): SiteUsageLimit? =
+        markSiteUsageThresholdNotified(c, pattern, isSeventyFive = false)
 }

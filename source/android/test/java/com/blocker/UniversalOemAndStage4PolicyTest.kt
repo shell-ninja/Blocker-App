@@ -167,22 +167,26 @@ class UniversalOemAndStage4PolicyTest {
         assertFalse(debugEngine.isPhoneLockoutActive(clockMs))
 
         clockMs += BuildPolicyConfig.DEBUG_SETTINGS_LOCK_DURATION_MS + 100L
+        debugEngine.markLeftTamperTarget()
         val stage1 = debugEngine.onAccessibilityTamperDetected(isDebugBuild = true, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(PenaltyOutcome.WARNING_1_OF_3, stage1)
         assertFalse(debugEngine.isPhoneLockoutActive(clockMs))
 
         clockMs += BuildPolicyConfig.DEBUG_SETTINGS_LOCK_DURATION_MS + 100L
+        debugEngine.markLeftTamperTarget()
         val stage2 = debugEngine.onAccessibilityTamperDetected(isDebugBuild = true, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(PenaltyOutcome.WARNING_2_OF_3, stage2)
         assertFalse(debugEngine.isPhoneLockoutActive(clockMs))
 
         clockMs += BuildPolicyConfig.DEBUG_SETTINGS_LOCK_DURATION_MS + 100L
+        debugEngine.markLeftTamperTarget()
         val stage3 = debugEngine.onAccessibilityTamperDetected(isDebugBuild = true, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(PenaltyOutcome.WARNING_3_OF_3, stage3)
         assertFalse(debugEngine.isPhoneLockoutActive(clockMs))
 
         // Stage 4: activates BOTH 1m phone lockout AND 2m Focus end (1m lockout followed by 1m testable Total Focus)
         clockMs += BuildPolicyConfig.DEBUG_SETTINGS_LOCK_DURATION_MS + 100L
+        debugEngine.markLeftTamperTarget()
         val stage4 = debugEngine.onAccessibilityTamperDetected(isDebugBuild = true, isProtectionActive = true, nowElapsedMs = clockMs)
         assertEquals(PenaltyOutcome.ACTIVATE_STRICT_FOCUS_1H, stage4)
         assertTrue(debugEngine.isPhoneLockoutActive(clockMs))
@@ -315,8 +319,7 @@ class UniversalOemAndStage4PolicyTest {
             "com.android.documentsui",
             "com.google.android.apps.messaging",
             "com.bKash.customerapp",
-            "com.whatsapp",
-            "com.google.android.dialer" // Dialer UI blocked when NOT actively in a voice call
+            "com.whatsapp"
         )
         for (pkg in blockedInStage4) {
             val exempt = OemPackageResolver.isStage4FocusExemptPackagePure(
@@ -340,6 +343,8 @@ class UniversalOemAndStage4PolicyTest {
         // Minimal non-crash & emergency plumbing MUST stay exempt
         val exemptInStage4 = listOf(
             "com.blocker",
+            "com.google.android.dialer",
+            "com.android.contacts",
             "com.transsion.XOSLauncher",
             "com.sec.android.app.launcher",
             "com.miui.home",

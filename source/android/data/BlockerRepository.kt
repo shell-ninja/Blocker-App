@@ -49,6 +49,10 @@ data class ProtectionState(
     val pendingUntil: Long = 0L,
     val guardOpenUntil: Long = 0L,
     val popupLanguage: String = "en",
+    val popupMessageMode: String = "islamic",
+    val customPopupHeading: String = "",
+    val customPopupMessage: String = "",
+    val popupDurationSeconds: Int = 5,
     val isBankingMode: Boolean = false,
     val isAutoPauseBanking: Boolean = false,
     val blockFacebookReels: Boolean = false
@@ -202,6 +206,17 @@ class BlockerRepository(private val context: Context) {
     private val _blockedDomains = MutableStateFlow<Set<String>>(emptySet())
     val blockedDomains: StateFlow<Set<String>> = _blockedDomains.asStateFlow()
 
+    private val _siteUsageLimits = MutableStateFlow<List<com.blocker.SiteUsageLimit>>(emptyList())
+    val siteUsageLimits: StateFlow<List<com.blocker.SiteUsageLimit>> = _siteUsageLimits.asStateFlow()
+
+    private val _weeklyInsights = MutableStateFlow(com.blocker.WeeklyInsightsStore.WeeklySummary())
+    val weeklyInsights: StateFlow<com.blocker.WeeklyInsightsStore.WeeklySummary> = _weeklyInsights.asStateFlow()
+
+    private val _appThemeMode = MutableStateFlow(BlockerStore.appThemeMode(appContext))
+    val appThemeMode: StateFlow<String> = _appThemeMode.asStateFlow()
+
+    private var wasFocusRunningBeforeTick: Boolean = false
+
     private val _blockedKeywords = MutableStateFlow<Set<String>>(emptySet())
     val blockedKeywords: StateFlow<Set<String>> = _blockedKeywords.asStateFlow()
 
@@ -305,6 +320,7 @@ class BlockerRepository(private val context: Context) {
             refreshSecurityLock()
             refreshBlocklists()
             refreshStats()
+            refreshWeeklyInsights()
             refreshInstalledApps()
         }
     }
@@ -361,6 +377,10 @@ class BlockerRepository(private val context: Context) {
         val openRem = if (openLegacy > 0L) BlockerStore.getTimerRemainingMs(appContext, "open_protection", openLegacy, BlockerStore.GUARD_WINDOW_MS) else 0L
         val open = if (openRem > 0L) System.currentTimeMillis() + openRem else 0L
         val lang = BlockerStore.popupLanguage(appContext)
+        val popupMode = BlockerStore.popupMessageMode(appContext)
+        val customHeading = BlockerStore.customPopupHeading(appContext)
+        val customMsg = BlockerStore.customPopupMessage(appContext)
+        val popupDurSec = BlockerStore.popupDurationSeconds(appContext)
         val banking = BlockerStore.isBankingMode(appContext)
         val autoPause = BlockerStore.isAutoPauseBanking(appContext)
         val reels = BlockerStore.granularToggle(appContext, "block_fb_reels", false)
@@ -385,6 +405,10 @@ class BlockerRepository(private val context: Context) {
             pendingUntil = pending,
             guardOpenUntil = open,
             popupLanguage = lang,
+            popupMessageMode = popupMode,
+            customPopupHeading = customHeading,
+            customPopupMessage = customMsg,
+            popupDurationSeconds = popupDurSec,
             isBankingMode = banking,
             isAutoPauseBanking = autoPause,
             blockFacebookReels = reels
@@ -543,6 +567,7 @@ class BlockerRepository(private val context: Context) {
         EncryptedBlocklistLoader.initAsync(appContext)
         _blockedApps.value = BlockerStore.set(appContext, "apps")
         _blockedDomains.value = BlockerStore.set(appContext, "domains")
+        _siteUsageLimits.value = BlockerStore.getSiteUsageLimits(appContext)
         _blockedKeywords.value = BlockerStore.set(appContext, "keywords")
         RuleSnapshotHolder.syncFromStore(appContext)
     }
@@ -700,14 +725,22 @@ class BlockerRepository(private val context: Context) {
         }
 
         // 2. Focus Mode session & Pending Focus Unlock
-        if (com.blocker.FocusStopController.reconcileIfExpired(appContext)) {
+        val wasRunning = wasFocusRunningBeforeTick
+        val nowRem = BlockerStore.focusRemainingMs(appContext)
+        val isNowRunning = nowRem > 0L || _focusState.value.active
+        val manualStopped = com.blocker.FocusStopController.reconcileIfExpired(appContext)
+        if (manualStopped) {
             refreshFocusAndStudy()
         } else {
             val fUnlockUntil = BlockerStore.pendingFocusUnlockUntil(appContext)
             if (fUnlockUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_focus_unlock", fUnlockUntil)) {
                 endQuickFocus()
+            } else if (wasRunning && !isNowRunning) {
+                com.blocker.WeeklyInsightsStore.recordFocusSessionCompleted(appContext)
+                refreshWeeklyInsights()
             }
         }
+        wasFocusRunningBeforeTick = BlockerStore.focusRemainingMs(appContext) > 0L || _focusState.value.active
 
         // 3. Per-schedule cooldown transitions (UNLOCK_PENDING -> UNLOCKED_FOR_CHANGE without auto-mutation)
         val schedStatuses = _focusState.value.scheduleUnlockStatuses
@@ -1116,8 +1149,37 @@ class BlockerRepository(private val context: Context) {
         refreshProtection()
     }
 
+    fun refreshWeeklyInsights() {
+        _weeklyInsights.value = com.blocker.WeeklyInsightsStore.getSummary(appContext)
+    }
+
+    fun setAppThemeMode(mode: String) {
+        BlockerStore.setAppThemeMode(appContext, mode)
+        _appThemeMode.value = BlockerStore.appThemeMode(appContext)
+    }
+
     fun setPopupLanguage(lang: String) {
         BlockerStore.setPopupLanguage(appContext, lang)
+        refreshProtection()
+    }
+
+    fun setPopupMessageMode(mode: String) {
+        BlockerStore.setPopupMessageMode(appContext, mode)
+        refreshProtection()
+    }
+
+    fun setCustomPopupHeading(heading: String) {
+        BlockerStore.setCustomPopupHeading(appContext, heading)
+        refreshProtection()
+    }
+
+    fun setCustomPopupMessage(msg: String) {
+        BlockerStore.setCustomPopupMessage(appContext, msg)
+        refreshProtection()
+    }
+
+    fun setPopupDurationSeconds(seconds: Int) {
+        BlockerStore.setPopupDurationSeconds(appContext, seconds)
         refreshProtection()
     }
 
@@ -1236,6 +1298,30 @@ class BlockerRepository(private val context: Context) {
         current.remove(domain)
         BlockerStore.putSet(appContext, "domains", current)
         _blockedDomains.value = current
+    }
+
+    fun refreshSiteUsageLimits() {
+        _siteUsageLimits.value = BlockerStore.getSiteUsageLimits(appContext)
+    }
+
+    fun addSiteUsageLimit(pattern: String, dailyLimitMinutes: Int): com.blocker.SiteLimitMutationResult {
+        val (result, updated) = BlockerStore.addSiteUsageLimit(appContext, pattern, dailyLimitMinutes)
+        _siteUsageLimits.value = updated
+        return result
+    }
+
+    fun removeSiteUsageLimit(pattern: String): com.blocker.SiteLimitMutationResult {
+        val (result, updated) = BlockerStore.removeSiteUsageLimit(appContext, pattern)
+        _siteUsageLimits.value = updated
+        return result
+    }
+
+    fun requestDeleteSiteUsageLimit(pattern: String) {
+        _siteUsageLimits.value = BlockerStore.requestDeleteSiteUsageLimit(appContext, pattern)
+    }
+
+    fun cancelDeleteSiteUsageLimit(pattern: String) {
+        _siteUsageLimits.value = BlockerStore.cancelDeleteSiteUsageLimit(appContext, pattern)
     }
 
     fun addKeyword(keyword: String) {
@@ -1580,6 +1666,9 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun addSchedule(label: String, startMin: Int, endMin: Int, allowedApps: Set<String> = emptySet(), daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)) {
+        val filteredAllowed = allowedApps.filterNotTo(LinkedHashSet()) {
+            com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, it)
+        }
         val current = BlockerStore.schedules(appContext).toMutableList()
         val nowMs = System.currentTimeMillis()
         var id = "sched_$nowMs"
@@ -1588,7 +1677,7 @@ class BlockerRepository(private val context: Context) {
             id = "sched_${nowMs}_$suffix"
             suffix++
         }
-        current.add(FocusSchedule(id = id, label = label.ifBlank { "Focus Window" }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = true, allowedApps = allowedApps, allowedPackages = allowedApps, daysOfWeek = daysOfWeek))
+        current.add(FocusSchedule(id = id, label = label.ifBlank { "Focus Window" }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = true, allowedApps = filteredAllowed, allowedPackages = filteredAllowed, daysOfWeek = daysOfWeek))
         BlockerStore.putSchedules(appContext, current)
         refreshFocusAndStudy()
     }
@@ -1612,8 +1701,11 @@ class BlockerRepository(private val context: Context) {
             refreshFocusAndStudy()
             return
         }
+        val filteredAllowed = allowedApps.filterNotTo(LinkedHashSet()) {
+            com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, it)
+        }
         val updated = current.map {
-            if (it.id == id) it.copy(label = label.ifBlank { it.label }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = enabled, allowedApps = allowedApps, allowedPackages = allowedApps, daysOfWeek = daysOfWeek) else it
+            if (it.id == id) it.copy(label = label.ifBlank { it.label }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = enabled, allowedApps = filteredAllowed, allowedPackages = filteredAllowed, daysOfWeek = daysOfWeek) else it
         }
         BlockerStore.putSchedules(appContext, updated)
         com.blocker.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
@@ -1795,6 +1887,9 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun toggleAllowedFocusApp(pkg: String) {
+        if (com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, pkg)) {
+            return
+        }
         val current = BlockerStore.focusApps(appContext).toMutableSet()
         val isCurrentlyAllowed = current.contains(pkg)
         val isFocusRunning = isFocusCurrentlyLocked()
@@ -1843,6 +1938,9 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun toggleScheduleAllowedApp(scheduleId: String, pkg: String) {
+        if (com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, pkg)) {
+            return
+        }
         val currentSchedules = BlockerStore.schedules(appContext)
         val sched = currentSchedules.find { it.id == scheduleId } ?: return
         val currentApps = sched.allowedApps.toMutableSet()

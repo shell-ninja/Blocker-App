@@ -1491,7 +1491,8 @@ fun FocusScreen(
                     }
                 } else {
                     items(filteredApps.take(40), key = { it.packageName }, contentType = { "app_row" }) { app ->
-                        val isAllowed = focus.allowedApps.contains(app.packageName)
+                        val isSettingsLocked = com.blocker.SystemExemptions.isFocusLockedSettingsPackagePure(app.packageName)
+                        val isAllowed = !isSettingsLocked && focus.allowedApps.contains(app.packageName)
                         NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1516,7 +1517,14 @@ fun FocusScreen(
                                                 fontSize = 13.5.sp,
                                                 fontWeight = FontWeight.Bold
                                             )
-                                            if (app.isSystem) {
+                                            if (isSettingsLocked) {
+                                                Spacer(modifier = Modifier.width(6.dp))
+                                                StatusPillBadge(
+                                                    label = "System Locked",
+                                                    tone = BadgeTone.DANGER,
+                                                    small = true
+                                                )
+                                            } else if (app.isSystem) {
                                                 Spacer(modifier = Modifier.width(6.dp))
                                                 StatusPillBadge(
                                                     label = "System",
@@ -1535,7 +1543,7 @@ fun FocusScreen(
                                 }
                                 NordicSwitch(
                                     checked = isAllowed,
-                                    enabled = !isFocusCurrentlyLocked || isAllowed,
+                                    enabled = !isSettingsLocked && (!isFocusCurrentlyLocked || isAllowed),
                                     onCheckedChange = { repo.toggleAllowedFocusApp(app.packageName) }
                                 )
                             }
@@ -2460,7 +2468,8 @@ fun ScheduleAppPickerDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.packageName }, contentType = { "app_row" }) { app ->
-                        val isAllowed = initialAllowed.contains(app.packageName)
+                        val isSettingsLocked = com.blocker.SystemExemptions.isFocusLockedSettingsPackagePure(app.packageName)
+                        val isAllowed = !isSettingsLocked && initialAllowed.contains(app.packageName)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -2484,7 +2493,10 @@ fun ScheduleAppPickerDialog(
                                             fontSize = 13.sp,
                                             fontWeight = FontWeight.Bold
                                         )
-                                        if (app.isSystem) {
+                                        if (isSettingsLocked) {
+                                            Spacer(modifier = Modifier.width(6.dp))
+                                            StatusPillBadge(label = "System Locked", tone = BadgeTone.DANGER, small = true)
+                                        } else if (app.isSystem) {
                                             Spacer(modifier = Modifier.width(6.dp))
                                             StatusPillBadge(label = "System", tone = BadgeTone.ACCENT, small = true)
                                         }
@@ -2499,6 +2511,7 @@ fun ScheduleAppPickerDialog(
                             }
                             NordicSwitch(
                                 checked = isAllowed,
+                                enabled = !isSettingsLocked,
                                 onCheckedChange = { onToggleApp(app.packageName) }
                             )
                         }

@@ -67,35 +67,36 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blocker.ui.theme.BlockerThemeState
 import com.blocker.ui.theme.NordicColors
 
 /**
- * Color tokens strictly implementing matte-satin Claymorphism over Blocker's dark
- * obsidian & royal-purple palette. Zero blur, zero sharp wireframe borders, zero hard gloss splits.
+ * Color tokens implementing Light & Dark matte-satin Claymorphism.
+ * Zero blur, zero sharp wireframe borders, zero hard gloss splits.
  */
 object ClayColors {
-    val CanvasBg = Color(0xFF0D0C15)
+    val CanvasBg: Color get() = if (BlockerThemeState.isDark) Color(0xFF0E111A) else Color(0xFFF4F6FB)
 
-    // Raised Dark Clay Card Body (~5% smooth tonal shift across top-left -> bottom-right)
-    val CardTopLeft = Color(0xFF1F1D2E)
-    val CardBody = Color(0xFF1D1B2B)
-    val CardBottomRight = Color(0xFF191726)
+    // Raised Clay Card Body
+    val CardTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF1A2031) else Color(0xFFFFFFFF)
+    val CardBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF171C2B) else Color(0xFFFFFFFF)
+    val CardBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF141826) else Color(0xFFF8FAFF)
 
     // Elevated Hero / Featured Clay Card Body
-    val HeroTopLeft = Color(0xFF28233E)
-    val HeroBody = Color(0xFF242038)
-    val HeroBottomRight = Color(0xFF1F1B30)
+    val HeroTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF21283E) else Color(0xFFFFFFFF)
+    val HeroBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF1C2235) else Color(0xFFF8FAFF)
+    val HeroBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF171C2C) else Color(0xFFEFF3FC)
 
     // Recessed / Debossed Well
-    val WellBody = Color(0xFF13121E)
-    val WellInnerShadow = Color.Black.copy(alpha = 0.45f)
-    val WellInnerLight = Color(0xFFB8A9FF).copy(alpha = 0.08f)
+    val WellBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF111521) else Color(0xFFE9EEF7)
+    val WellInnerShadow: Color get() = if (BlockerThemeState.isDark) Color.Black.copy(alpha = 0.45f) else Color(0xFF94A3B8).copy(alpha = 0.25f)
+    val WellInnerLight: Color get() = if (BlockerThemeState.isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.85f)
 
     // Cushion Highlight & Inner Shadow
-    val CushionLight = Color(0xFFB8A9FF)
-    val CushionShadow = Color(0xFF06050B)
-    val OuterShadowAmbient = Color(0xCC040308)
-    val OuterShadowSpot = Color(0xE6030208)
+    val CushionLight: Color get() = if (BlockerThemeState.isDark) Color.White else Color.White
+    val CushionShadow: Color get() = if (BlockerThemeState.isDark) Color(0xFF05070C) else Color(0xFF94A3B8)
+    val OuterShadowAmbient: Color get() = if (BlockerThemeState.isDark) Color(0xCC04050A) else Color(0x3364748B)
+    val OuterShadowSpot: Color get() = if (BlockerThemeState.isDark) Color(0xE6030408) else Color(0x40475569)
 
     // Primary Purple Matte-Satin Clay
     val PrimaryTopLeft = Color(0xFF8F6BFF)
@@ -111,27 +112,27 @@ object ClayColors {
     val DangerBottomRight = Color(0xFFC51D43)
     val DangerShadow = Color(0xFF6B0B24)
 
-    // Secondary Raised Dark Clay
-    val SecondaryTopLeft = Color(0xFF29263D)
-    val SecondaryBottomRight = Color(0xFF201D30)
+    // Secondary Raised Clay
+    val SecondaryTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF23293D) else Color(0xFFF1F5F9)
+    val SecondaryBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF1A2030) else Color(0xFFE2E8F0)
 
-    // Semantic Matte Clay Chips (no outline strokes)
-    val EmeraldBody = Color(0xFF17332C)
-    val EmeraldText = Color(0xFF5CE0B8)
-    val CrimsonBody = Color(0xFF331924)
-    val CrimsonText = Color(0xFFFF708D)
-    val AmberBody = Color(0xFF312617)
-    val AmberText = Color(0xFFFBBF24)
-    val AccentChipBody = Color(0xFF2B234A)
-    val AccentChipText = Color(0xFFC4B5FD)
-    val NeutralChipBody = Color(0xFF242136)
-    val NeutralChipText = Color(0xFFC7C2DF)
+    // Semantic Matte Clay Chips
+    val EmeraldBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF152E28) else Color(0xFFD1FAE5)
+    val EmeraldText: Color get() = if (BlockerThemeState.isDark) Color(0xFF5CE0B8) else Color(0xFF047857)
+    val CrimsonBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF331924) else Color(0xFFFFE4E6)
+    val CrimsonText: Color get() = if (BlockerThemeState.isDark) Color(0xFFFF708D) else Color(0xFFBE123C)
+    val AmberBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF312617) else Color(0xFFFEF3C7)
+    val AmberText: Color get() = if (BlockerThemeState.isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
+    val AccentChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF2B234A) else Color(0xFFEDE9FE)
+    val AccentChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
+    val NeutralChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF22283C) else Color(0xFFE2E8F0)
+    val NeutralChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFC7C2DF) else Color(0xFF334155)
 
     // Semantic Clay Icon Tile Pads
-    val TileViolet = Color(0xFF2A2444)
-    val TileEmerald = Color(0xFF18362F)
-    val TileRose = Color(0xFF381C29)
-    val TileAmber = Color(0xFF352818)
+    val TileViolet: Color get() = if (BlockerThemeState.isDark) Color(0xFF262A42) else Color(0xFFEDE9FE)
+    val TileEmerald: Color get() = if (BlockerThemeState.isDark) Color(0xFF16322C) else Color(0xFFD1FAE5)
+    val TileRose: Color get() = if (BlockerThemeState.isDark) Color(0xFF381C29) else Color(0xFFFFE4E6)
+    val TileAmber: Color get() = if (BlockerThemeState.isDark) Color(0xFF352818) else Color(0xFFFEF3C7)
 
     // Dimmed popup scrim
     val DimmedPopupScrim = Color(0xFF040408).copy(alpha = 0.62f)
@@ -272,18 +273,19 @@ fun Modifier.matteClayCushion(
 @Composable
 fun ClayCard(
     modifier: Modifier = Modifier,
-    cornerRadius: Dp = 24.dp,
+    cornerRadius: Dp = 20.dp,
     @Suppress("UNUSED_PARAMETER") bevelHeight: Dp = 0.dp,
     tone: ClayTone = ClayTone.DARK,
     active: Boolean = false,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     val shape = RoundedCornerShape(cornerRadius)
     val haptics = LocalHapticFeedback.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val isDark = BlockerThemeState.isDark
 
     val scale by animateFloatAsState(
         targetValue = if (onClick != null && isPressed) 0.97f else 1f,
@@ -294,14 +296,25 @@ fun ClayCard(
         label = "clay_card_scale"
     )
 
-    val (topLeftColor, bottomRightColor) = remember(tone, active) {
-        when {
-            tone == ClayTone.HERO || active -> ClayColors.HeroTopLeft to ClayColors.HeroBottomRight
-            tone == ClayTone.DANGER -> Color(0xFF2B1823) to Color(0xFF22131C)
-            tone == ClayTone.WARN -> Color(0xFF292217) to Color(0xFF211B12)
-            tone == ClayTone.SUCCESS -> Color(0xFF172D27) to Color(0xFF132520)
-            tone == ClayTone.ACCENT -> Color(0xFF2C234B) to Color(0xFF231B3E)
-            else -> ClayColors.CardTopLeft to ClayColors.CardBottomRight
+    val (topLeftColor, bottomRightColor) = remember(tone, active, isDark) {
+        if (isDark) {
+            when {
+                tone == ClayTone.HERO || active -> ClayColors.HeroTopLeft to ClayColors.HeroBottomRight
+                tone == ClayTone.DANGER -> Color(0xFF2B1823) to Color(0xFF22131C)
+                tone == ClayTone.WARN -> Color(0xFF292217) to Color(0xFF211B12)
+                tone == ClayTone.SUCCESS -> Color(0xFF172D27) to Color(0xFF132520)
+                tone == ClayTone.ACCENT -> Color(0xFF2C234B) to Color(0xFF231B3E)
+                else -> ClayColors.CardTopLeft to ClayColors.CardBottomRight
+            }
+        } else {
+            when {
+                tone == ClayTone.HERO || active -> ClayColors.HeroTopLeft to ClayColors.HeroBottomRight
+                tone == ClayTone.DANGER -> Color(0xFFFFF1F2) to Color(0xFFFFE4E6)
+                tone == ClayTone.WARN -> Color(0xFFFFFBEB) to Color(0xFFFEF3C7)
+                tone == ClayTone.SUCCESS -> Color(0xFFECFDF5) to Color(0xFFD1FAE5)
+                tone == ClayTone.ACCENT -> Color(0xFFF5F3FF) to Color(0xFFEDE9FE)
+                else -> ClayColors.CardTopLeft to ClayColors.CardBottomRight
+            }
         }
     }
 
@@ -329,7 +342,7 @@ fun ClayCard(
                 scaleY = scale
             }
             .shadow(
-                elevation = 16.dp,
+                elevation = if (isDark) 12.dp else 8.dp,
                 shape = shape,
                 clip = false,
                 ambientColor = ClayColors.OuterShadowAmbient,
@@ -338,18 +351,18 @@ fun ClayCard(
             .clip(shape)
             .background(bodyGradient)
             .matteClayCushion(
-                topAlpha = if (tone == ClayTone.HERO || active) 0.11f else 0.09f,
-                leftAlpha = 0.055f,
-                bottomAlpha = 0.50f,
-                rightAlpha = 0.28f,
-                highlightColor = if (tone == ClayTone.DANGER) Color(0xFFFFA5BA) else Color.White,
+                topAlpha = if (isDark) 0.08f else 0.75f,
+                leftAlpha = if (isDark) 0.045f else 0.35f,
+                bottomAlpha = if (isDark) 0.42f else 0.16f,
+                rightAlpha = if (isDark) 0.22f else 0.10f,
+                highlightColor = if (tone == ClayTone.DANGER && isDark) Color(0xFFFFA5BA) else Color.White,
                 shadowColor = ClayColors.CushionShadow,
-                topSpreadDp = 12.dp,
-                leftSpreadDp = 10.dp,
-                bottomSpreadDp = 16.dp,
-                rightSpreadDp = 12.dp,
+                topSpreadDp = 10.dp,
+                leftSpreadDp = 8.dp,
+                bottomSpreadDp = 12.dp,
+                rightSpreadDp = 10.dp,
                 cornerRadiusDp = cornerRadius,
-                microRimAlpha = if (tone == ClayTone.HERO || active) 0.085f else 0.06f
+                microRimAlpha = if (isDark) 0.08f else 0.55f
             )
             .then(interactiveMod)
             .padding(contentPadding),

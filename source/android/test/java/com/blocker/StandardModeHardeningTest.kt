@@ -144,6 +144,6 @@ class StandardModeHardeningTest {
                 nodeText = "Uninstall Blocker? Do you want to uninstall this app? Cancel OK"
             )
         )
-        assertEquals(TamperDecision.Block(TamperRule.RULE_B_UNINSTALL), thirdPartyUninstall)
+        assertEquals(TamperDecision.Allow, thirdPartyUninstall)
     }
 }

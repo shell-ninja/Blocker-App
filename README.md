@@ -2,18 +2,18 @@
   <img src="assets/app-icon-source.png" alt="Blocker icon" width="120" />
 </p>
 
-# Blocker `1.0.7.2`
+# Blocker `1.0.7.3`
 
-> **Current Version:** `1.0.7.2` | **Platform:** Android 8.0+ (API 26+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
+> **Current Version:** `1.0.7.3` | **Platform:** Android 8.0+ (API 26+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
 
 A privacy-focused, zero-telemetry Android distraction and content blocker built with Pure Kotlin, Jetpack Compose, a native C++ matching engine, and Android Accessibility Services.
 
 > [!CAUTION]
-> **Test in Debug Mode Before Installing Release (`Blocker-release-1.0.7.2.apk`)**  
+> **Test in Debug Mode Before Installing Release (`Blocker-release-1.0.7.3.apk`)**  
 > Release mode enforces **strict, non-bypassable OS & Accessibility tamper locks** designed for serious self-control and accountability:
 > - **Delayed Unlocks:** Weakening protection, removing custom rules, or disabling debugging locks enforces a **24-hour** monotonic unlock countdown and a strict **40-word** paste-proof typing challenge.
 > - **Escalating 4-Stage Accessibility Tamper Penalty:** Attempting to force-stop or toggle Accessibility triggers an immediate screen lock + **15-minute Full System Settings Lock**; repeated strikes issue **3 warnings** and escalate to **Stage 4 (15-minute phone lockout + 1-hour Zero-System-App Total Focus Mode)**.
-> - Always test your blocklists, allowed apps, and focus workflows on **`Blocker-debug-1.0.7.2.apk`** first — Debug keeps full tamper strictness enabled with accelerated **5-second** unlock timers, **10-word** challenges, and **1-minute** penalty durations so you can test safely before switching to Release.
+> - Always test your blocklists, allowed apps, and focus workflows on **`Blocker-debug-1.0.7.3.apk`** first — Debug keeps full tamper strictness enabled with accelerated **5-second** unlock timers, **10-word** challenges, and **1-minute** penalty durations so you can test safely before switching to Release.
 
 > [!WARNING]
 > **Open-Source Transparency, Play Protect & Security Scanners**  
@@ -28,56 +28,58 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 
 ## Security & Scan Verification
 
-- **Scanned Artifact:** `Blocker-release-1.0.7.2.apk` (signed with dedicated release keystore)
-- **Current Release SHA-256 Checksum:** `53d0ccb0551c65e5884bedd30a63598a24f92b74f57645ccbab696553d610c4c`
+- **Scanned Artifact:** `Blocker-release-1.0.7.3.apk` (signed with dedicated release keystore)
+- **Current Release SHA-256 Checksum:** `c78c94781641bbe13dc61dc02de0c2b8836cd18f67b6b465e0d2283f8fb694b0`
 - **Prior Scan Summary:** **0 detections** on VirusTotal (checked `December 8, 2026` on earlier v1.0.7.2 build; non-APK file scanners excluded) — [View Prior VirusTotal Report](https://www.virustotal.com/gui/file/75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5?nocache=1)
 
 ### How to Verify Locally
-1. Download `Blocker-release-1.0.7.2.apk` from the official GitHub Releases page.
-2. Compute its SHA-256 hash (`sha256sum Blocker-release-1.0.7.2.apk` on Linux/macOS or `CertUtil -hashfile Blocker-release-1.0.7.2.apk SHA256` on Windows) and confirm it matches the checksum above.
+1. Download `Blocker-release-1.0.7.3.apk` from the official GitHub Releases page.
+2. Compute its SHA-256 hash (`sha256sum Blocker-release-1.0.7.3.apk` on Linux/macOS or `CertUtil -hashfile Blocker-release-1.0.7.3.apk SHA256` on Windows) and confirm it matches the checksum above.
 3. Search that SHA-256 hash on VirusTotal to inspect the matching report.
 
 ---
 
-## What's New in 1.0.7.2
+## What's New in 1.0.7.3
 
-- **ANR-Free Non-Blocking Accessibility Engine & Priority Tamper Lane:**
-  - Moved heavy screen/node inspection off the Main Thread onto a dedicated `engineScope` + conflated `Channel<ScanRequest>`, eliminating `"Blocker has stopped"` ANRs.
-  - Added a dedicated `tamperScope` / `tamperChannel` priority lane so `TYPE_WINDOW_STATE_CHANGED`, `SubSettings`, App Info, PackageInstaller, Device Admin, Accessibility, and inner Date & Time screens are never dropped during scroll/content bursts.
-- **Hardened 10-Minute Filtering Pause & Blocked App Unblock Flow:**
-  - Scoped the 10-minute pause strictly to content/distraction filtering while keeping `BlockerAccessibilityService`, Device Admin, App Info, Uninstall, and Date & Time locks 100% active.
-  - Fixed the Blocked Apps unblock toggle with a confirmation sheet, live `MonotonicClockGuard` inline countdown (`tnum`), `"Cancel"` action, and automatic completion.
-- **Hybrid Device Owner ("Nuclear Protection") & Universal OEM Background Survival:**
-  - Added release-only `DeviceOwnerController.applyMaxLockdown` (`setUninstallBlocked`, `setUserControlDisabledPackages`, `DISALLOW_CONFIG_DATE_TIME`, `DISALLOW_DEBUGGING_FEATURES`) with clean unlock handoff and a collapsible ADB setup card in Settings.
-  - Added brand-adaptive Background & RAM Protection (`BackgroundSurvivalHelper`) across Transsion/Infinix, Samsung, Xiaomi/Redmi/POCO, OPPO/Realme/OnePlus, Vivo/iQOO, Huawei/Honor, and Stock Android, plus `ProtectionWatchdogService` (`JobScheduler`).
-- **Progressive (Just-in-Time) Permissions & Trust Guide:**
-  - Streamlined initial onboarding to the 4 core permissions with a `"Why are these permissions needed?"` offline privacy guide, and added Just-in-Time permission sheets for Focus, Study, Prayer, Notification Suppressor, and Daily Usage with `PermissionFlowTracker.beginFeatureGrant` safe grant whitelisting.
-- **Matte-Satin Zero-Blur Claymorphism UI & 5-Second Blocked Popup:**
-  - Redesigned the app with a 60/120 Hz zero-blur matte-satin Claymorphism design system (`ClaySurface.kt`), dimmed popup backdrops, and a strict 5-second buttonless full-page blocked overlay.
-  - Expanded `bl_k.enc` to **226** encrypted adult keywords with `SAFE_COMPOUND_WHITELIST` whole-word compound sanitization (e.g., allowing `unixporn` / `linuxporn` without opening keyword-bypass loopholes).
-- **OEM Hardening, Focus Timer & False-Positive Tamper Fixes:**
-  - Added Vivo/iQOO Play Store Focus Mode guard (`BlockerAccessibilityService` + `UsageStatsManager` fallback) that immediately exits Play Store, locks `com.android.settings` for 15 minutes, and triggers `AccessibilityAutoRestoreWatchdog`.
-  - Fixed Focus Mode `00:00` countdown display with a single authoritative `focus_end_time_millis` timestamp, eliminated 5-second notification spam via a silent `IMPORTANCE_LOW` chronometer notification (`blocker_focus_timer_v2`), and separated Instant Focus app toggles from the 24-hour schedule cooldown.
-  - Restricted tamper text scanning strictly to system/installer packages, excluded `.apk` and generic `"delete"` false triggers, ignored `TYPE_NOTIFICATION_STATE_CHANGED`, and added a Setup Completion + Settings-exit / 20-second post-setup grace gate.
-  - Hardened Backup & Restore with `BackupRestoreFlowGuard` for system SAF file pickers and pure-Kotlin JSON serialization.
-- **Universal Unchangeable SafeSearch & Browser Policy Lock (`SafeSearchGuard` & `DeviceOwnerController`):**
-  - Enforces strict SafeSearch parameters across **every allowed browser** (`Google`, `Bing`, `DuckDuckGo`, `Brave Search`, `Yahoo`, `Yandex`, `Ecosia`, and `Qwant`) with per-query anti-loop protection, silent enforcement when parameters are absent, and a live `"SafeSearch Enforced"` HUD when parameters are explicitly disabled or relaxed.
-  - Blocks SafeSearch settings URLs (including `Startpage` and `Qwant`), in-page SafeSearch Filter/Blur/Off pickers and `"SafeSearch is off"` banners (including in `Vivaldi`, `Brave`, `Opera`, `Firefox`, `Chrome`, `Edge`, `Samsung Internet`, and `DuckDuckGo`), and native browser SafeSearch / Secure DNS settings screens without false-positiving on regular articles.
-  - Allows Private / Incognito browsing across all browsers (fixing fresh Firefox onboarding) while keeping URL, keyword, and SafeSearch filtering active inside both normal and Private tabs.
-  - In **Device Owner** mode, locks Android 10+ Private DNS to `family.adguard-dns.com` (`DISALLOW_CONFIG_PRIVATE_DNS`) and pushes managed enterprise policies (`ForceGoogleSafeSearch`, `ForceBingSafeSearch`, `ForceYouTubeRestrict`, `DnsOverHttpsMode="off"`) across compatible browsers including `Vivaldi`.
-- **Focus Multi-Schedule, On-Demand 24h Cooldown & Auto-Stop (`FocusScheduleLockController` & `FocusStopController`):**
-  - Supports creating and running multiple independent Focus Schedules while enforcing an on-demand monotonic **24-hour** (`5s` Debug) cooldown per schedule only when editing, pausing, or deleting.
-  - Auto-terminates Focus Mode synchronously when `"Stop Focus Mode"` completes its wait timer and skips only the currently matching schedule window until its end time without affecting future occurrences or Stage 4 Penalty Focus.
-- **Hardened Study Mode (`StudyModeEmergencyState`):**
-  - Allows the Phone app only when launched from Study Mode's **Emergency Call** button (or during an active voice call), locks Blocker to the foreground, and requires a continuous **5-second press-and-hold** (`HoldToEndStudyButton`) to exit.
-- **Escalating 4-Stage Tamper Penalty, Bulletproof Full Settings Lock & Stage 4 Total Focus (`AccessibilityPenaltyController` & `TamperKickDispatcher`):**
-  - Accessibility tamper attempts trigger Stage 0 immediate screen lock + a **15-minute Full System Settings Lock**, followed by **3 escalating warnings**, and finally **Stage 4 (15-minute Phone Lockout + 1-hour Zero-System-App Total Focus Mode)** across Samsung One UI, Xiaomi HyperOS/MIUI, OPPO/OnePlus/Realme ColorOS, Vivo FuntouchOS, Transsion XOS/HiOS, Motorola, Nothing OS, and Pixel/AOSP (`OemPackageResolver`).
-  - Dual-source top-of-main-thread Settings Lock Gate checks both `ev.packageName` and `rootInActiveWindow?.packageName`, shows a 600 ms touch-swallow curtain with live remaining countdown, fires direct Home redirects with two-step post-animation verification (160 ms / 380 ms) plus background Settings termination, and cleans up unlocked Settings on `ACTION_USER_PRESENT`.
-- **Two-Step Protection Activation, Dynamic OemResolver & Release Shrinking:**
-  - Enforces full anti-tamper strictness across both Debug and Release (`BuildPolicyConfig`), adds R8 code/resource shrinking and clean manifest/permission hygiene for release APKs, and adds a strict red accountability confirmation notice on `protection_final_confirm`.
-- **Encrypted Adult APK/Clone Blocklist (`bl_p.enc`) & Standalone PWA Filtering:**
-  - Added `bl_p.enc` (32 cataloged adult apps across `PKG:` package IDs and `LBL:` clone tokens) with `AdultAppBlockEngine` (`O(1)` exact lookup, cached label/segment clone scanner, and Device Owner package suspension) and synced 28 companion domains into `bl_d.enc` (**67,227** domains).
-  - Added `org.chromium.webapk.*` / Samsung Internet WebAPK scanning so adult PWAs are intercepted on launch and in-page.
+- **OriginOS 5 / Android 15 False-Positive Tamper Fixes (`ScopedTamperGuard` & `AccessibilityService`):**
+  - Removed `com.android.systemui` from text-based tamper scanning and explicitly ignored `com.vivo.upslide`, `com.vivo.gamecube`, `com.vivo.gamespace`, IME/keyboard windows, `SeekBar` / brightness / volume sliders, and `TYPE_NOTIFICATION_STATE_CHANGED`.
+  - Added `!PowerManager.isInteractive`, `KeyguardManager.isKeyguardLocked`, and 20-second post-boot (`SystemClock.elapsedRealtime() < 20_000L`) gates, and required `rootInActiveWindow` to belong to an explicit Settings/Installer package.
+- **Single-Interaction Multi-Stage Escalation Prevention (`AccessibilityPenaltyController`):**
+  - Enforced a minimum **15-second** cooldown between strike increments and required leaving and re-entering a verified tamper target before escalating to a higher penalty stage or Stage 4 Total Focus Mode.
+- **Hard-Whitelisted Phone, Contacts & Telecom (`OemPackageResolver` & `SystemExemptions`):**
+  - Added `EMERGENCY_AND_COMMS_ALLOWLIST` (dynamic `TelecomManager.getDefaultDialerPackage()`, `ACTION_DIAL`, `ContactsContract.Contacts.CONTENT_URI`, plus Stock & Vivo/iQOO OriginOS fallbacks) across Focus Mode, Stage 4 Total Focus Mode, Accessibility blocking, and `UsageStatsManager` fallback.
+- **Tamper Diagnostic History (Settings UI + Export):**
+  - Persists the last 50 tamper detections/penalties locally and adds a **Tamper Diagnostic History** section in Settings with one-tap **Copy Diagnostics**.
+- **Customizable Blocked Popup Message & Synced Countdown (`BlockedFullPageOverlay` & `SettingsScreen`):**
+  - Added **Blocked Popup Message** settings in Settings: **Islamic Messages** (default) or **Custom Message** (custom heading up to 60 chars + custom body up to 200 chars with religion-neutral fallbacks `"Stay Focused"` / `"This app or content is blocked."`), plus configurable duration (`2s`–`30s`, default `5s`).
+  - Synchronized both the popup progress bar and seconds countdown to a single monotonic clock (`33 ms` tick) dismissing only when `remainingMs <= 0L`.
+- **Vivo/iQOO Play Store Focus Guard:**
+  - Verified and wired `BlockerAccessibilityService` + `BlockerForegroundService` (`UsageStatsManager` fallback) to exit `com.android.vending` during Focus Mode on Vivo/iQOO devices, lock `com.android.settings` for 15 minutes, and trigger `AccessibilityAutoRestoreWatchdog`.
+- **Custom URL Daily Usage Limits (`SiteUsageLimit` & `BlocklistScreen`):**
+  - Added a **Site Usage Limits** card on the **Web** page to cap daily browsing time on specific domains or paths (e.g., `wikipedia.org`, `reddit.com/r/linux`) with `15m` / `30m` / `1h` presets, live progress bars, `Active` / `Blocked Today` badges, and automatic midnight reset.
+  - Tracks active browser viewing time via `SystemClock.elapsedRealtime()` (pausing and flushing on navigation, app switch, or screen-off) with scheme-less subdomain matching (`wikipedia.org` matches `en.wikipedia.org` and `en.m.wikipedia.org`), locks active timers against editing/deletion/duplicate-subdomain bypass, and blocks the site for the rest of the day once the limit is reached.
+  - Added a persisted **24-hour timed delete** button (with confirmation dialog, live `Deletes in Xh Ym` countdown, **Cancel** action, and automatic removal on expiry) while keeping the limit enforced during the countdown.
+- **Unconditional System Settings Lock During Focus Mode:**
+  - Hard-locks `com.android.settings` (and Vivo/iQOO settings/permission packages) across both `BlockerAccessibilityService` and `UsageStatsManager` fallback during **any** active Focus Mode session, ignoring user allowlist exclusions and marking Settings as **System Locked** in the Focus Mode app pickers.
+  - Preserves the Vivo/iQOO Play Store guard (`maxOf(focusEndTimeMillis, now + 15m)` Settings lock + `AccessibilityAutoRestoreWatchdog`) and `EMERGENCY_AND_COMMS_ALLOWLIST` (Phone, Dialer, Contacts, InCallUI, SOS).
+- **Halfway Notification Toast for Custom URL Limits (`SiteLimitHalfwayToastOverlay`):**
+  - Displays a non-blocking, auto-dismissing (`4s`) top-of-screen `TYPE_ACCESSIBILITY_OVERLAY` toast pill once per day when active browsing reaches 50% of a custom URL's daily limit (e.g., `"Halfway on wikipedia.org • 30s left today"`), resetting automatically at local midnight.
+- **Direct Boot Post-Reboot Protection & Thin Startup (`DirectBootState`, `BootReceiver`, `MainApplication`):**
+  - Added `android:directBootAware="true"` to `BlockerAccessibilityService`, `BootReceiver`, and `ProtectionWatchdogService` with a Device-Protected Storage mirror (`DirectBootState`) for minimal lock flags, safe `LOCKED_BOOT_COMPLETED` / `USER_UNLOCKED` / `BOOT_COMPLETED` handling, `ForegroundServiceStartNotAllowedException` guards, and thin cold-start initialization on `Dispatchers.IO`.
+  - Removed the 20-second post-boot suppression of verified Settings/Installer tamper checks (while keeping `com.android.systemui`, Keyguard, and screen-off ignored) and added a compact, dismissible **Background Reliability Warning** card in Settings with one-tap **Unrestricted Battery** and **OEM Autostart** actions.
+- **3D Clay Gradient Bottom Navigation & Email Support (`BlockerAppRoot`, `SettingsScreen`):**
+  - Replaced monochrome bottom navigation bar icons with crisp, un-tinted 24dp multi-stop 3D clay gradient `VectorDrawable` XMLs (`1.0f` active / `0.72f` inactive alpha).
+  - Replaced WhatsApp contact with **Email Support** (`shellninja.sh@gmail.com`), featuring a 3D clay coral-red envelope icon (`ic_mail_3d.xml`), pre-filled `ACTION_SENDTO` `mailto:` intent with device/Android/app version info, and safe clipboard fallback.
+- **50% & 75% Non-Blocking URL Warnings (`SiteUsageLimit`, `SiteLimitHalfwayToastOverlay`):**
+  - Fires once-per-day non-blocking top `TYPE_ACCESSIBILITY_OVERLAY` toast alerts at both **50%** and **75%** of a custom URL's daily limit without overlapping on the same tick, resetting automatically at local midnight.
+- **Local Weekly Insights (`WeeklyInsightsStore`, `HomeScreen`):**
+  - Tracks rolling 7-day block counts, per-site limit hits, Focus Mode completion streaks, and time-of-day risk buckets locally.
+  - Displays a **Weekly Insights** clay card on Home with 3 KPI tiles (`Blocks (7d)`, `Focus Streak`, `Peak Risk Time`), **Top 3 Limited Sites**, and **Blocked Attempts by Time of Day** progress bars.
+- **Persistent Light / Dark / System Theme & Compact Health Strip (`BlockerTheme`, `SettingsScreen`, `HomeScreen`):**
+  - Added a persistent **Appearance** (`Light` | `Dark` | `System`) toggle in Settings plus a sun/moon quick-toggle button in the top bar, syncing edge-to-edge system bars and zero-blur Light/Dark 3D clay surfaces.
+  - Consolidated the Home health strip into one horizontal pill row (`Accessibility`, `Battery`, `Autostart`, `Overlay`) that collapses into a single **All Protections Active** pill once all 4 are active.
+
+---
 
 ---
 
