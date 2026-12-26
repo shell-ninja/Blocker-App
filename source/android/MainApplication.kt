@@ -17,6 +17,7 @@ class MainApplication : Application() {
         if (!DirectBootState.isUserUnlocked(this)) {
             return
         }
+        BlockerStore.applyNightMode(this)
         appInitScope.launch {
             runCatching {
                 SystemExemptions.init(this@MainApplication)

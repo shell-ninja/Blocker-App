@@ -220,8 +220,19 @@ fun BlockerAppRoot(
                                         .imePadding()
                                         .padding(innerPadding)
                                 ) {
+                                    val themeMode by repo.appThemeMode.collectAsState()
+                                    val isDarkTheme = com.blocker.ui.theme.BlockerThemeState.isDark
                                     BrandTopBar(
                                         isProtected = protection.isActive,
+                                        isDarkTheme = isDarkTheme,
+                                        onToggleTheme = {
+                                            val next = if (isDarkTheme) {
+                                                com.blocker.BlockerStore.THEME_LIGHT
+                                            } else {
+                                                com.blocker.BlockerStore.THEME_DARK
+                                            }
+                                            repo.setAppThemeMode(next)
+                                        },
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                     Box(modifier = Modifier.weight(1f)) {
@@ -355,7 +366,8 @@ fun CyberBottomNav(
 ) {
     val dockShape = RoundedCornerShape(24.dp)
     val haptics = LocalHapticFeedback.current
-    val dockBrush = remember {
+    val isDarkTheme = com.blocker.ui.theme.BlockerThemeState.isDark
+    val dockBrush = remember(isDarkTheme) {
         Brush.linearGradient(listOf(ClayColors.CardTopLeft, ClayColors.CardBottomRight))
     }
 
@@ -395,7 +407,7 @@ fun CyberBottomNav(
             NavTab.values().forEach { tab ->
                 val isSelected = selectedTab == tab
                 val labelColor by animateColorAsState(
-                    targetValue = if (isSelected) Color(0xFFF5F3FF) else Color(0xFF8C84B4),
+                    targetValue = if (isSelected) NordicColors.TextPrimary else NordicColors.TextSecondary,
                     animationSpec = tween(180),
                     label = "dock_label_color"
                 )

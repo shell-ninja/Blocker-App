@@ -5,6 +5,7 @@ import androidx.compose.animation.core.*
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -58,6 +59,8 @@ fun HomeScreen(
     val domains by repo.blockedDomains.collectAsState()
     val keywords by repo.blockedKeywords.collectAsState()
     val builtinCounts by repo.builtinBlocklistCounts.collectAsState()
+    val weekly by repo.weeklyInsights.collectAsState()
+    LaunchedEffect(Unit) { repo.refreshWeeklyInsights() }
     val scrollState = rememberScrollState()
 
     val isHealthy = perms.allGranted
@@ -326,44 +329,67 @@ fun HomeScreen(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Interactive System Health Strip
-        val batteryOk = remember { com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context) }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            HealthPill(
-                label = "Accessibility",
-                ok = perms.accessibility,
-                onClick = {
-                    if (!perms.accessibility) {
-                        repo.openPermissionSettings(context, "accessibility", returnRoute = "home")
-                    }
-                },
-                modifier = Modifier.weight(1f)
+        // Interactive System Health Strip (single compact row collapsing to All Protections Active)
+        val batteryOk = perms.batteryOptimizationsIgnored || remember(perms) {
+            com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
+        }
+        var autostartOk by remember {
+            mutableStateOf(com.blocker.BlockerStore.isAutostartConfigured(context))
+        }
+        val overlayOk = perms.overlay
+        val allHealthOk = perms.accessibility && batteryOk && autostartOk && overlayOk
+
+        if (allHealthOk) {
+            ClayPill(
+                label = "All Protections Active",
+                tone = ClayPillTone.EMERALD,
+                icon = CyberIcons.Check,
+                onClick = { com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context, "home") }
             )
-            HealthPill(
-                label = "Admin Lock",
-                ok = perms.deviceAdmin,
-                onClick = {
-                    if (!perms.deviceAdmin) {
-                        repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "home")
+        } else {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                HealthPill(
+                    label = "Accessibility",
+                    ok = perms.accessibility,
+                    onClick = {
+                        if (!perms.accessibility) {
+                            repo.openPermissionSettings(context, "accessibility", returnRoute = "home")
+                        }
                     }
-                },
-                modifier = Modifier.weight(1f)
-            )
-            HealthPill(
-                label = "RAM Guard",
-                ok = com.blocker.DeviceOwnerController.isDeviceOwner(context) || batteryOk,
-                onClick = {
-                    if (!batteryOk) {
-                        repo.openPermissionSettings(context, "battery", returnRoute = "home")
-                    } else {
-                        com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context, "home")
+                )
+                HealthPill(
+                    label = "Battery",
+                    ok = batteryOk,
+                    onClick = {
+                        if (!batteryOk) {
+                            repo.openPermissionSettings(context, "battery", returnRoute = "home")
+                        }
                     }
-                },
-                modifier = Modifier.weight(1f)
-            )
+                )
+                HealthPill(
+                    label = "Autostart",
+                    ok = autostartOk,
+                    onClick = {
+                        com.blocker.BlockerStore.setAutostartConfigured(context, true)
+                        autostartOk = true
+                        com.blocker.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context)
+                    }
+                )
+                HealthPill(
+                    label = "Overlay",
+                    ok = overlayOk,
+                    onClick = {
+                        if (!overlayOk) {
+                            repo.openPermissionSettings(context, "overlay", returnRoute = "home")
+                        }
+                    }
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -545,6 +571,10 @@ fun HomeScreen(
                 )
             }
         }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        WeeklyInsightsCard(weekly = weekly)
 
         Spacer(modifier = Modifier.height(14.dp))
 
@@ -1101,6 +1131,202 @@ fun DailyBlockedActivityGraph(
 
 
 @Composable
+private fun WeeklyInsightsCard(
+    weekly: com.blocker.WeeklyInsightsStore.WeeklySummary,
+    modifier: Modifier = Modifier
+) {
+    Elevated3DCard(modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Weekly Insights",
+                    color = NordicColors.TextPrimary,
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = "Last 7 days",
+                    color = NordicColors.TextSecondary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                WeeklyKpiTile(
+                    label = "Blocks (7d)",
+                    value = "${weekly.totalBlocks7d}",
+                    modifier = Modifier.weight(1f)
+                )
+                WeeklyKpiTile(
+                    label = "Focus Streak",
+                    value = "${weekly.focusStreakDays}d",
+                    modifier = Modifier.weight(1f)
+                )
+                WeeklyKpiTile(
+                    label = "Peak Risk Time",
+                    value = weekly.peakRiskTime,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Top 3 Limited Sites",
+                    color = NordicColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                if (weekly.topLimitedSites.isEmpty()) {
+                    Text(
+                        text = "No site limits triggered this week",
+                        color = NordicColors.TextMuted,
+                        fontSize = 12.sp
+                    )
+                } else {
+                    weekly.topLimitedSites.forEach { (site, hits) ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = site,
+                                color = NordicColors.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Text(
+                                text = "$hits hits",
+                                color = ClayColors.AccentChipText,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                            )
+                        }
+                    }
+                }
+            }
+
+            val maxBucket = maxOf(
+                weekly.morningTotal,
+                weekly.afternoonTotal,
+                weekly.eveningTotal,
+                weekly.lateNightTotal,
+                1
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(
+                    text = "Blocked Attempts by Time of Day",
+                    color = NordicColors.TextSecondary,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                TimeBucketRow("Morning", weekly.morningTotal, maxBucket)
+                TimeBucketRow("Afternoon", weekly.afternoonTotal, maxBucket)
+                TimeBucketRow("Evening", weekly.eveningTotal, maxBucket)
+                TimeBucketRow("Late Night", weekly.lateNightTotal, maxBucket)
+            }
+        }
+    }
+}
+
+@Composable
+private fun WeeklyKpiTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    ClayCard(
+        modifier = modifier,
+        cornerRadius = 16.dp,
+        tone = ClayTone.DARK,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                text = label,
+                color = NordicColors.TextSecondary,
+                fontSize = 10.5.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = value,
+                color = NordicColors.TextPrimary,
+                fontSize = 14.sp,
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+            )
+        }
+    }
+}
+
+@Composable
+private fun TimeBucketRow(
+    label: String,
+    count: Int,
+    maxCount: Int
+) {
+    val fraction = (count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(
+            text = label,
+            color = NordicColors.TextSecondary,
+            fontSize = 11.5.sp,
+            modifier = Modifier.width(74.dp),
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(8.dp)
+                .clip(RoundedCornerShape(50))
+                .background(NordicColors.CardSurfaceSecondary)
+        ) {
+            if (fraction > 0f) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxHeight()
+                        .fillMaxWidth(fraction)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryBottomRight)
+                            )
+                        )
+                )
+            }
+        }
+        Text(
+            text = "$count",
+            color = NordicColors.TextPrimary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.SemiBold,
+            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+            modifier = Modifier.width(28.dp),
+            maxLines = 1
+        )
+    }
+}
+
+@Composable
 private fun HealthPill(
     label: String,
     ok: Boolean,
@@ -1109,7 +1335,7 @@ private fun HealthPill(
 ) {
     ClayPill(
         label = label,
-        tone = if (ok) ClayPillTone.EMERALD else ClayPillTone.CRIMSON,
+        tone = if (ok) ClayPillTone.EMERALD else ClayPillTone.AMBER,
         icon = if (ok) CyberIcons.Check else CyberIcons.Shield,
         onClick = onClick,
         modifier = modifier

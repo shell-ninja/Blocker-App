@@ -338,6 +338,7 @@ object FocusEnforcer {
                         if (!isDuplicate) {
                             BlockerStore.incr(service, "blocked_apps")
                             BlockerStore.incr(service, "app_block")
+                            WeeklyInsightsStore.recordBlock(service)
                         }
                         true
                     }
@@ -490,6 +491,7 @@ object FocusEnforcer {
         if (!isDuplicate) {
             BlockerStore.incr(service, "blocked_apps")
             BlockerStore.incr(service, "app_block")
+            WeeklyInsightsStore.recordBlock(service)
         }
 
         return true

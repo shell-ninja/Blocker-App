@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.TimePickerDialog
+import android.app.UiModeManager
 import android.app.admin.DevicePolicyManager
 import android.app.usage.UsageStatsManager
 import android.content.ActivityNotFoundException
@@ -409,6 +410,12 @@ enum class SiteLimitMutationResult {
     LOCKED
 }
 
+enum class SiteLimitThresholdWarning {
+    NONE,
+    HALFWAY_50,
+    WARNING_75
+}
+
 data class SiteUsageLimit(
     val pattern: String,
     val dailyLimitMinutes: Int,
@@ -416,7 +423,8 @@ data class SiteUsageLimit(
     val lastResetDate: String = "",
     val createdAt: Long = 0L,
     val pendingDeleteAtMillis: Long? = null,
-    val halfwayNotifiedToday: Boolean = false
+    val halfwayNotifiedToday: Boolean = false,
+    val seventyFiveNotifiedToday: Boolean = false
 ) {
     val limitSeconds: Long get() = dailyLimitMinutes.coerceAtLeast(1) * 60L
     val isBlockedToday: Boolean get() = usedSecondsToday >= limitSeconds
@@ -1124,6 +1132,56 @@ object BlockerStore {
         prefs(c).edit().putBoolean("battery_autostart_warning_dismissed", dismissed).apply()
     }
 
+    fun isAutostartConfigured(c: Context): Boolean =
+        prefs(c).getBoolean("oem_autostart_configured", false)
+
+    fun setAutostartConfigured(c: Context, configured: Boolean) {
+        prefs(c).edit().putBoolean("oem_autostart_configured", configured).apply()
+    }
+
+    const val THEME_LIGHT = "light"
+    const val THEME_DARK = "dark"
+    const val THEME_SYSTEM = "system"
+
+    fun appThemeMode(c: Context): String {
+        val raw = prefs(c).getString("app_theme_mode", THEME_SYSTEM) ?: THEME_SYSTEM
+        return when (raw) {
+            THEME_LIGHT, THEME_DARK, THEME_SYSTEM -> raw
+            else -> THEME_SYSTEM
+        }
+    }
+
+    fun setAppThemeMode(c: Context, mode: String) {
+        val norm = when (mode) {
+            THEME_LIGHT, THEME_DARK, THEME_SYSTEM -> mode
+            else -> THEME_SYSTEM
+        }
+        prefs(c).edit().putString("app_theme_mode", norm).apply()
+        applyNightMode(c, norm)
+    }
+
+    fun applyNightMode(c: Context, mode: String = appThemeMode(c)) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= 31) {
+                val ui = c.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+                ui?.setApplicationNightMode(
+                    when (mode) {
+                        THEME_LIGHT -> UiModeManager.MODE_NIGHT_NO
+                        THEME_DARK -> UiModeManager.MODE_NIGHT_YES
+                        else -> UiModeManager.MODE_NIGHT_AUTO
+                    }
+                )
+            }
+            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
+                when (mode) {
+                    THEME_LIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
+                    THEME_DARK -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
+                    else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
+                }
+            )
+        }
+    }
+
     fun getAuthoritativeFocusEndTimeMillis(c: Context, nowMs: Long = System.currentTimeMillis()): Long {
         FocusStopController.reconcileIfExpired(c)
         val manualEnd = focusEndTimeMillis(c)
@@ -1766,13 +1824,16 @@ object BlockerStore {
                 val storedDate = obj.optString("lastResetDate", "")
                 val usedSec: Long
                 val halfwayNotified: Boolean
+                val seventyFiveNotified: Boolean
                 if (storedDate == today) {
                     usedSec = obj.optLong("usedSecondsToday", 0L).coerceAtLeast(0L)
                     halfwayNotified = obj.optBoolean("halfwayNotifiedToday", false)
+                    seventyFiveNotified = obj.optBoolean("seventyFiveNotifiedToday", false)
                 } else {
                     needsSave = true
                     usedSec = 0L
                     halfwayNotified = false
+                    seventyFiveNotified = false
                 }
                 val createdAt = obj.optLong("createdAt", 0L)
                 out.add(
@@ -1783,7 +1844,8 @@ object BlockerStore {
                         lastResetDate = today,
                         createdAt = createdAt,
                         pendingDeleteAtMillis = pendingDel,
-                        halfwayNotifiedToday = halfwayNotified
+                        halfwayNotifiedToday = halfwayNotified,
+                        seventyFiveNotifiedToday = seventyFiveNotified
                     )
                 )
             }
@@ -1808,6 +1870,7 @@ object BlockerStore {
                         put("lastResetDate", l.lastResetDate.ifBlank { todayLocalDateString() })
                         put("createdAt", l.createdAt)
                         put("halfwayNotifiedToday", l.halfwayNotifiedToday)
+                        put("seventyFiveNotifiedToday", l.seventyFiveNotifiedToday)
                         if (l.pendingDeleteAtMillis != null && l.pendingDeleteAtMillis > 0L) {
                             put("pendingDeleteAtMillis", l.pendingDeleteAtMillis)
                         }
@@ -1915,12 +1978,25 @@ object BlockerStore {
         return updated
     }
 
+    fun evaluateSiteLimitThresholdWarning(
+        limit: SiteUsageLimit,
+        totalUsedSeconds: Long
+    ): SiteLimitThresholdWarning {
+        val limitSec = limit.limitSeconds
+        val halfSec = limitSec / 2L
+        val threeQSec = (limitSec * 3L) / 4L
+        if (totalUsedSeconds >= limitSec) return SiteLimitThresholdWarning.NONE
+        if (!limit.seventyFiveNotifiedToday && totalUsedSeconds >= threeQSec) {
+            return SiteLimitThresholdWarning.WARNING_75
+        }
+        if (!limit.halfwayNotifiedToday && totalUsedSeconds >= halfSec && totalUsedSeconds < threeQSec) {
+            return SiteLimitThresholdWarning.HALFWAY_50
+        }
+        return SiteLimitThresholdWarning.NONE
+    }
+
     fun shouldTriggerHalfwayToast(limit: SiteUsageLimit, totalUsedSeconds: Long): Boolean {
-        val limitSeconds = limit.limitSeconds
-        val halfwaySeconds = limitSeconds / 2L
-        return !limit.halfwayNotifiedToday &&
-            totalUsedSeconds >= halfwaySeconds &&
-            totalUsedSeconds < limitSeconds
+        return evaluateSiteLimitThresholdWarning(limit, totalUsedSeconds) != SiteLimitThresholdWarning.NONE
     }
 
     fun formatHalfwayRemainingTime(remainingSeconds: Long): String {
@@ -1937,14 +2013,27 @@ object BlockerStore {
     }
 
     @Synchronized
-    fun markSiteUsageHalfwayNotified(c: Context, pattern: String): SiteUsageLimit? {
+    fun markSiteUsageThresholdNotified(
+        c: Context,
+        pattern: String,
+        isSeventyFive: Boolean
+    ): SiteUsageLimit? {
         val norm = normalizeSiteLimitPattern(pattern)
         val current = getSiteUsageLimits(c).toMutableList()
         val idx = current.indexOfFirst { it.pattern == norm }
         if (idx < 0) return null
-        val updated = current[idx].copy(halfwayNotifiedToday = true, lastResetDate = todayLocalDateString())
+        val prev = current[idx]
+        val updated = prev.copy(
+            halfwayNotifiedToday = true,
+            seventyFiveNotifiedToday = prev.seventyFiveNotifiedToday || isSeventyFive,
+            lastResetDate = todayLocalDateString()
+        )
         current[idx] = updated
         saveSiteUsageLimits(c, current)
         return updated
     }
+
+    @Synchronized
+    fun markSiteUsageHalfwayNotified(c: Context, pattern: String): SiteUsageLimit? =
+        markSiteUsageThresholdNotified(c, pattern, isSeventyFive = false)
 }

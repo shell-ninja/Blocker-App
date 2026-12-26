@@ -70,6 +70,14 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 - **3D Clay Gradient Bottom Navigation & Email Support (`BlockerAppRoot`, `SettingsScreen`):**
   - Replaced monochrome bottom navigation bar icons with crisp, un-tinted 24dp multi-stop 3D clay gradient `VectorDrawable` XMLs (`1.0f` active / `0.72f` inactive alpha).
   - Replaced WhatsApp contact with **Email Support** (`shellninja.sh@gmail.com`), featuring a 3D clay coral-red envelope icon (`ic_mail_3d.xml`), pre-filled `ACTION_SENDTO` `mailto:` intent with device/Android/app version info, and safe clipboard fallback.
+- **50% & 75% Non-Blocking URL Warnings (`SiteUsageLimit`, `SiteLimitHalfwayToastOverlay`):**
+  - Fires once-per-day non-blocking top `TYPE_ACCESSIBILITY_OVERLAY` toast alerts at both **50%** and **75%** of a custom URL's daily limit without overlapping on the same tick, resetting automatically at local midnight.
+- **Local Weekly Insights (`WeeklyInsightsStore`, `HomeScreen`):**
+  - Tracks rolling 7-day block counts, per-site limit hits, Focus Mode completion streaks, and time-of-day risk buckets locally.
+  - Displays a **Weekly Insights** clay card on Home with 3 KPI tiles (`Blocks (7d)`, `Focus Streak`, `Peak Risk Time`), **Top 3 Limited Sites**, and **Blocked Attempts by Time of Day** progress bars.
+- **Persistent Light / Dark / System Theme & Compact Health Strip (`BlockerTheme`, `SettingsScreen`, `HomeScreen`):**
+  - Added a persistent **Appearance** (`Light` | `Dark` | `System`) toggle in Settings plus a sun/moon quick-toggle button in the top bar, syncing edge-to-edge system bars and zero-blur Light/Dark 3D clay surfaces.
+  - Consolidated the Home health strip into one horizontal pill row (`Accessibility`, `Battery`, `Autostart`, `Overlay`) that collapses into a single **All Protections Active** pill once all 4 are active.
 
 ---
 

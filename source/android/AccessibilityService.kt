@@ -760,19 +760,36 @@ class BlockerAccessibilityService : AccessibilityService() {
                     blockSiteForDailyLimit(bPkg, matched)
                     return
                 }
-                if (BlockerStore.shouldTriggerHalfwayToast(matched, totalUsed)) {
-                    val flush = activeSiteLimitPendingFlushSec
-                    activeSiteLimitPendingFlushSec = 0L
-                    if (flush > 0L) {
-                        BlockerStore.addSiteUsageSeconds(this@BlockerAccessibilityService, pattern, flush)
+                when (BlockerStore.evaluateSiteLimitThresholdWarning(matched, totalUsed)) {
+                    SiteLimitThresholdWarning.WARNING_75 -> {
+                        val flush = activeSiteLimitPendingFlushSec
+                        activeSiteLimitPendingFlushSec = 0L
+                        if (flush > 0L) {
+                            BlockerStore.addSiteUsageSeconds(this@BlockerAccessibilityService, pattern, flush)
+                        }
+                        BlockerStore.markSiteUsageThresholdNotified(this@BlockerAccessibilityService, pattern, isSeventyFive = true)
+                        val remainingSec = (matched.limitSeconds - totalUsed).coerceAtLeast(1L)
+                        val remFmt = BlockerStore.formatHalfwayRemainingTime(remainingSec)
+                        SiteLimitHalfwayToastOverlay.showWarning(
+                            service = this@BlockerAccessibilityService,
+                            message = "75% used on ${matched.pattern} \u2022 $remFmt left today"
+                        )
                     }
-                    BlockerStore.markSiteUsageHalfwayNotified(this@BlockerAccessibilityService, pattern)
-                    val remainingSec = (matched.limitSeconds - totalUsed).coerceAtLeast(1L)
-                    SiteLimitHalfwayToastOverlay.show(
-                        service = this@BlockerAccessibilityService,
-                        pattern = matched.pattern,
-                        remainingFormatted = BlockerStore.formatHalfwayRemainingTime(remainingSec)
-                    )
+                    SiteLimitThresholdWarning.HALFWAY_50 -> {
+                        val flush = activeSiteLimitPendingFlushSec
+                        activeSiteLimitPendingFlushSec = 0L
+                        if (flush > 0L) {
+                            BlockerStore.addSiteUsageSeconds(this@BlockerAccessibilityService, pattern, flush)
+                        }
+                        BlockerStore.markSiteUsageThresholdNotified(this@BlockerAccessibilityService, pattern, isSeventyFive = false)
+                        val remainingSec = (matched.limitSeconds - totalUsed).coerceAtLeast(1L)
+                        val remFmt = BlockerStore.formatHalfwayRemainingTime(remainingSec)
+                        SiteLimitHalfwayToastOverlay.showWarning(
+                            service = this@BlockerAccessibilityService,
+                            message = "50% used on ${matched.pattern} \u2022 $remFmt left today"
+                        )
+                    }
+                    SiteLimitThresholdWarning.NONE -> Unit
                 }
                 if (activeSiteLimitPendingFlushSec >= 10L) {
                     val flush = activeSiteLimitPendingFlushSec
@@ -816,6 +833,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             reason
         )
         BlockerStore.incr(this, "sites")
+        WeeklyInsightsStore.recordBlock(this, siteLimitPattern = limit.pattern)
     }
 
     private fun checkAndTrackSiteUsageLimit(pkg: String, rawUrl: String): Boolean {
@@ -6862,6 +6880,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         lastCleanUrlElapsedMs = 0L
         quietUntil[pkg] = System.currentTimeMillis() + 180L
         BlockerStore.incr(this, kind)
+        WeeklyInsightsStore.recordBlock(this)
         TamperShieldManager.showInstantShield(this)
         showOverlay(heading, body, 5000, subheading, getAstaghfirullahButton(), blockReason)
         val isWebApk = BrowserRegistry.isWebApkPackage(pkg)
@@ -12105,6 +12124,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (now - lastHit >= 500L) {
             lastHit = now
             BlockerStore.incr(this, kind)
+            WeeklyInsightsStore.recordBlock(this)
         }
     }
 

@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.time.LocalDate
 
 class ReleaseV1073VerificationTest {
 
@@ -200,5 +201,99 @@ class ReleaseV1073VerificationTest {
         assertEquals("30s", BlockerStore.formatHalfwayRemainingTime(30L))
         assertEquals("15m", BlockerStore.formatHalfwayRemainingTime(900L))
         assertEquals("1h 30m", BlockerStore.formatHalfwayRemainingTime(5400L))
+    }
+
+    @Test
+    fun urlThresholdWarningsFireAt50And75WithoutOverlap() {
+        val oneMin = SiteUsageLimit(
+            pattern = "news.ycombinator.com",
+            dailyLimitMinutes = 1,
+            usedSecondsToday = 0L,
+            halfwayNotifiedToday = false,
+            seventyFiveNotifiedToday = false
+        )
+        assertEquals(
+            SiteLimitThresholdWarning.NONE,
+            BlockerStore.evaluateSiteLimitThresholdWarning(oneMin, 29L)
+        )
+        assertEquals(
+            SiteLimitThresholdWarning.HALFWAY_50,
+            BlockerStore.evaluateSiteLimitThresholdWarning(oneMin, 30L)
+        )
+        val after50 = oneMin.copy(halfwayNotifiedToday = true)
+        assertEquals(
+            SiteLimitThresholdWarning.NONE,
+            BlockerStore.evaluateSiteLimitThresholdWarning(after50, 44L)
+        )
+        assertEquals(
+            SiteLimitThresholdWarning.WARNING_75,
+            BlockerStore.evaluateSiteLimitThresholdWarning(after50, 45L)
+        )
+        // Skipping directly past 75% on a fresh rule fires 75% instead of 50%
+        assertEquals(
+            SiteLimitThresholdWarning.WARNING_75,
+            BlockerStore.evaluateSiteLimitThresholdWarning(oneMin, 46L)
+        )
+        val after75 = oneMin.copy(halfwayNotifiedToday = true, seventyFiveNotifiedToday = true)
+        assertEquals(
+            SiteLimitThresholdWarning.NONE,
+            BlockerStore.evaluateSiteLimitThresholdWarning(after75, 55L)
+        )
+        // Reaching 100% does not stack a warning
+        assertEquals(
+            SiteLimitThresholdWarning.NONE,
+            BlockerStore.evaluateSiteLimitThresholdWarning(oneMin, 60L)
+        )
+    }
+
+    @Test
+    fun weeklyInsightsPrunesOldDaysComputesStreakPeakAndTopSites() {
+        val today = LocalDate.of(2026, 12, 24)
+        val records = listOf(
+            // Older than 7 days -> must be pruned from totals
+            WeeklyInsightsStore.DayRecord(
+                date = today.minusDays(8).toString(),
+                blocksPrevented = 99,
+                siteLimitHits = mapOf("old.com" to 10),
+                focusSessionCompleted = true,
+                lateNight = 99
+            ),
+            WeeklyInsightsStore.DayRecord(
+                date = today.minusDays(2).toString(),
+                blocksPrevented = 4,
+                siteLimitHits = mapOf("reddit.com" to 2, "x.com" to 1),
+                focusSessionCompleted = false,
+                morning = 1,
+                evening = 3
+            ),
+            WeeklyInsightsStore.DayRecord(
+                date = today.minusDays(1).toString(),
+                blocksPrevented = 7,
+                siteLimitHits = mapOf("reddit.com" to 3, "youtube.com" to 4, "news.com" to 1, "extra.com" to 1),
+                focusSessionCompleted = true,
+                afternoon = 2,
+                lateNight = 5
+            ),
+            WeeklyInsightsStore.DayRecord(
+                date = today.toString(),
+                blocksPrevented = 6,
+                siteLimitHits = mapOf("youtube.com" to 2, "x.com" to 3),
+                focusSessionCompleted = true,
+                lateNight = 6
+            )
+        )
+
+        val summary = WeeklyInsightsStore.computeSummary(records, today)
+        assertEquals(17, summary.totalBlocks7d)
+        assertEquals(2, summary.focusStreakDays)
+        assertEquals("Late Night", summary.peakRiskTime)
+        assertEquals(1, summary.morningTotal)
+        assertEquals(2, summary.afternoonTotal)
+        assertEquals(3, summary.eveningTotal)
+        assertEquals(11, summary.lateNightTotal)
+        assertEquals(3, summary.topLimitedSites.size)
+        assertEquals("youtube.com" to 6, summary.topLimitedSites[0])
+        assertEquals("reddit.com" to 5, summary.topLimitedSites[1])
+        assertEquals("x.com" to 4, summary.topLimitedSites[2])
     }
 }

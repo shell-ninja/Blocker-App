@@ -209,6 +209,14 @@ class BlockerRepository(private val context: Context) {
     private val _siteUsageLimits = MutableStateFlow<List<com.blocker.SiteUsageLimit>>(emptyList())
     val siteUsageLimits: StateFlow<List<com.blocker.SiteUsageLimit>> = _siteUsageLimits.asStateFlow()
 
+    private val _weeklyInsights = MutableStateFlow(com.blocker.WeeklyInsightsStore.WeeklySummary())
+    val weeklyInsights: StateFlow<com.blocker.WeeklyInsightsStore.WeeklySummary> = _weeklyInsights.asStateFlow()
+
+    private val _appThemeMode = MutableStateFlow(BlockerStore.appThemeMode(appContext))
+    val appThemeMode: StateFlow<String> = _appThemeMode.asStateFlow()
+
+    private var wasFocusRunningBeforeTick: Boolean = false
+
     private val _blockedKeywords = MutableStateFlow<Set<String>>(emptySet())
     val blockedKeywords: StateFlow<Set<String>> = _blockedKeywords.asStateFlow()
 
@@ -312,6 +320,7 @@ class BlockerRepository(private val context: Context) {
             refreshSecurityLock()
             refreshBlocklists()
             refreshStats()
+            refreshWeeklyInsights()
             refreshInstalledApps()
         }
     }
@@ -716,14 +725,22 @@ class BlockerRepository(private val context: Context) {
         }
 
         // 2. Focus Mode session & Pending Focus Unlock
-        if (com.blocker.FocusStopController.reconcileIfExpired(appContext)) {
+        val wasRunning = wasFocusRunningBeforeTick
+        val nowRem = BlockerStore.focusRemainingMs(appContext)
+        val isNowRunning = nowRem > 0L || _focusState.value.active
+        val manualStopped = com.blocker.FocusStopController.reconcileIfExpired(appContext)
+        if (manualStopped) {
             refreshFocusAndStudy()
         } else {
             val fUnlockUntil = BlockerStore.pendingFocusUnlockUntil(appContext)
             if (fUnlockUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_focus_unlock", fUnlockUntil)) {
                 endQuickFocus()
+            } else if (wasRunning && !isNowRunning) {
+                com.blocker.WeeklyInsightsStore.recordFocusSessionCompleted(appContext)
+                refreshWeeklyInsights()
             }
         }
+        wasFocusRunningBeforeTick = BlockerStore.focusRemainingMs(appContext) > 0L || _focusState.value.active
 
         // 3. Per-schedule cooldown transitions (UNLOCK_PENDING -> UNLOCKED_FOR_CHANGE without auto-mutation)
         val schedStatuses = _focusState.value.scheduleUnlockStatuses
@@ -1130,6 +1147,15 @@ class BlockerRepository(private val context: Context) {
     fun cancelPowerOffCooldown() {
         BlockerStore.cancelPowerOffCooldown(appContext)
         refreshProtection()
+    }
+
+    fun refreshWeeklyInsights() {
+        _weeklyInsights.value = com.blocker.WeeklyInsightsStore.getSummary(appContext)
+    }
+
+    fun setAppThemeMode(mode: String) {
+        BlockerStore.setAppThemeMode(appContext, mode)
+        _appThemeMode.value = BlockerStore.appThemeMode(appContext)
     }
 
     fun setPopupLanguage(lang: String) {

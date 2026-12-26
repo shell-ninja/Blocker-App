@@ -365,6 +365,40 @@ fun SettingsScreen(
             }
         }
 
+        // 0. Appearance (Light | Dark | System)
+        val themeMode by repo.appThemeMode.collectAsState()
+        SectionHeader(
+            title = "Appearance",
+            icon = if (com.blocker.ui.theme.BlockerThemeState.isDark) CyberIcons.Moon else CyberIcons.Sun,
+            subtitle = "Switch between Light, Dark, or System clay styling"
+        )
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                val options = listOf(
+                    com.blocker.BlockerStore.THEME_LIGHT to "Light",
+                    com.blocker.BlockerStore.THEME_DARK to "Dark",
+                    com.blocker.BlockerStore.THEME_SYSTEM to "System"
+                )
+                options.forEach { (mode, label) ->
+                    val selected = themeMode == mode
+                    ClayPill(
+                        label = label,
+                        tone = if (selected) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                        onClick = { repo.setAppThemeMode(mode) },
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(18.dp))
+
         // 1. Parental Security & App Lock
         SectionHeader(
             title = "Parental & Child Safety Lock",

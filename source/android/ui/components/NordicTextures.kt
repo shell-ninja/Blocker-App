@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
+import com.blocker.ui.theme.BlockerThemeState
 import com.blocker.ui.theme.NordicColors
 
 object BackgroundPatternCache {
@@ -64,6 +65,8 @@ fun RoyalObsidianBackground(
     modifier: Modifier = Modifier,
     content: @Composable BoxScope.() -> Unit
 ) {
+    val isDark = BlockerThemeState.isDark
+    val bgColor = ClayColors.CanvasBg
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -71,8 +74,8 @@ fun RoyalObsidianBackground(
                 val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
                 val topLeftAura = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0f to Color(0xFF7C53FA).copy(alpha = 0.14f),
-                        0.45f to Color(0xFF5D34E0).copy(alpha = 0.055f),
+                        0f to Color(0xFF7C53FA).copy(alpha = if (isDark) 0.12f else 0.06f),
+                        0.45f to Color(0xFF5D34E0).copy(alpha = if (isDark) 0.05f else 0.025f),
                         1f to Color.Transparent
                     ),
                     center = Offset(size.width * 0.14f, size.height * 0.06f),
@@ -80,15 +83,15 @@ fun RoyalObsidianBackground(
                 )
                 val bottomRightAura = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0f to Color(0xFF38BDF8).copy(alpha = 0.065f),
-                        0.45f to Color(0xFF6339E3).copy(alpha = 0.045f),
+                        0f to Color(0xFF38BDF8).copy(alpha = if (isDark) 0.06f else 0.035f),
+                        0.45f to Color(0xFF6339E3).copy(alpha = if (isDark) 0.04f else 0.02f),
                         1f to Color.Transparent
                     ),
                     center = Offset(size.width * 0.88f, size.height * 0.84f),
                     radius = maxDim * 0.54f
                 )
                 onDrawBehind {
-                    drawRect(ClayColors.CanvasBg)
+                    drawRect(bgColor)
                     drawRect(topLeftAura)
                     drawRect(bottomRightAura)
                 }
@@ -218,13 +221,18 @@ fun NordicFoliageHeroCard(
 @Composable
 fun Elevated3DCard(
     modifier: Modifier = Modifier,
-    shape: RoundedCornerShape = RoundedCornerShape(24.dp),
+    shape: RoundedCornerShape = RoundedCornerShape(20.dp),
     active: Boolean = false,
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(18.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
-    val radius = if (shape == RoundedCornerShape(22.dp)) 22.dp else 24.dp
+    val radius = when (shape) {
+        RoundedCornerShape(18.dp) -> 18.dp
+        RoundedCornerShape(22.dp) -> 22.dp
+        RoundedCornerShape(24.dp) -> 22.dp
+        else -> 20.dp
+    }
     ClayCard(
         modifier = modifier,
         cornerRadius = radius,
@@ -239,14 +247,14 @@ fun Elevated3DCard(
 @Composable
 fun Hero3DCard(
     modifier: Modifier = Modifier,
-    @Suppress("UNUSED_PARAMETER") shape: RoundedCornerShape = RoundedCornerShape(26.dp),
+    @Suppress("UNUSED_PARAMETER") shape: RoundedCornerShape = RoundedCornerShape(22.dp),
     onClick: (() -> Unit)? = null,
-    contentPadding: PaddingValues = PaddingValues(20.dp),
+    contentPadding: PaddingValues = PaddingValues(16.dp),
     content: @Composable ColumnScope.() -> Unit
 ) {
     ClayCard(
         modifier = modifier,
-        cornerRadius = 24.dp,
+        cornerRadius = 22.dp,
         tone = ClayTone.HERO,
         active = true,
         onClick = onClick,

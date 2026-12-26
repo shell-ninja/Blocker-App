@@ -30,8 +30,7 @@ object SiteLimitHalfwayToastOverlay {
     private var windowManager: WindowManager? = null
     private var dismissRunnable: Runnable? = null
 
-    fun show(service: AccessibilityService, pattern: String, remainingFormatted: String) {
-        val message = "Halfway on $pattern \u2022 $remainingFormatted left today"
+    fun showWarning(service: AccessibilityService, message: String) {
         val action = Runnable {
             showOnMain(service, message)
         }
@@ -40,6 +39,10 @@ object SiteLimitHalfwayToastOverlay {
         } else {
             mainHandler.post(action)
         }
+    }
+
+    fun show(service: AccessibilityService, pattern: String, remainingFormatted: String) {
+        showWarning(service, "50% used on $pattern \u2022 $remainingFormatted left today")
     }
 
     @JvmStatic
