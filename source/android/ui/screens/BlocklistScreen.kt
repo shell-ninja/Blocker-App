@@ -98,7 +98,7 @@ fun BlocklistScreen(
             .background(Color.Transparent)
             .imePadding()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 24.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = com.blocker.ui.LocalBottomNavClearance.current)
     ) {
         SectionHeader(
             title = "Web Security Studio",
@@ -865,8 +865,6 @@ fun BlocklistScreen(
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(40.dp))
     }
 }
 

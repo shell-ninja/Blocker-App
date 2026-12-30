@@ -519,7 +519,7 @@ fun FocusScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding(),
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 110.dp),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = maxOf(com.blocker.ui.LocalBottomNavClearance.current, 16.dp)),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Top Notification Access prompt ONLY when not granted (right below Focus/Study/Prayer selector)
@@ -619,7 +619,7 @@ fun FocusScreen(
 
                             Spacer(modifier = Modifier.height(14.dp))
 
-                            // Duration Chips Row (FlowRow wraps cleanly without right-edge clipping)
+                            // Duration Chips Row (Shared 3D Clay Pills matching Apps & Prayer)
                             @OptIn(ExperimentalLayoutApi::class)
                             FlowRow(
                                 modifier = Modifier.fillMaxWidth(),
@@ -628,110 +628,85 @@ fun FocusScreen(
                             ) {
                                 durationOptions.forEach { (mins, lbl) ->
                                     val isSel = (selectedManualDurationMin == mins)
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (isSel) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                                            .border(1.dp, if (isSel) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                            .clickable { selectedManualDurationMin = mins }
-                                            .padding(horizontal = 13.dp, vertical = 8.dp)
-                                    ) {
-                                        Text(
-                                            text = lbl,
-                                            color = if (isSel) NordicColors.OnAccentPrimary else NordicColors.TextPrimary,
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
-                                    }
+                                    ClayPill(
+                                        label = lbl,
+                                        tone = if (isSel) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                                        fontSizeOverride = 12.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        onClick = { selectedManualDurationMin = mins }
+                                    )
                                 }
                             }
 
                             Spacer(modifier = Modifier.height(12.dp))
 
-                            // Inline Custom Duration Input Row (Hours 0..23 + Minutes 0..59 with steppers)
+                            // Inline Custom Duration Input Row (Nested ClayWell + RecessedClayTextField + ClayPill Steppers)
                             @OptIn(ExperimentalFoundationApi::class)
-                            Column(
+                            ClayWell(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .bringIntoViewRequester(customDurationBringIntoView)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(NordicColors.CardSurfaceHero.copy(alpha = 0.65f))
-                                    .border(
-                                        width = 1.dp,
-                                        color = if (selectedManualDurationMin == -1) NordicColors.AccentPrimary else NordicColors.HairlineBorder,
-                                        shape = RoundedCornerShape(14.dp)
-                                    )
-                                    .padding(10.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                                    .bringIntoViewRequester(customDurationBringIntoView),
+                                shape = RoundedCornerShape(17.dp),
+                                contentPadding = PaddingValues(12.dp)
                             ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Custom Duration",
-                                        color = if (selectedManualDurationMin == -1) NordicColors.AccentSecondary else NordicColors.TextSecondary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                    Text(
-                                        text = "1m – 24h",
-                                        color = NordicColors.TextSecondary,
-                                        fontSize = 11.sp,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    // Hours (0 to 23) + Steppers
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        OutlinedTextField(
-                                            value = customHoursText,
-                                            onValueChange = { raw ->
-                                                val digits = raw.filter { it.isDigit() }.take(2)
-                                                customHoursText = if (digits.isEmpty()) "" else digits.toInt().coerceIn(0, 23).toString()
-                                                selectedManualDurationMin = -1
-                                            },
-                                            label = { Text("Hours", fontSize = 11.5.sp, maxLines = 1, softWrap = false) },
-                                            singleLine = true,
+                                        Text(
+                                            text = "Custom Duration",
+                                            color = if (selectedManualDurationMin == -1) NordicColors.AccentSecondary else NordicColors.TextSecondary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
-                                            textStyle = TextStyle(
-                                                color = NordicColors.TextPrimary,
-                                                fontSize = 14.sp,
+                                            softWrap = false
+                                        )
+                                        Text(
+                                            text = "1m – 24h",
+                                            color = NordicColors.TextSecondary,
+                                            fontSize = 11.sp,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        verticalAlignment = Alignment.Top
+                                    ) {
+                                        // Hours (0 to 23) + Steppers
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "Hours",
+                                                color = if (selectedManualDurationMin == -1) NordicColors.AccentSecondary else NordicColors.TextSecondary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(start = 4.dp)
+                                            )
+                                            RecessedClayTextField(
+                                                value = customHoursText,
+                                                onValueChange = { raw ->
+                                                    val digits = raw.filter { it.isDigit() }.take(2)
+                                                    customHoursText = if (digits.isEmpty()) "" else digits.toInt().coerceIn(0, 23).toString()
+                                                    selectedManualDurationMin = -1
+                                                },
+                                                placeholder = "0",
+                                                singleLine = true,
+                                                textAlign = TextAlign.Center,
+                                                fontSize = 16.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                textAlign = TextAlign.Center
-                                            ),
-                                            keyboardOptions = KeyboardOptions(
-                                                keyboardType = KeyboardType.Number,
-                                                imeAction = ImeAction.Next
-                                            ),
-                                            shape = RoundedCornerShape(12.dp),
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedContainerColor = ClayColors.WellBody,
-                                                unfocusedContainerColor = ClayColors.WellBody,
-                                                focusedBorderColor = NordicColors.AccentPrimary,
-                                                unfocusedBorderColor = NordicColors.HairlineBorder,
-                                                focusedTextColor = NordicColors.TextPrimary,
-                                                unfocusedTextColor = NordicColors.TextPrimary,
-                                                focusedLabelColor = NordicColors.AccentSecondary,
-                                                unfocusedLabelColor = NordicColors.TextSecondary
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .onFocusEvent { st ->
+                                                keyboardOptions = KeyboardOptions(
+                                                    keyboardType = KeyboardType.Number,
+                                                    imeAction = ImeAction.Next
+                                                ),
+                                                inputModifier = Modifier.onFocusEvent { st ->
                                                     if (st.isFocused) {
                                                         selectedManualDurationMin = -1
                                                         coroutineScope.launch {
@@ -739,87 +714,71 @@ fun FocusScreen(
                                                             customDurationBringIntoView.bringIntoView()
                                                         }
                                                     }
-                                                }
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(30.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(ClayColors.WellBody)
-                                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
-                                                    .clickable {
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                ClayPill(
+                                                    label = "-",
+                                                    tone = ClayPillTone.NEUTRAL,
+                                                    fontSizeOverride = 16.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    onClick = {
                                                         val next = (customHoursVal - 1).coerceIn(0, 23)
                                                         customHoursText = next.toString()
                                                         if (next == 0 && customMinutesVal == 0) customMinutesText = "1"
                                                         selectedManualDurationMin = -1
                                                     },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text("-", color = NordicColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(30.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(ClayColors.WellBody)
-                                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
-                                                    .clickable {
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                ClayPill(
+                                                    label = "+",
+                                                    tone = ClayPillTone.NEUTRAL,
+                                                    fontSizeOverride = 16.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    onClick = {
                                                         val next = (customHoursVal + 1).coerceIn(0, 23)
                                                         customHoursText = next.toString()
                                                         selectedManualDurationMin = -1
                                                     },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text("+", color = NordicColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                                    modifier = Modifier.weight(1f)
+                                                )
                                             }
                                         }
-                                    }
 
-                                    // Minutes (0 to 59) + Steppers
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        OutlinedTextField(
-                                            value = customMinutesText,
-                                            onValueChange = { raw ->
-                                                val digits = raw.filter { it.isDigit() }.take(2)
-                                                customMinutesText = if (digits.isEmpty()) "" else digits.toInt().coerceIn(0, 59).toString()
-                                                selectedManualDurationMin = -1
-                                            },
-                                            label = { Text("Minutes", fontSize = 11.5.sp, maxLines = 1, softWrap = false) },
-                                            singleLine = true,
-                                            maxLines = 1,
-                                            textStyle = TextStyle(
-                                                color = NordicColors.TextPrimary,
-                                                fontSize = 14.sp,
+                                        // Minutes (0 to 59) + Steppers
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Text(
+                                                text = "Minutes",
+                                                color = if (selectedManualDurationMin == -1) NordicColors.AccentSecondary else NordicColors.TextSecondary,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                modifier = Modifier.padding(start = 4.dp)
+                                            )
+                                            RecessedClayTextField(
+                                                value = customMinutesText,
+                                                onValueChange = { raw ->
+                                                    val digits = raw.filter { it.isDigit() }.take(2)
+                                                    customMinutesText = if (digits.isEmpty()) "" else digits.toInt().coerceIn(0, 59).toString()
+                                                    selectedManualDurationMin = -1
+                                                },
+                                                placeholder = "0",
+                                                singleLine = true,
+                                                textAlign = TextAlign.Center,
+                                                fontSize = 16.sp,
                                                 fontWeight = FontWeight.Bold,
-                                                textAlign = TextAlign.Center
-                                            ),
-                                            keyboardOptions = KeyboardOptions(
-                                                keyboardType = KeyboardType.Number,
-                                                imeAction = ImeAction.Done
-                                            ),
-                                            shape = RoundedCornerShape(12.dp),
-                                            colors = OutlinedTextFieldDefaults.colors(
-                                                focusedContainerColor = ClayColors.WellBody,
-                                                unfocusedContainerColor = ClayColors.WellBody,
-                                                focusedBorderColor = NordicColors.AccentPrimary,
-                                                unfocusedBorderColor = NordicColors.HairlineBorder,
-                                                focusedTextColor = NordicColors.TextPrimary,
-                                                unfocusedTextColor = NordicColors.TextPrimary,
-                                                focusedLabelColor = NordicColors.AccentSecondary,
-                                                unfocusedLabelColor = NordicColors.TextSecondary
-                                            ),
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .onFocusEvent { st ->
+                                                keyboardOptions = KeyboardOptions(
+                                                    keyboardType = KeyboardType.Number,
+                                                    imeAction = ImeAction.Done
+                                                ),
+                                                inputModifier = Modifier.onFocusEvent { st ->
                                                     if (st.isFocused) {
                                                         selectedManualDurationMin = -1
                                                         coroutineScope.launch {
@@ -827,44 +786,38 @@ fun FocusScreen(
                                                             customDurationBringIntoView.bringIntoView()
                                                         }
                                                     }
-                                                }
-                                        )
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                        ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(30.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(ClayColors.WellBody)
-                                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
-                                                    .clickable {
+                                                },
+                                                modifier = Modifier.fillMaxWidth()
+                                            )
+                                            Row(
+                                                modifier = Modifier.fillMaxWidth(),
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                ClayPill(
+                                                    label = "-",
+                                                    tone = ClayPillTone.NEUTRAL,
+                                                    fontSizeOverride = 16.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    onClick = {
                                                         val rawMin = customMinutesVal - 5
                                                         val nextMin = if (customHoursVal == 0) rawMin.coerceAtLeast(1) else rawMin.coerceIn(0, 59)
                                                         customMinutesText = nextMin.toString()
                                                         selectedManualDurationMin = -1
                                                     },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text("-", color = NordicColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                            Box(
-                                                modifier = Modifier
-                                                    .weight(1f)
-                                                    .height(30.dp)
-                                                    .clip(RoundedCornerShape(8.dp))
-                                                    .background(ClayColors.WellBody)
-                                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
-                                                    .clickable {
+                                                    modifier = Modifier.weight(1f)
+                                                )
+                                                ClayPill(
+                                                    label = "+",
+                                                    tone = ClayPillTone.NEUTRAL,
+                                                    fontSizeOverride = 16.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    onClick = {
                                                         val nextMin = (customMinutesVal + 5).coerceIn(0, 59)
                                                         customMinutesText = nextMin.toString()
                                                         selectedManualDurationMin = -1
                                                     },
-                                                contentAlignment = Alignment.Center
-                                            ) {
-                                                Text("+", color = NordicColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                                                    modifier = Modifier.weight(1f)
+                                                )
                                             }
                                         }
                                     }
@@ -1242,120 +1195,6 @@ fun FocusScreen(
 
 
                 // ----------------------------------------------------
-                // Section 2.6: Focus & Prayer Notification Suppressor
-                // ----------------------------------------------------
-                item(key = "notification_suppressor_card") {
-                    NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(38.dp)
-                                        .clip(RoundedCornerShape(11.dp))
-                                        .background(NordicColors.CardSurfaceHero)
-                                        .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(11.dp)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(
-                                        imageVector = CyberIcons.NotificationsOff,
-                                        contentDescription = null,
-                                        tint = NordicColors.AccentPrimary,
-                                        modifier = Modifier.size(18.dp)
-                                    )
-                                }
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                ) {
-                                    Text(
-                                        text = "Notification Suppressor",
-                                        color = NordicColors.TextPrimary,
-                                        fontSize = 15.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                    InfoTooltipIcon(text = "Silence blocked app notifications during Focus, Study & Prayer. Calls, alarms, SMS & Prachir stay active.")
-                                }
-                            }
-                            if (focus.hasNotificationAccess) {
-                                StatusPillBadge(
-                                    label = "Granted",
-                                    tone = BadgeTone.OK,
-                                    small = true
-                                )
-                            }
-                        }
-
-                        Spacer(modifier = Modifier.height(12.dp))
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Silence notifications in Focus",
-                                color = NordicColors.TextPrimary,
-                                fontSize = 13.sp,
-                                modifier = Modifier.weight(1f).padding(end = 10.dp)
-                            )
-                            NordicSwitch(
-                                checked = focus.suppressNotificationsInFocus,
-                                onCheckedChange = { enable ->
-                                    if (enable && !focus.hasNotificationAccess) {
-                                        pendingJitPrompt = "notif_suppress"
-                                    } else {
-                                        repo.setSuppressNotificationsInFocus(enable)
-                                    }
-                                }
-                            )
-                        }
-
-                        val notifUnlockUntil = focus.pendingNotificationSuppressorUnlockUntil
-                        if (notifUnlockUntil > 0L) {
-                            Spacer(modifier = Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(NordicColors.AlertMuted.copy(alpha = 0.1f))
-                                    .border(1.dp, NordicColors.AlertMuted.copy(alpha = 0.25f), RoundedCornerShape(10.dp))
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                LiveCountdownText(
-                                    targetEpochMs = notifUnlockUntil,
-                                    prefix = "Unlocking in ",
-                                    color = NordicColors.AlertMuted,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "Abort",
-                                    color = NordicColors.TextPrimary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .clickable { repo.cancelSuppressNotificationsUnlock() }
-                                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                // ----------------------------------------------------
                 // Section 3: Focus Mode Allowed Apps Whitelist Header & Filter
                 // ----------------------------------------------------
                 item(key = "allowed_apps_header") {
@@ -1590,8 +1429,7 @@ fun FocusScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 16.dp, vertical = 12.dp)
-                    .padding(bottom = 120.dp), // Clearance for bottom navigation
+                    .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = maxOf(com.blocker.ui.LocalBottomNavClearance.current, 24.dp)),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (study.active) {

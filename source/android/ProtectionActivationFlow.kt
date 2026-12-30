@@ -17,6 +17,7 @@ interface ProtectionActivationBackend {
 
 object ProtectionRoutes {
     const val HOME = "home"
+    const val WEEKLY_INSIGHTS = "weekly_insights"
     const val PROTECTION_BRIEFING = "protection_briefing"
     const val PROTECTION_FINAL_CONFIRM = "protection_final_confirm"
 }

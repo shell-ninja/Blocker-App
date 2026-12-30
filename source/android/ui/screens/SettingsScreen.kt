@@ -53,6 +53,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalTextToolbar
@@ -162,7 +163,11 @@ fun SettingsScreen(
     val focus by repo.focusState.collectAsState()
     val study by repo.studyState.collectAsState()
     val browserWhitelist by repo.browserWhitelistState.collectAsState()
-    LaunchedEffect(Unit) { repo.refreshBrowserWhitelist() }
+    LaunchedEffect(Unit) {
+        repo.refreshPermissions()
+        repo.refreshFocusAndStudy()
+        repo.refreshBrowserWhitelist()
+    }
     LaunchedEffect(openDeviceOwnerSetup) {
         if (openDeviceOwnerSetup) {
             kotlinx.coroutines.delay(120L)
@@ -286,7 +291,7 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(Color.Transparent)
             .verticalScroll(scrollState)
-            .padding(horizontal = 16.dp, vertical = 12.dp)
+            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = com.blocker.ui.LocalBottomNavClearance.current)
     ) {
         // 0. Compact Dismissible OEM Autostart & Unrestricted Battery Warning Banner
         val batteryUnrestricted = remember(permissions) {
@@ -367,7 +372,7 @@ fun SettingsScreen(
             }
         }
 
-        // 0. Protection Mode Card & Permissions Strip (moved from Home to keep Home minimal)
+        // 0. Protection Mode Card
         Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
             val counts by repo.builtinBlocklistCounts.collectAsState()
             Row(
@@ -429,67 +434,209 @@ fun SettingsScreen(
                     )
                 }
             }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        // 0b. Dedicated Permissions Status Card (wired strictly to existing permission checks)
+        val batteryOkPerm = permissions.batteryOptimizationsIgnored || remember(permissions) {
+            com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
+        }
+        var autostartOk by remember {
+            mutableStateOf(com.blocker.BlockerStore.isAutostartConfigured(context))
+        }
+        val grantedPermsCount = listOf(
+            permissions.accessibility,
+            permissions.notificationAccess,
+            permissions.dndAccess,
+            permissions.usageAccess,
+            permissions.overlay,
+            batteryOkPerm,
+            autostartOk,
+            permissions.deviceAdmin
+        ).count { it }
+
+        Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                ) {
+                    ClayIconTile(
+                        size = 40.dp,
+                        cornerRadius = 13.dp,
+                        accentTint = if (grantedPermsCount == 8) NordicColors.SuccessMuted else NordicColors.AccentPrimary
+                    ) {
+                        Icon(
+                            imageVector = CyberIcons.ShieldCheck,
+                            contentDescription = null,
+                            tint = if (grantedPermsCount == 8) ClayColors.EmeraldText else NordicColors.AccentSecondary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(10.dp))
+                    Text(
+                        text = "Permissions",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                ClayPill(
+                    label = "$grantedPermsCount / 8 granted",
+                    tone = if (grantedPermsCount == 8) ClayPillTone.EMERALD else ClayPillTone.NEUTRAL,
+                    small = true
+                )
+            }
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            val overlayOk = permissions.overlay
-            val batteryOkPerm = permissions.batteryOptimizationsIgnored || remember(permissions) {
-                com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
-            }
-            var autostartOk by remember {
-                mutableStateOf(com.blocker.BlockerStore.isAutostartConfigured(context))
-            }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ClayPill(
-                    label = "Accessibility",
-                    tone = if (permissions.accessibility) ClayPillTone.EMERALD else ClayPillTone.AMBER,
-                    icon = if (permissions.accessibility) CyberIcons.Check else CyberIcons.Shield,
-                    small = true,
-                    onClick = {
-                        if (!permissions.accessibility) {
-                            repo.openPermissionSettings(context, "accessibility", returnRoute = "settings")
+            SettingsPermissionRow(
+                title = "Accessibility Service",
+                subtitle = "Enforces blocking & anti-tamper guards",
+                icon = CyberIcons.Shield,
+                granted = permissions.accessibility,
+                onAllow = { repo.openPermissionSettings(context, "accessibility", returnRoute = "settings") }
+            )
+
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingsPermissionRow(
+                title = "Notification Access",
+                subtitle = "Silences blocked alerts in Focus & Prayer",
+                icon = CyberIcons.NotificationsOff,
+                granted = permissions.notificationAccess,
+                onAllow = { repo.requestNotificationAccess(context, returnRoute = "settings") }
+            )
+
+            if (permissions.notificationAccess) {
+                Spacer(modifier = Modifier.height(8.dp))
+                ClayWell(
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
+                                Text(
+                                    text = "Notification Suppressor",
+                                    color = NordicColors.TextPrimary,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "Silence notifications in Focus",
+                                    color = NordicColors.TextSecondary,
+                                    fontSize = 11.sp
+                                )
+                            }
+                            NordicSwitch(
+                                checked = focus.suppressNotificationsInFocus,
+                                onCheckedChange = { enable -> repo.setSuppressNotificationsInFocus(enable) }
+                            )
+                        }
+
+                        val notifUnlockUntil = focus.pendingNotificationSuppressorUnlockUntil
+                        if (notifUnlockUntil > 0L) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LiveCountdownBadge(
+                                    targetEpochMs = notifUnlockUntil,
+                                    prefix = "Unlocking in ",
+                                    tone = BadgeTone.WARN,
+                                    small = true
+                                )
+                                ClayPill(
+                                    label = "Abort",
+                                    tone = ClayPillTone.NEUTRAL,
+                                    small = true,
+                                    onClick = { repo.cancelSuppressNotificationsUnlock() }
+                                )
+                            }
                         }
                     }
-                )
-                ClayPill(
-                    label = "Battery",
-                    tone = if (batteryOkPerm) ClayPillTone.EMERALD else ClayPillTone.AMBER,
-                    icon = if (batteryOkPerm) CyberIcons.Check else CyberIcons.Battery,
-                    small = true,
-                    onClick = {
-                        if (!batteryOkPerm) {
-                            repo.openPermissionSettings(context, "battery", returnRoute = "settings")
-                        }
-                    }
-                )
-                ClayPill(
-                    label = "Autostart",
-                    tone = if (autostartOk) ClayPillTone.EMERALD else ClayPillTone.AMBER,
-                    icon = if (autostartOk) CyberIcons.Check else CyberIcons.Shield,
-                    small = true,
-                    onClick = {
-                        com.blocker.BlockerStore.setAutostartConfigured(context, true)
-                        autostartOk = true
-                        com.blocker.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context)
-                    }
-                )
-                ClayPill(
-                    label = "Overlay",
-                    tone = if (overlayOk) ClayPillTone.EMERALD else ClayPillTone.AMBER,
-                    icon = if (overlayOk) CyberIcons.Check else CyberIcons.Layers,
-                    small = true,
-                    onClick = {
-                        if (!overlayOk) {
-                            repo.openPermissionSettings(context, "overlay", returnRoute = "settings")
-                        }
-                    }
-                )
+                }
             }
+
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingsPermissionRow(
+                title = "Do Not Disturb",
+                subtitle = "Auto-silences calls & alerts in Study & Prayer",
+                icon = CyberIcons.Dnd,
+                granted = permissions.dndAccess,
+                onAllow = { repo.openPermissionSettings(context, "dnd", returnRoute = "settings") }
+            )
+
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingsPermissionRow(
+                title = "Usage Access",
+                subtitle = "Tracks app limits & Focus guard fallback",
+                icon = CyberIcons.Clock,
+                granted = permissions.usageAccess,
+                onAllow = { repo.openPermissionSettings(context, "usageAccess", returnRoute = "settings") }
+            )
+
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingsPermissionRow(
+                title = "Display Over Apps (Overlay)",
+                subtitle = "Shows block screens over restricted apps",
+                icon = CyberIcons.Layers,
+                granted = permissions.overlay,
+                onAllow = { repo.openPermissionSettings(context, "overlay", returnRoute = "settings") }
+            )
+
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingsPermissionRow(
+                title = "Battery Optimization",
+                subtitle = "Keeps background protection unrestricted",
+                icon = CyberIcons.Battery,
+                granted = batteryOkPerm,
+                onAllow = { repo.openPermissionSettings(context, "battery", returnRoute = "settings") }
+            )
+
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingsPermissionRow(
+                title = "OEM Autostart",
+                subtitle = "Restarts protection reliably on boot",
+                icon = CyberIcons.Refresh,
+                granted = autostartOk,
+                allowLabel = "Enable",
+                reopenOnGranted = true,
+                onAllow = {
+                    com.blocker.BlockerStore.setAutostartConfigured(context, true)
+                    autostartOk = true
+                    com.blocker.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context)
+                }
+            )
+
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 8.dp))
+
+            SettingsPermissionRow(
+                title = "Device Admin",
+                subtitle = "Prevents unauthorized app uninstall",
+                icon = CyberIcons.Lock,
+                granted = permissions.deviceAdmin,
+                onAllow = { repo.openPermissionSettings(context, "deviceAdmin", returnRoute = "settings") }
+            )
         }
 
         Spacer(modifier = Modifier.height(18.dp))
@@ -1747,8 +1894,6 @@ fun SettingsScreen(
                 }
             }
         }
-
-        Spacer(modifier = Modifier.height(28.dp))
     }
 
     // --- Dialog for Update Release Notes & Download ---
@@ -3404,6 +3549,81 @@ private fun DebuggingTypingChallengeDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun SettingsPermissionRow(
+    title: String,
+    subtitle: String,
+    icon: ImageVector,
+    granted: Boolean,
+    allowLabel: String = "Allow",
+    reopenOnGranted: Boolean = false,
+    onAllow: () -> Unit
+) {
+    val isDark = BlockerThemeState.isDark
+    val tileBg = if (granted) ClayColors.EmeraldBody else if (isDark) Color(0xFF0A3A5C) else Color(0xFFD9EEF4)
+    val iconTint = if (granted) ClayColors.EmeraldText else if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.weight(1f).padding(end = 10.dp)
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(RoundedCornerShape(11.dp))
+                    .background(tileBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(modifier = Modifier.width(10.dp))
+            Column {
+                Text(
+                    text = title,
+                    color = NordicColors.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = subtitle,
+                    color = NordicColors.TextSecondary,
+                    fontSize = 11.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+        if (granted) {
+            ClayPill(
+                label = "Granted",
+                tone = ClayPillTone.EMERALD,
+                icon = CyberIcons.Check,
+                small = true,
+                onClick = if (reopenOnGranted) onAllow else null
+            )
+        } else {
+            ClayPill(
+                label = allowLabel,
+                tone = ClayPillTone.ACCENT,
+                small = true,
+                onClick = onAllow
+            )
         }
     }
 }

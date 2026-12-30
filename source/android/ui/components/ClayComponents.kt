@@ -68,6 +68,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
@@ -754,6 +755,8 @@ fun ClayPill(
     dotColor: Color? = null,
     dotAlpha: Float = 1f,
     small: Boolean = false,
+    fontSizeOverride: TextUnit? = null,
+    fontWeight: FontWeight = FontWeight.SemiBold,
     onClick: (() -> Unit)? = null
 ) {
     val targetText = when (tone) {
@@ -791,7 +794,7 @@ fun ClayPill(
     val shape = CircleShape
     val padH = if (small) 10.dp else 13.dp
     val padV = if (small) 5.dp else 7.dp
-    val fontSize: TextUnit = if (small) 10.5.sp else 11.5.sp
+    val resolvedFontSize: TextUnit = fontSizeOverride ?: if (small) 10.5.sp else 11.5.sp
     val clickMod = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
 
     Row(
@@ -858,8 +861,8 @@ fun ClayPill(
         Text(
             text = label,
             color = textClr,
-            fontSize = fontSize,
-            fontWeight = FontWeight.SemiBold,
+            fontSize = resolvedFontSize,
+            fontWeight = fontWeight,
             style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
             letterSpacing = 0.2.sp,
             maxLines = 1,
@@ -962,6 +965,49 @@ fun ClayRecessedTrack(
 }
 
 /**
+ * Shared recessed / inward Luna Clay container matching Web screen input geometry:
+ * sunken surface (#D4EBF2 Light / #02233E Dark), inset top-left dark bevel + soft bottom-right
+ * highlight lip, and rounded 15.dp corners with zero harsh flat border stroke.
+ */
+@Composable
+fun RecessedClayContainer(
+    modifier: Modifier = Modifier,
+    cornerRadius: Dp = 15.dp,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+    onClick: (() -> Unit)? = null,
+    content: @Composable BoxScope.() -> Unit
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    val isDark = BlockerThemeState.isDark
+    val haptics = LocalHapticFeedback.current
+    val bevelBrush = Brush.linearGradient(
+        listOf(
+            if (isDark) Color(0xFF010E22).copy(alpha = 0.72f) else Color(0xFF023859).copy(alpha = 0.22f),
+            if (isDark) Color(0xFFA7EBF2).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.85f)
+        )
+    )
+    val clickMod = if (onClick != null) {
+        Modifier
+            .clip(shape)
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+    } else {
+        Modifier
+    }
+
+    ClayWell(
+        modifier = modifier
+            .then(clickMod)
+            .border(width = 1.dp, brush = bevelBrush, shape = shape),
+        shape = shape,
+        contentPadding = contentPadding,
+        content = content
+    )
+}
+
+/**
  * Pressed-in / recessed Luna Clay text input matching ClayWell geometry:
  * sunken surface (#D4EBF2 Light / #02233E Dark), inset top-left dark bevel + soft bottom-right highlight,
  * and rounded 15.dp corners with high-contrast text & placeholder styling.
@@ -974,62 +1020,76 @@ fun RecessedClayTextField(
     modifier: Modifier = Modifier,
     inputModifier: Modifier = Modifier,
     label: String? = null,
+    leadingIcon: ImageVector? = null,
     singleLine: Boolean = true,
+    textAlign: TextAlign = TextAlign.Start,
+    fontSize: TextUnit = 13.5.sp,
+    fontWeight: FontWeight = FontWeight.Medium,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     cornerRadius: Dp = 15.dp
 ) {
-    val shape = RoundedCornerShape(cornerRadius)
-    val isDark = BlockerThemeState.isDark
-    val bevelBrush = Brush.linearGradient(
-        listOf(
-            if (isDark) Color(0xFF010E22).copy(alpha = 0.72f) else Color(0xFF023859).copy(alpha = 0.22f),
-            if (isDark) Color(0xFFA7EBF2).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.85f)
-        )
-    )
-
-    ClayWell(
-        modifier = modifier.border(width = 1.dp, brush = bevelBrush, shape = shape),
-        shape = shape,
+    val contentAlign = if (textAlign == TextAlign.Center) Alignment.Center else Alignment.CenterStart
+    RecessedClayContainer(
+        modifier = modifier,
+        cornerRadius = cornerRadius,
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (label != null) 9.dp else 12.dp)
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            if (label != null) {
-                Text(
-                    text = label,
-                    color = NordicColors.TextMuted,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            if (leadingIcon != null) {
+                Icon(
+                    imageVector = leadingIcon,
+                    contentDescription = null,
+                    tint = NordicColors.TextSecondary,
+                    modifier = Modifier.size(18.dp)
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.width(10.dp))
             }
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                if (value.isEmpty()) {
+            Column(modifier = Modifier.weight(1f)) {
+                if (label != null) {
                     Text(
-                        text = placeholder,
+                        text = label,
                         color = NordicColors.TextMuted,
-                        fontSize = 12.5.sp,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
+                    Spacer(modifier = Modifier.height(2.dp))
                 }
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = singleLine,
-                    keyboardOptions = keyboardOptions,
-                    textStyle = TextStyle(
-                        color = NordicColors.TextPrimary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    cursorBrush = SolidColor(NordicColors.AccentPrimary),
-                    modifier = inputModifier.fillMaxWidth()
-                )
+                Box(
+                    modifier = Modifier.fillMaxWidth(),
+                    contentAlignment = contentAlign
+                ) {
+                    if (value.isEmpty()) {
+                        Text(
+                            text = placeholder,
+                            color = NordicColors.TextMuted,
+                            fontSize = fontSize,
+                            fontWeight = fontWeight,
+                            textAlign = textAlign,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    BasicTextField(
+                        value = value,
+                        onValueChange = onValueChange,
+                        singleLine = singleLine,
+                        keyboardOptions = keyboardOptions,
+                        textStyle = TextStyle(
+                            color = NordicColors.TextPrimary,
+                            fontSize = fontSize,
+                            fontWeight = fontWeight,
+                            textAlign = textAlign,
+                            fontFeatureSettings = "tnum"
+                        ),
+                        cursorBrush = SolidColor(NordicColors.AccentPrimary),
+                        modifier = inputModifier.fillMaxWidth()
+                    )
+                }
             }
         }
     }

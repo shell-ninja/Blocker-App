@@ -602,8 +602,9 @@ patch = digits[2] if len(digits) > 2 else 0
 hotfix = digits[3] if len(digits) > 3 else 0
 
 semver_base = (major * 1_000_000) + (minor * 100_000) + (patch * 1_000) + (hotfix * 100)
-# Minimum 1006912 ensures monotonic increase over any previous v1.0.6.8 (1006911) build to prevent INSTALL_FAILED_VERSION_DOWNGRADE
-version_code = max(1006912, semver_base + (build_number % 100) + 100)
+# Strictly monotonic across all builds without % 100 wrap-around at build 200+.
+# Floor 1008200 guarantees an upgrade over prior v1.0.8.0 build 199 (1008199 / release 1108199) and v1.0.7.3.
+version_code = max(1008200, semver_base + build_number + 100)
 g, n1 = re.subn(r"versionCode\s+\d+", f"versionCode {version_code}", g, count=1)
 g, n2 = re.subn(r'versionName\s+"[^"]*"', f'versionName "{app_version}"', g, count=1)
 if not n1 or not n2:

@@ -69,11 +69,12 @@ fun AppBlockerScreen(
         }
     }
 
+    val bottomClearance = com.blocker.ui.LocalBottomNavClearance.current
     Column(
         modifier = modifier
             .fillMaxSize()
             .background(Color.Transparent)
-            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .padding(start = 16.dp, top = 14.dp, end = 16.dp)
     ) {
         // Top Sub-Tab Switcher: Block Apps vs Usage Limits vs Daily Usage
         val activeKeycapBrush = remember {
@@ -147,30 +148,13 @@ fun AppBlockerScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Search Input
-            OutlinedTextField(
+            // Search Input (Shared Recessed Clay Field matching Web inputs)
+            RecessedClayTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search apps to limit...", color = NordicColors.TextSecondary, fontSize = 13.5.sp) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = CyberIcons.Search,
-                        contentDescription = null,
-                        tint = NordicColors.TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = ClayColors.WellBody,
-                    unfocusedContainerColor = ClayColors.WellBody,
-                    focusedTextColor = NordicColors.TextPrimary,
-                    unfocusedTextColor = NordicColors.TextPrimary,
-                    focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = NordicColors.HairlineBorder
-                )
+                placeholder = "Search apps to limit...",
+                leadingIcon = CyberIcons.Search,
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -187,6 +171,7 @@ fun AppBlockerScreen(
 
             LazyColumn(
                 modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(bottom = bottomClearance),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filteredApps, key = { it.packageName }, contentType = { "app_row_limit" }) { app ->
@@ -207,30 +192,13 @@ fun AppBlockerScreen(
 
             Spacer(modifier = Modifier.height(14.dp))
 
-            // Search Input
-            OutlinedTextField(
+            // Search Input (Shared Recessed Clay Field matching Web inputs)
+            RecessedClayTextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
-                placeholder = { Text("Search installed apps...", color = NordicColors.TextSecondary, fontSize = 13.5.sp) },
-                leadingIcon = {
-                    Icon(
-                        imageVector = CyberIcons.Search,
-                        contentDescription = null,
-                        tint = NordicColors.TextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = ClayColors.WellBody,
-                    unfocusedContainerColor = ClayColors.WellBody,
-                    focusedTextColor = NordicColors.TextPrimary,
-                    unfocusedTextColor = NordicColors.TextPrimary,
-                    focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = NordicColors.HairlineBorder
-                )
+                placeholder = "Search installed apps...",
+                leadingIcon = CyberIcons.Search,
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(12.dp))
@@ -257,6 +225,7 @@ fun AppBlockerScreen(
             if (isRefreshing && apps.isEmpty()) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomClearance),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(6) {
@@ -302,6 +271,7 @@ fun AppBlockerScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(bottom = bottomClearance),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(filteredApps, key = { it.packageName }, contentType = { "app_row" }) { app ->

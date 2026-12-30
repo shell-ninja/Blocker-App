@@ -183,7 +183,7 @@ fun PrayerFocusTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 110.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = com.blocker.ui.LocalBottomNavClearance.current),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Hero Status / Readiness Card
@@ -221,56 +221,56 @@ fun PrayerFocusTab(
                             )
                         }
 
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(NordicColors.CardSurfaceSecondary)
-                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                        ClayWell(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(17.dp),
+                            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 11.dp)
                         ) {
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                horizontalArrangement = Arrangement.SpaceBetween
                             ) {
-                                Icon(
-                                    imageVector = CyberIcons.Dnd,
-                                    contentDescription = null,
-                                    tint = if (focus.hasDndAccess) NordicColors.SuccessMuted else NordicColors.AccentSecondary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                                Spacer(modifier = Modifier.width(8.dp))
-                                Column {
-                                    Text(
-                                        text = "Auto Do Not Disturb",
-                                        color = NordicColors.TextPrimary,
-                                        fontSize = 12.5.sp,
-                                        fontWeight = FontWeight.Bold
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                ) {
+                                    Icon(
+                                        imageVector = CyberIcons.Dnd,
+                                        contentDescription = null,
+                                        tint = if (focus.hasDndAccess) NordicColors.SuccessMuted else NordicColors.AccentSecondary,
+                                        modifier = Modifier.size(18.dp)
                                     )
-                                    Text(
-                                        text = if (focus.hasDndAccess) "Permission granted for prayer silencing" else "Required to silence calls & alerts during prayer",
-                                        color = NordicColors.TextSecondary,
-                                        fontSize = 11.sp
+                                    Spacer(modifier = Modifier.width(8.dp))
+                                    Column {
+                                        Text(
+                                            text = "Auto Do Not Disturb",
+                                            color = NordicColors.TextPrimary,
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = if (focus.hasDndAccess) "Permission granted for prayer silencing" else "Required to silence calls & alerts during prayer",
+                                            color = NordicColors.TextSecondary,
+                                            fontSize = 11.sp,
+                                            lineHeight = 14.5.sp
+                                        )
+                                    }
+                                }
+                                if (!focus.hasDndAccess) {
+                                    ClayPill(
+                                        label = "Enable DND",
+                                        tone = ClayPillTone.ACCENT,
+                                        icon = CyberIcons.Dnd,
+                                        onClick = { repo.requestDndAccess(context, returnRoute = "focus") }
+                                    )
+                                } else {
+                                    ClayPill(
+                                        label = "Ready",
+                                        tone = ClayPillTone.ACCENT,
+                                        icon = CyberIcons.Check
                                     )
                                 }
-                            }
-                            if (!focus.hasDndAccess) {
-                                Btn(
-                                    label = "Enable DND",
-                                    icon = CyberIcons.Dnd,
-                                    compact = true,
-                                    onClick = { repo.requestDndAccess(context, returnRoute = "focus") },
-                                    kind = BtnKind.PRIMARY
-                                )
-                            } else {
-                                StatusPillBadge(
-                                    label = "Ready",
-                                    tone = BadgeTone.OK,
-                                    small = true,
-                                    icon = CyberIcons.Check
-                                )
                             }
                         }
                     }
@@ -366,98 +366,67 @@ fun PrayerFocusTab(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Start Time (Direct TimePickerDialog)
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(NordicColors.CardSurfaceHero)
-                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                .clickable {
-                                    TimePickerDialog(
-                                        context,
-                                        { _, h, m ->
-                                            repo.updatePrayerSlotConfig(
-                                                slotId = slot.id,
-                                                startHour24 = h,
-                                                startMinute = m,
-                                                durationMinutes = slot.durationMinutes,
-                                                autoDnd = slot.autoDnd
-                                            )
-                                        },
-                                        slot.startHour24,
-                                        slot.startMinute,
-                                        false
-                                    ).show()
-                                }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically
+                        // Start Time (Shared Recessed Clay Field matching Web inputs)
+                        RecessedClayContainer(
+                            modifier = Modifier.weight(1f),
+                            cornerRadius = 15.dp,
+                            contentPadding = PaddingValues(horizontal = 11.dp, vertical = 9.dp),
+                            onClick = {
+                                TimePickerDialog(
+                                    context,
+                                    { _, h, m ->
+                                        repo.updatePrayerSlotConfig(
+                                            slotId = slot.id,
+                                            startHour24 = h,
+                                            startMinute = m,
+                                            durationMinutes = slot.durationMinutes,
+                                            autoDnd = slot.autoDnd
+                                        )
+                                    },
+                                    slot.startHour24,
+                                    slot.startMinute,
+                                    false
+                                ).show()
+                            }
                         ) {
-                            Icon(
-                                imageVector = CyberIcons.Clock,
-                                contentDescription = null,
-                                tint = NordicColors.AccentSecondary,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(
-                                text = "${prayerClock12(slot.startHour24, slot.startMinute)} - ${prayerClock12Total(slot.endTotalMinutes())}",
-                                color = NordicColors.TextPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        // Duration Pill (Opens Edit Dialog)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(NordicColors.CardSurfaceSecondary)
-                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                .clickable { editingSlot = slot }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Text(
-                                text = "${slot.durationMinutes}m",
-                                color = NordicColors.AccentSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                softWrap = false
-                            )
-                        }
-
-                        // Adjust Button (Opens Seasonal Config Dialog)
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(NordicColors.CardSurfaceSecondary)
-                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                .clickable { editingSlot = slot }
-                                .padding(horizontal = 10.dp, vertical = 8.dp)
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
                                 Icon(
-                                    imageVector = CyberIcons.Edit,
-                                    contentDescription = "Adjust ${slot.nameEn}",
-                                    tint = NordicColors.TextPrimary,
+                                    imageVector = CyberIcons.Clock,
+                                    contentDescription = null,
+                                    tint = NordicColors.AccentSecondary,
                                     modifier = Modifier.size(14.dp)
                                 )
-                                Spacer(modifier = Modifier.width(4.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
                                 Text(
-                                    text = if (slot.autoDnd) "DND" else "Adjust",
-                                    color = if (slot.autoDnd) NordicColors.SuccessMuted else NordicColors.TextSecondary,
-                                    fontSize = 11.5.sp,
+                                    text = "${prayerClock12(slot.startHour24, slot.startMinute)} - ${prayerClock12Total(slot.endTotalMinutes())}",
+                                    color = NordicColors.TextPrimary,
+                                    fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
+                                    style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
                         }
+
+                        // Duration Pill (Shared 3D Clay Pill matching Apps filter pills)
+                        ClayPill(
+                            label = "${slot.durationMinutes}m",
+                            tone = ClayPillTone.NEUTRAL,
+                            onClick = { editingSlot = slot }
+                        )
+
+                        // DND / Adjust Button (Shared 3D Clay Pill matching Apps filter pills)
+                        ClayPill(
+                            label = if (slot.autoDnd) "DND" else "Adjust",
+                            tone = if (slot.autoDnd) ClayPillTone.EMERALD else ClayPillTone.NEUTRAL,
+                            icon = CyberIcons.Edit,
+                            onClick = { editingSlot = slot }
+                        )
                     }
 
                     // Pending Delay Unlock Row (when disabling while Protection Mode is armed)

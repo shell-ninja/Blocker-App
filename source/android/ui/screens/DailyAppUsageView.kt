@@ -133,7 +133,7 @@ fun DailyAppUsageView(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = 120.dp),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = com.blocker.ui.LocalBottomNavClearance.current),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Card 1: Today's Total Screen Time & Top 5 Apps Bar Chart Card

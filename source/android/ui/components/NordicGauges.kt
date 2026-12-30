@@ -53,7 +53,7 @@ import kotlin.math.sin
 /**
  * Minimal Top Bar:
  * 1. Left: Protection status icon only (green ShieldCheck when active; amber warning shield if inactive).
- * 2. Right: Single Dark / Light toggle button.
+ * 2. Right: Weekly Insights icon button + Dark / Light clay toggle.
  */
 @Composable
 fun BrandTopBar(
@@ -61,10 +61,12 @@ fun BrandTopBar(
     isDarkTheme: Boolean = true,
     onToggleTheme: ((Offset) -> Unit)? = null,
     onWarningClick: (() -> Unit)? = null,
+    onInsightsClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val statusColor = if (isProtected) NordicColors.SuccessMuted else NordicColors.WarningStatus
     val statusBg = if (isProtected) ClayColors.EmeraldBody else ClayColors.AmberBody
+    val haptics = LocalHapticFeedback.current
     var tooltipDismissed by remember { mutableStateOf(false) }
     LaunchedEffect(isProtected) {
         if (isProtected) {
@@ -206,11 +208,42 @@ fun BrandTopBar(
                     }
                 }
 
-                if (onToggleTheme != null) {
-                    LunaClayThemeSwitch(
-                        isDarkTheme = isDarkTheme,
-                        onToggleAt = onToggleTheme
-                    )
+                if (onInsightsClick != null || onToggleTheme != null) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (onInsightsClick != null) {
+                            val insightsBg = if (isDarkTheme) Color(0xFF063A5E) else Color(0xFFD9EEF4)
+                            val insightsBorder = if (isDarkTheme) Color(0x33A7EBF2) else Color(0xFFC2DDE8)
+                            val insightsTint = if (isDarkTheme) Color(0xFFA7EBF2) else Color(0xFF0284C7)
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(insightsBg)
+                                    .border(1.dp, insightsBorder, CircleShape)
+                                    .clickable {
+                                        haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onInsightsClick()
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = CyberIcons.BarChart,
+                                    contentDescription = "Weekly Insights",
+                                    tint = insightsTint,
+                                    modifier = Modifier.size(22.dp)
+                                )
+                            }
+                        }
+                        if (onToggleTheme != null) {
+                            LunaClayThemeSwitch(
+                                isDarkTheme = isDarkTheme,
+                                onToggleAt = onToggleTheme
+                            )
+                        }
+                    }
                 }
             }
         }

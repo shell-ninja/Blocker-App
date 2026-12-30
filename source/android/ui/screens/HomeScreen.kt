@@ -59,8 +59,6 @@ fun HomeScreen(
     val domains by repo.blockedDomains.collectAsState()
     val keywords by repo.blockedKeywords.collectAsState()
     val builtinCounts by repo.builtinBlocklistCounts.collectAsState()
-    val weekly by repo.weeklyInsights.collectAsState()
-    LaunchedEffect(Unit) { repo.refreshWeeklyInsights() }
     val scrollState = rememberScrollState()
 
     val isHealthy = perms.allGranted
@@ -86,11 +84,12 @@ fun HomeScreen(
         builtinCounts.first + builtinCounts.second + blockedAppsCount + domains.size + keywords.size + shieldCount
     }
 
+    val bottomClearance = com.blocker.ui.LocalBottomNavClearance.current
     Column(
         modifier = modifier
             .fillMaxSize()
             .verticalScroll(scrollState)
-            .padding(horizontal = 20.dp, vertical = 8.dp)
+            .padding(start = 20.dp, top = 4.dp, end = 20.dp, bottom = bottomClearance)
     ) {
         // Delay timer / confirmation banner
         if (protection.pendingUntil > 0L || protection.guardOpenUntil > 0L) {
@@ -209,9 +208,10 @@ fun HomeScreen(
             }
         }
 
-        // Minimal Home Focus: Daily Blocked Activity & Weekly Insights (plus Quick Distraction Shields)
+        // Minimal Home Focus: Daily Blocked Activity & Quick Distraction Shields
         Elevated3DCard(
             shape = RoundedCornerShape(24.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
@@ -223,23 +223,19 @@ fun HomeScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.weight(1f).padding(end = 8.dp)
                 ) {
-                    ClayIconTile(size = 42.dp, cornerRadius = 14.dp) {
-                        ClayTelemetryPulseGlyph(modifier = Modifier.size(22.dp))
+                    ClayIconTile(size = 36.dp, cornerRadius = 12.dp) {
+                        ClayTelemetryPulseGlyph(modifier = Modifier.size(19.dp))
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = "Daily Blocked Activity",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp
-                        )
-                        InfoTooltipIcon(text = "7-day interception telemetry")
-                    }
+                    Text(
+                        text = "Daily Blocked Activity",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = (-0.2).sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 ClayPill(
@@ -249,12 +245,12 @@ fun HomeScreen(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             ClayWell(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(20.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 14.dp)
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
             ) {
                 DailyBlockedActivityGraph(
                     history = stats.dailyHistory
@@ -262,22 +258,21 @@ fun HomeScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(14.dp))
-
-        WeeklyInsightsCard(weekly = weekly)
-
-        Spacer(modifier = Modifier.height(14.dp))
+        Spacer(modifier = Modifier.height(10.dp))
 
         // 4. Quick Distraction Shields Card
-        Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+        Elevated3DCard(
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ClayIconTile(size = 46.dp, cornerRadius = 15.dp) {
-                        ClayEyeShieldGlyph(modifier = Modifier.size(25.dp))
+                    ClayIconTile(size = 36.dp, cornerRadius = 12.dp) {
+                        ClayEyeShieldGlyph(modifier = Modifier.size(20.dp))
                     }
                     Spacer(modifier = Modifier.width(10.dp))
                     Row(
@@ -300,7 +295,7 @@ fun HomeScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(8.dp))
 
             // Row 1: Facebook Reels & Videos
             QuickShieldRow(
@@ -312,7 +307,7 @@ fun HomeScreen(
                 onCheckedChange = { repo.toggleDistraction("block_fb_reels", it) }
             )
 
-            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // Row 2: Instagram Reels
             QuickShieldRow(
@@ -324,7 +319,7 @@ fun HomeScreen(
                 onCheckedChange = { repo.toggleDistraction("block_insta_reels", it) }
             )
 
-            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // Row 3: Instagram Explore
             QuickShieldRow(
@@ -336,7 +331,7 @@ fun HomeScreen(
                 onCheckedChange = { repo.toggleDistraction("block_insta_search", it) }
             )
 
-            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 10.dp))
+            SoftGradientHairlineDivider(modifier = Modifier.padding(vertical = 4.dp))
 
             // Row 4: YouTube Shorts
             QuickShieldRow(
@@ -348,8 +343,6 @@ fun HomeScreen(
                 onCheckedChange = { repo.toggleDistraction("block_yt_shorts", it) }
             )
         }
-
-        Spacer(modifier = Modifier.height(24.dp))
     }
 
     if (!pauseState.hasDecidedOptIn) {
@@ -409,36 +402,49 @@ private fun QuickShieldRow(
     val isPending = pendingUnlockUntil > 0L
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 40.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                modifier = Modifier.weight(1f).padding(end = 12.dp),
+                modifier = Modifier.weight(1f).padding(end = 10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ClayIconTile(size = 46.dp, cornerRadius = 16.dp) {
+                ClayIconTile(size = 34.dp, cornerRadius = 11.dp) {
                     ClayVectorIcon(
                         imageVector = icon,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(17.dp)
                     )
                 }
-                Spacer(modifier = Modifier.width(12.dp))
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = title,
                     color = NordicColors.TextPrimary,
                     fontSize = 13.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 2,
-                    lineHeight = 18.sp,
+                    lineHeight = 17.sp,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f)
                 )
             }
-            NordicSwitch(
-                checked = checked,
-                onCheckedChange = onCheckedChange
-            )
+            Box(
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .clickable(
+                        interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
+                        indication = null,
+                        onClick = { onCheckedChange(!checked) }
+                    ),
+                contentAlignment = Alignment.CenterEnd
+            ) {
+                NordicSwitch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange
+                )
+            }
         }
         if (isPending) {
             Spacer(modifier = Modifier.height(6.dp))
@@ -486,7 +492,7 @@ fun DailyBlockedActivityGraph(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(top = 2.dp, bottom = 4.dp),
+            .padding(top = 0.dp, bottom = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         val dayTitle = if (focusedItem.isToday) "Today" else focusedItem.dayLabel
@@ -497,12 +503,12 @@ fun DailyBlockedActivityGraph(
             small = true
         )
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(6.dp))
 
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(126.dp)
+                .height(102.dp)
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val n = history.size
@@ -643,7 +649,7 @@ fun DailyBlockedActivityGraph(
             }
         }
 
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
         // Aligned per-day counts + labels beneath spline
         Row(modifier = Modifier.fillMaxWidth()) {
@@ -684,203 +690,6 @@ fun DailyBlockedActivityGraph(
                 }
             }
         }
-    }
-}
-
-
-@Composable
-private fun WeeklyInsightsCard(
-    weekly: com.blocker.WeeklyInsightsStore.WeeklySummary,
-    modifier: Modifier = Modifier
-) {
-    Elevated3DCard(modifier = modifier.fillMaxWidth()) {
-        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "Weekly Insights",
-                    color = NordicColors.TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = "Last 7 days",
-                    color = NordicColors.TextSecondary,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                WeeklyKpiTile(
-                    label = "Blocks (7d)",
-                    value = "${weekly.totalBlocks7d}",
-                    modifier = Modifier.weight(1f)
-                )
-                WeeklyKpiTile(
-                    label = "Focus Streak",
-                    value = "${weekly.focusStreakDays}d",
-                    modifier = Modifier.weight(1f)
-                )
-                WeeklyKpiTile(
-                    label = "Peak Risk",
-                    value = weekly.peakRiskTime,
-                    modifier = Modifier.weight(1f)
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Top 3 Limited Sites",
-                    color = NordicColors.TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                if (weekly.topLimitedSites.isEmpty()) {
-                    Text(
-                        text = "No site limits triggered this week",
-                        color = NordicColors.TextMuted,
-                        fontSize = 12.sp
-                    )
-                } else {
-                    weekly.topLimitedSites.forEach { (site, hits) ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = site,
-                                color = NordicColors.TextPrimary,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Medium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Text(
-                                text = "$hits hits",
-                                color = ClayColors.AccentChipText,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                            )
-                        }
-                    }
-                }
-            }
-
-            val maxBucket = maxOf(
-                weekly.morningTotal,
-                weekly.afternoonTotal,
-                weekly.eveningTotal,
-                weekly.lateNightTotal,
-                1
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    text = "Blocked Attempts by Time of Day",
-                    color = NordicColors.TextSecondary,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                TimeBucketRow("Morning", weekly.morningTotal, maxBucket)
-                TimeBucketRow("Afternoon", weekly.afternoonTotal, maxBucket)
-                TimeBucketRow("Evening", weekly.eveningTotal, maxBucket)
-                TimeBucketRow("Late Night", weekly.lateNightTotal, maxBucket)
-            }
-        }
-    }
-}
-
-@Composable
-private fun WeeklyKpiTile(
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier
-) {
-    ClayCard(
-        modifier = modifier,
-        cornerRadius = 16.dp,
-        tone = ClayTone.DARK,
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
-    ) {
-        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                text = label,
-                color = NordicColors.TextSecondary,
-                fontSize = 10.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Text(
-                text = value,
-                color = NordicColors.TextPrimary,
-                fontSize = 14.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-            )
-        }
-    }
-}
-
-@Composable
-private fun TimeBucketRow(
-    label: String,
-    count: Int,
-    maxCount: Int
-) {
-    val fraction = (count.toFloat() / maxCount.toFloat()).coerceIn(0f, 1f)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = label,
-            color = NordicColors.TextSecondary,
-            fontSize = 11.5.sp,
-            modifier = Modifier.width(74.dp),
-            maxLines = 1
-        )
-        Box(
-            modifier = Modifier
-                .weight(1f)
-                .height(8.dp)
-                .clip(RoundedCornerShape(50))
-                .background(NordicColors.CardSurfaceSecondary)
-        ) {
-            if (fraction > 0f) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxHeight()
-                        .fillMaxWidth(fraction)
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            Brush.horizontalGradient(
-                                listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryBottomRight)
-                            )
-                        )
-                )
-            }
-        }
-        Text(
-            text = "$count",
-            color = NordicColors.TextPrimary,
-            fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-            modifier = Modifier.width(28.dp),
-            maxLines = 1
-        )
     }
 }
 
