@@ -118,8 +118,8 @@ fun OnboardingScreen(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.mipmap.ic_launcher),
-                contentDescription = "Blocker Icon",
+                painter = painterResource(id = R.drawable.ic_prachir_logo),
+                contentDescription = "Prachir Icon",
                 modifier = Modifier
                     .size(44.dp)
                     .clip(RoundedCornerShape(12.dp))
@@ -137,7 +137,7 @@ fun OnboardingScreen(
         )
 
         Text(
-            text = "Grant the permissions below so Blocker can enforce focus, silence distractions, and prevent tampering.",
+            text = "Grant the permissions below so Prachir can enforce focus, silence distractions, and prevent tampering.",
             fontSize = 13.sp,
             color = Color(0xFF9E94C4),
             textAlign = TextAlign.Center,
@@ -222,7 +222,7 @@ fun OnboardingScreen(
         // 1. Display Over Other Apps (First for Android 10-15+ BAL exemption + reliable auto-return)
         PermissionSetupCard(
             title = "Display Over Other Apps",
-            description = "Step 1: Shows instant block overlays and lets Blocker auto-return as permissions are granted.",
+            description = "Step 1: Shows instant block overlays and lets Prachir auto-return as permissions are granted.",
             iconVector = CyberIcons.Layers,
             isGranted = perms.overlay,
             onGrantClick = { repo.openPermissionSettings(context, "overlay", returnRoute = "onboarding") }
@@ -250,7 +250,7 @@ fun OnboardingScreen(
                     putExtra(DevicePolicyManager.EXTRA_DEVICE_ADMIN, adminComponent)
                     putExtra(
                         DevicePolicyManager.EXTRA_ADD_EXPLANATION,
-                        "Blocker requires Device Administrator permission to prevent unauthorized uninstallation while protection is active."
+                        "Prachir requires Device Administrator permission to prevent unauthorized uninstallation while protection is active."
                     )
                 }
                 val launched = runCatching {
@@ -266,7 +266,7 @@ fun OnboardingScreen(
         // 4. Unrestricted Battery / Background Survival (Direct system dialog + fallback watch)
         PermissionSetupCard(
             title = "Unrestricted Battery (Recommended)",
-            description = "Stops system memory cleaners from closing Blocker in the background.",
+            description = "Stops system memory cleaners from closing Prachir in the background.",
             iconVector = CyberIcons.Battery,
             isGranted = effectiveBatteryGranted,
             onGrantClick = {
@@ -430,7 +430,7 @@ fun OnboardingScreen(
                 PermissionGuideItemCard(
                     icon = CyberIcons.Battery,
                     title = "Unrestricted Battery & Background Survival",
-                    whyNeeded = "Stops Android's built-in memory and RAM cleaners from silently shutting Blocker down in the background.",
+                    whyNeeded = "Stops Android's built-in memory and RAM cleaners from silently shutting Prachir down in the background.",
                     privacyGuarantee = "Uses minimal battery with no background network traffic."
                 )
 
@@ -452,7 +452,7 @@ fun OnboardingScreen(
                             modifier = Modifier.size(18.dp)
                         )
                         Text(
-                            text = "Blocker works completely offline. No servers, no analytics, no personal data collection.",
+                            text = "Prachir works completely offline. No servers, no analytics, no personal data collection.",
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
                             color = Color(0xFFD1FAE5),

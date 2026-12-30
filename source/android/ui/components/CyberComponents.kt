@@ -152,7 +152,7 @@ fun PulsingHaloShield(
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            Color(0xFF8F6BFF).copy(alpha = alpha * 0.35f),
+                            Color(0xFF54ACBF).copy(alpha = alpha * 0.35f),
                             Color.Transparent
                         )
                     ),

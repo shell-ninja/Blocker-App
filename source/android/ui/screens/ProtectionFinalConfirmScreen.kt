@@ -267,7 +267,7 @@ private fun CriticalAntiTamperWarningBox(
                 "Disabling Protection Mode requires a strict 24-hour unlock cooldown.",
                 "Unlocking USB/Wireless debugging requires completing the full 40-word typing challenge.",
                 "Tampering with Accessibility Settings immediately locks your phone and blocks the Settings app for 15 minutes.",
-                "After 3 repeated warnings (Stage 4), Blocker will lock your phone and prevent unlocking for 15 minutes, and activate 1-hour Total Focus Mode blocking ALL apps — including system apps (only emergency calls remain accessible)."
+                "After 3 repeated warnings (Stage 4), Prachir will lock your phone and prevent unlocking for 15 minutes, and activate 1-hour Total Focus Mode blocking ALL apps — including system apps (only emergency calls remain accessible)."
             )
         }
     }

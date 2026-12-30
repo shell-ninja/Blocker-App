@@ -190,11 +190,11 @@ fun DailyAppUsageView(
                                 )
 
                                 val barColor = when (index) {
-                                    0 -> Color(0xFF8B5CF6)
-                                    1 -> Color(0xFFA78BFA)
-                                    2 -> Color(0xFF9333EA)
-                                    3 -> Color(0xFF7C3AED)
-                                    else -> Color(0xFF6D28D9)
+                                    0 -> Color(0xFFA7EBF2)
+                                    1 -> Color(0xFF54ACBF)
+                                    2 -> Color(0xFF26658C)
+                                    3 -> Color(0xFF0E4569)
+                                    else -> Color(0xFF023859)
                                 }
 
                                 val appMins = app.usageMs / 60_000L

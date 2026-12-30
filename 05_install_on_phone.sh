@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Installs Blocker APK over ADB with reliable multi-device selection and
+# Installs Prachir APK over ADB with reliable multi-device selection and
 # optional interactive account-aware Device Owner provisioning.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -51,11 +51,11 @@ if [ -z "$APK" ]; then
     TARGET_MODE="debug"
   fi
 
-  # Prefer versioned APK (e.g. Blocker-release-1.0.7.2.apk), then build-numbered APKs
+  # Prefer versioned APK (e.g. Prachir-release-1.0.8.0.apk), then build-numbered APKs
   if [ -n "$APP_VER" ]; then
     for DIR in "$APK_DIR" "$HERE"; do
-      if [ -f "$DIR/Blocker-$TARGET_MODE-$APP_VER.apk" ]; then
-        APK="$DIR/Blocker-$TARGET_MODE-$APP_VER.apk"
+      if [ -f "$DIR/Prachir-$TARGET_MODE-$APP_VER.apk" ]; then
+        APK="$DIR/Prachir-$TARGET_MODE-$APP_VER.apk"
         break
       fi
     done
@@ -63,8 +63,8 @@ if [ -z "$APK" ]; then
 
   if [ -z "$APK" ]; then
     for DIR in "$APK_DIR" "$HERE"; do
-      if [ -f "$DIR/Blocker-$TARGET_MODE-$BUILD_NUM.apk" ]; then
-        APK="$DIR/Blocker-$TARGET_MODE-$BUILD_NUM.apk"
+      if [ -f "$DIR/Prachir-$TARGET_MODE-$BUILD_NUM.apk" ]; then
+        APK="$DIR/Prachir-$TARGET_MODE-$BUILD_NUM.apk"
         break
       fi
     done
@@ -73,8 +73,8 @@ if [ -z "$APK" ]; then
   if [ -z "$APK" ] && [ "$BUILD_NUM" -gt 0 ] 2>/dev/null; then
     PREV=$((BUILD_NUM - 1))
     for DIR in "$APK_DIR" "$HERE"; do
-      if [ -f "$DIR/Blocker-$TARGET_MODE-$PREV.apk" ]; then
-        APK="$DIR/Blocker-$TARGET_MODE-$PREV.apk"
+      if [ -f "$DIR/Prachir-$TARGET_MODE-$PREV.apk" ]; then
+        APK="$DIR/Prachir-$TARGET_MODE-$PREV.apk"
         break
       fi
     done
@@ -82,20 +82,20 @@ if [ -z "$APK" ]; then
 
   # Fallback to latest matching APK for target mode
   if [ -z "$APK" ]; then
-    APK="$(ls -t "$APK_DIR"/Blocker-"$TARGET_MODE"-*.apk "$HERE"/Blocker-"$TARGET_MODE"-*.apk 2>/dev/null | head -1 || true)"
+    APK="$(ls -t "$APK_DIR"/Prachir-"$TARGET_MODE"-*.apk "$HERE"/Prachir-"$TARGET_MODE"-*.apk "$APK_DIR"/Blocker-"$TARGET_MODE"-*.apk "$HERE"/Blocker-"$TARGET_MODE"-*.apk 2>/dev/null | head -1 || true)"
   fi
 
   # If debug was targeted but not found, check legacy release-debug
   if [ -z "$APK" ] || [ ! -f "$APK" ]; then
     if [ "$TARGET_MODE" = "debug" ]; then
-      APK="$(ls -t "$APK_DIR"/Blocker-release-debug-*.apk "$HERE"/Blocker-release-debug-*.apk 2>/dev/null | head -1 || true)"
+      APK="$(ls -t "$APK_DIR"/Prachir-release-debug-*.apk "$HERE"/Prachir-release-debug-*.apk "$APK_DIR"/Blocker-release-debug-*.apk "$HERE"/Blocker-release-debug-*.apk 2>/dev/null | head -1 || true)"
     fi
   fi
 
   # If still not found and in release mode, fallback to release
   if [ -z "$APK" ] || [ ! -f "$APK" ]; then
     if [ "$TARGET_MODE" = "debug" ] && [ "$MODE" = "release" ]; then
-      APK="$(ls -t "$APK_DIR"/Blocker-release-*.apk "$HERE"/Blocker-release-*.apk 2>/dev/null | head -1 || true)"
+      APK="$(ls -t "$APK_DIR"/Prachir-release-*.apk "$HERE"/Prachir-release-*.apk "$APK_DIR"/Blocker-release-*.apk "$HERE"/Blocker-release-*.apk 2>/dev/null | head -1 || true)"
       TARGET_MODE="release"
     fi
   fi
@@ -202,7 +202,7 @@ select_adb_device() {
 
 select_adb_device
 
-# ---------- 2. Install Blocker APK & Verify ----------
+# ---------- 2. Install Prachir APK & Verify ----------
 if [ -n "${MODE:-}" ] && [ "$MODE" = "release" ] && [ "$TARGET_MODE" = "debug" ]; then
   echo "=== Notice: Installing Test Version ==="
   echo "Installing test APK: $(basename "$APK")"
@@ -236,8 +236,8 @@ if [ "$INSTALL_RC" -ne 0 ]; then
     echo
 
     if adb -s "$SERIAL" shell dumpsys device_policy 2>/dev/null | grep -q "com.blocker"; then
-      printf '%bBlocker is currently active as Device Owner on %s.%b\n' "$C_RED" "$SERIAL" "$C_RESET"
-      echo "Please complete Blocker's unlock cooldown and disable Protection Mode / Device Owner first before uninstalling, then re-run this installer."
+      printf '%bPrachir is currently active as Device Owner on %s.%b\n' "$C_RED" "$SERIAL" "$C_RESET"
+      echo "Please complete Prachir's unlock cooldown and disable Protection Mode / Device Owner first before uninstalling, then re-run this installer."
       exit 1
     fi
 
@@ -258,7 +258,7 @@ if [ "$INSTALL_RC" -ne 0 ]; then
     REMAINING_PKG="$(adb -s "$SERIAL" shell pm list packages -u com.blocker 2>/dev/null | tr -d '\r' || true)"
     if [ -n "$REMAINING_PKG" ]; then
       printf '%bCould not fully remove existing com.blocker (%s).%b\n' "$C_RED" "$REMAINING_PKG" "$C_RESET"
-      echo "Please deactivate Blocker in Settings -> Device admin apps (and choose 'Uninstall for all users' if Dual Apps / Work Profile is enabled), then retry."
+      echo "Please deactivate Prachir in Settings -> Device admin apps (and choose 'Uninstall for all users' if Dual Apps / Work Profile is enabled), then retry."
       exit 1
     fi
 
@@ -289,8 +289,8 @@ if ! read -r -p "Do you want to enable Device Owner (Kernel Lock) permission for
 fi
 
 if [[ ! "$DO_REPLY" =~ ^[Yy]$ ]]; then
-  echo "Skipping Device Owner setup. Blocker is installed and ready in Standard Mode."
-  echo "Installed. Open Blocker on the phone."
+  echo "Skipping Device Owner setup. Prachir is installed and ready in Standard Mode."
+  echo "Installed. Open Prachir on the phone."
   exit 0
 fi
 
@@ -352,7 +352,7 @@ print_dpm_failure_remediation() {
   elif [[ "$err_lower" == *"unknown admin"* ]] || [[ "$err_lower" == *"componentinfo"* ]]; then
     printf '%bWhy it failed:%b Android could not resolve BlockerDeviceAdminReceiver.\n' "$C_YELLOW" "$C_RESET"
     echo "How to fix:"
-    echo "  - Re-run installation so the latest Blocker APK is cleanly installed, then retry."
+    echo "  - Re-run installation so the latest Prachir APK is cleanly installed, then retry."
   else
     printf '%bTip:%b Press [h] to check hidden accounts, [o] to open phone Settings, [f] to force retry, or [s] to skip.\n' "$C_YELLOW" "$C_RESET"
   fi
@@ -365,9 +365,9 @@ try_set_device_owner() {
   if [[ "$dpm_out" == *"Success:"* ]]; then
     if is_blocker_device_owner; then
       echo
-      printf '%bSUCCESS: Blocker is now set as Device Owner (Kernel Lock active).%b\n' "$C_GREEN" "$C_RESET"
+      printf '%bSUCCESS: Prachir is now set as Device Owner (Kernel Lock active).%b\n' "$C_GREEN" "$C_RESET"
       echo "You can now open Settings -> Accounts on your phone and sign back into your Google and app accounts."
-      echo "Installed. Open Blocker on the phone."
+      echo "Installed. Open Prachir on the phone."
       return 0
     fi
   fi
@@ -377,8 +377,8 @@ try_set_device_owner() {
 
 # Step A: Check if already Device Owner
 if is_blocker_device_owner; then
-  printf '%bDevice Owner is already active for Blocker.%b\n' "$C_GREEN" "$C_RESET"
-  echo "Installed. Open Blocker on the phone."
+  printf '%bDevice Owner is already active for Prachir.%b\n' "$C_GREEN" "$C_RESET"
+  echo "Installed. Open Prachir on the phone."
   exit 0
 fi
 

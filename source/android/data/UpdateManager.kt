@@ -57,10 +57,10 @@ class UpdateManager(private val context: Context) {
     val updateState: StateFlow<UpdateState> = _updateState.asStateFlow()
 
     companion object {
-        const val GITHUB_API_URL = "https://api.github.com/repos/shell-ninja/Blocker-App/releases/latest"
-        const val GITHUB_WEB_LATEST_URL = "https://github.com/shell-ninja/Blocker-App/releases/latest"
-        const val GITHUB_WEB_ATOM_URL = "https://github.com/shell-ninja/Blocker-App/releases.atom"
-        const val GITHUB_RELEASES_BASE = "https://github.com/shell-ninja/Blocker-App/releases"
+        const val GITHUB_API_URL = "https://api.github.com/repos/shell-ninja/Prachir/releases/latest"
+        const val GITHUB_WEB_LATEST_URL = "https://github.com/shell-ninja/Prachir/releases/latest"
+        const val GITHUB_WEB_ATOM_URL = "https://github.com/shell-ninja/Prachir/releases.atom"
+        const val GITHUB_RELEASES_BASE = "https://github.com/shell-ninja/Prachir/releases"
         private const val AUTO_CHECK_COOLDOWN_MS = 10 * 60_000L
 
         fun compareSemVer(v1: String, v2: String): Int {
@@ -238,7 +238,7 @@ class UpdateManager(private val context: Context) {
         }
 
         val hasUpdate = compareSemVer(release.version, BlockerStore.APP_VERSION) > 0
-        val targetFile = File(getUpdatesDir(), "Blocker-${release.version}.apk")
+        val targetFile = File(getUpdatesDir(), "Prachir-${release.version}.apk")
         val isDownloaded = targetFile.exists() && (release.sizeBytes <= 0 || targetFile.length() == release.sizeBytes)
 
         _updateState.value = _updateState.value.copy(
@@ -274,7 +274,7 @@ class UpdateManager(private val context: Context) {
             connectTimeout = 12000
             readTimeout = 12000
             setRequestProperty("Accept", "application/vnd.github.v3+json")
-            setRequestProperty("User-Agent", "Blocker-App")
+            setRequestProperty("User-Agent", "Prachir")
             if (!cachedEtag.isNullOrBlank()) {
                 setRequestProperty("If-None-Match", cachedEtag)
             }
@@ -368,7 +368,7 @@ class UpdateManager(private val context: Context) {
 
         val candidates = mutableListOf<Triple<String, String, Long>>()
         val liRegex = Regex("<li[^>]*>(.*?)</li>", RegexOption.DOT_MATCHES_ALL)
-        val hrefRegex = Regex("""href="(/shell-ninja/Blocker-App/releases/download/[^"]+\.apk)"""")
+        val hrefRegex = Regex("""href="(/shell-ninja/Prachir/releases/download/[^"]+\.apk)"""")
         for (liMatch in liRegex.findAll(assetsHtml)) {
             val liBlock = liMatch.groupValues[1]
             val hrefMatch = hrefRegex.find(liBlock) ?: continue
@@ -426,7 +426,7 @@ class UpdateManager(private val context: Context) {
                 instanceFollowRedirects = false
                 connectTimeout = 8000
                 readTimeout = 8000
-                setRequestProperty("User-Agent", "Blocker-App-Android")
+                setRequestProperty("User-Agent", "Prachir-Android")
             }
             val code = conn.responseCode
             val loc = conn.getHeaderField("Location")
@@ -488,7 +488,7 @@ class UpdateManager(private val context: Context) {
         val rel = _updateState.value.release ?: return
         if (_updateState.value.downloading) return
 
-        val targetFile = File(getUpdatesDir(), "Blocker-${rel.version}.apk")
+        val targetFile = File(getUpdatesDir(), "Prachir-${rel.version}.apk")
 
         if (targetFile.exists() && (rel.sizeBytes <= 0L || targetFile.length() == rel.sizeBytes)) {
             _updateState.value = _updateState.value.copy(isDownloaded = true)
@@ -513,7 +513,7 @@ class UpdateManager(private val context: Context) {
                     connectTimeout = 30000
                     readTimeout = 30000
                     instanceFollowRedirects = true
-                    setRequestProperty("User-Agent", "Blocker-App-Android")
+                    setRequestProperty("User-Agent", "Prachir-Android")
                 }
                 conn.connect()
 
@@ -531,7 +531,7 @@ class UpdateManager(private val context: Context) {
                     conn = (URL(newUrl).openConnection() as HttpURLConnection).apply {
                         connectTimeout = 30000
                         readTimeout = 30000
-                        setRequestProperty("User-Agent", "Blocker-App-Android")
+                        setRequestProperty("User-Agent", "Prachir-Android")
                     }
                     conn.connect()
                     responseCode = conn.responseCode

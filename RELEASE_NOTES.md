@@ -1,10 +1,26 @@
-# Blocker Release Notes
+# Prachir Release Notes
 
-This document contains release notes, changelogs, and notable changes for all releases of Blocker.
+This document contains release notes, changelogs, and notable changes for all releases of Prachir (formerly Blocker).
 
 ---
 
-## v1.0.7.3 (Current Release)
+## v1.0.8.0 (Current Release — Prachir Rebrand)
+
+**Version:** 1.0.8.0  
+**Build:** `versionCode`: `1008000` debug / `1108000` release (`versionName`: `"1.0.8.0"`)  
+**Package ID:** `com.blocker` (preserved for seamless in-place upgrades and Device Owner continuity)
+
+### Release Highlights:
+- **Rebranded to Prachir:**
+  - Updated visible app name (`Prachir`), wordmark (`P R A C H I R`), notifications, overlays, updater repository URLs (`shell-ninja/Prachir`), support email subject, build scripts, and documentation while keeping `applicationId = "com.blocker"` for zero-data-loss in-place upgrades.
+- **LUNA Matte-Satin 3D Clay Theme:**
+  - Migrated Dark and Light Clay design tokens to the **LUNA** palette (`#A7EBF2` Ice Cyan, `#54ACBF` Teal, `#26658C` Steel Blue, `#023859` Deep Ocean, `#011C40` Midnight Navy) while preserving the zero-blur matte-satin 3D Clay aesthetic and semantic status colors.
+- **New Fortified-Shield App Icon + Adaptive Icons:**
+  - Generated crisp Adaptive Icons (`ic_launcher_foreground.webp`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml`) plus legacy fallback mipmaps and in-app logo from `assets/prachir.png`.
+
+---
+
+## v1.0.7.3
 
 **Release Date:** December 24, 2026  
 **Version:** 1.0.7.3  

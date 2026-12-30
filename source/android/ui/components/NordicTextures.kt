@@ -74,8 +74,8 @@ fun RoyalObsidianBackground(
                 val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
                 val topLeftAura = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0f to Color(0xFF7C53FA).copy(alpha = if (isDark) 0.12f else 0.06f),
-                        0.45f to Color(0xFF5D34E0).copy(alpha = if (isDark) 0.05f else 0.025f),
+                        0f to Color(0xFF54ACBF).copy(alpha = if (isDark) 0.14f else 0.08f),
+                        0.45f to Color(0xFF26658C).copy(alpha = if (isDark) 0.06f else 0.03f),
                         1f to Color.Transparent
                     ),
                     center = Offset(size.width * 0.14f, size.height * 0.06f),
@@ -83,8 +83,8 @@ fun RoyalObsidianBackground(
                 )
                 val bottomRightAura = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0f to Color(0xFF38BDF8).copy(alpha = if (isDark) 0.06f else 0.035f),
-                        0.45f to Color(0xFF6339E3).copy(alpha = if (isDark) 0.04f else 0.02f),
+                        0f to Color(0xFFA7EBF2).copy(alpha = if (isDark) 0.07f else 0.04f),
+                        0.45f to Color(0xFF023859).copy(alpha = if (isDark) 0.08f else 0.025f),
                         1f to Color.Transparent
                     ),
                     center = Offset(size.width * 0.88f, size.height * 0.84f),

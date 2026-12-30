@@ -1240,7 +1240,7 @@ fun FocusScreen(
                                         fontWeight = FontWeight.Bold
                                     )
                                     Text(
-                                        text = "Calls, alarms, SMS & Blocker stay active",
+                                        text = "Calls, alarms, SMS & Prachir stay active",
                                         color = NordicColors.TextSecondary,
                                         fontSize = 11.sp
                                     )

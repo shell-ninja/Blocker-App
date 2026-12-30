@@ -599,8 +599,8 @@ class BlockerForegroundService : Service {
             kickToHome()
             showTamperAlert(
                 title = if (isBn) "অননুমোদিত ব্রাউজার ব্লক করা হয়েছে" else "Unapproved Browser Blocked",
-                message = if (isBn) "ব্লকারের Approved Browsers তালিকাভুক্ত নয় এমন ব্রাউজার বন্ধ করা হয়েছে।"
-                          else "Only approved browsers in Blocker settings can be opened while Protection Mode is active."
+                message = if (isBn) "প্রাচীরের Approved Browsers তালিকাভুক্ত নয় এমন ব্রাউজার বন্ধ করা হয়েছে।"
+                          else "Only approved browsers in Prachir settings can be opened while Protection Mode is active."
             )
         }
     }
@@ -748,9 +748,9 @@ class BlockerForegroundService : Service {
             val isBn = BlockerStore.popupLanguage(this) == "bn"
             val title = if (isBn) "সুরক্ষা বিঘ্নিত হয়েছে" else "Protection Interrupted"
             val message = if (isBn) {
-                "সুরক্ষা টেম্পার শনাক্ত হয়েছে — অবিলম্বে ব্লকার পুনরুদ্ধার করতে ট্যাপ করুন"
+                "সুরক্ষা টেম্পার শনাক্ত হয়েছে — অবিলম্বে প্রাচীর পুনরুদ্ধার করতে ট্যাপ করুন"
             } else {
-                "Protection Tamper Detected — Tap to restore Blocker immediately"
+                "Protection Tamper Detected — Tap to restore Prachir immediately"
             }
             val builder = NotificationCompat.Builder(this, RECOVERY_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_lock_cyber)
@@ -793,7 +793,7 @@ class BlockerForegroundService : Service {
             val pi = PendingIntent.getActivity(this, 9001, intent, flags)
             val isBn = BlockerStore.popupLanguage(this) == "bn"
             val title = if (isBn) "সাময়িক বিরতি সমাপ্ত" else "Temporary Pause Ended"
-            val message = if (isBn) "ব্লকার অ্যাক্সেসিবিলিটি পুনরায় চালু করতে ট্যাপ করুন" else "Tap to re-enable Blocker Accessibility"
+            val message = if (isBn) "প্রাচীর অ্যাক্সেসিবিলিটি পুনরায় চালু করতে ট্যাপ করুন" else "Tap to re-enable Prachir Accessibility"
             val builder = NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_lock_lock)
                 .setContentTitle(title)
@@ -838,10 +838,10 @@ class BlockerForegroundService : Service {
             if (nm.getNotificationChannel(CHANNEL_ID) == null) {
                 val channel = NotificationChannel(
                     CHANNEL_ID,
-                    "Blocker Protection",
+                    "Prachir Protection",
                     NotificationManager.IMPORTANCE_LOW
                 ).apply {
-                    description = "Keeps Blocker running reliably in the background."
+                    description = "Keeps Prachir running reliably in the background."
                     setShowBadge(false)
                     lockscreenVisibility = Notification.VISIBILITY_SECRET
                 }
@@ -850,7 +850,7 @@ class BlockerForegroundService : Service {
             if (nm.getNotificationChannel(UPDATE_CHANNEL_ID) == null) {
                 val updateChannel = NotificationChannel(
                     UPDATE_CHANNEL_ID,
-                    "Blocker Updates",
+                    "Prachir Updates",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
                     description = "Notifications for new releases and updates."
@@ -863,7 +863,7 @@ class BlockerForegroundService : Service {
                     "Protection Recovery Alerts",
                     NotificationManager.IMPORTANCE_HIGH
                 ).apply {
-                    description = "Alerts if Blocker permissions are disabled while Protection Mode is active."
+                    description = "Alerts if Prachir permissions are disabled while Protection Mode is active."
                 }
                 nm.createNotificationChannel(recoveryChannel)
             }
@@ -891,7 +891,7 @@ class BlockerForegroundService : Service {
                 connectTimeout = 12000
                 readTimeout = 12000
                 setRequestProperty("Accept", "application/vnd.github.v3+json")
-                setRequestProperty("User-Agent", "Blocker-App")
+                setRequestProperty("User-Agent", "Prachir")
             }
             val code = conn.responseCode
             val tagName = if (code == 200) {
@@ -967,9 +967,9 @@ class BlockerForegroundService : Service {
             val pendingIntent = PendingIntent.getActivity(this, UPDATE_NOTIFICATION_ID, launchIntent, flags)
             val builder = NotificationCompat.Builder(this, UPDATE_CHANNEL_ID)
                 .setSmallIcon(R.mipmap.ic_launcher)
-                .setContentTitle("Blocker Update Available ($tagName)")
-                .setContentText("Blocker $tagName is now available with new features and fixes. Tap to update.")
-                .setStyle(NotificationCompat.BigTextStyle().bigText("Blocker $tagName is now available with new features and fixes. Tap to update."))
+                .setContentTitle("Prachir Update Available ($tagName)")
+                .setContentText("Prachir $tagName is now available with new features and fixes. Tap to update.")
+                .setStyle(NotificationCompat.BigTextStyle().bigText("Prachir $tagName is now available with new features and fixes. Tap to update."))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
@@ -998,7 +998,7 @@ class BlockerForegroundService : Service {
 
         val appIconRes = applicationInfo.icon.takeIf { it != 0 } ?: android.R.drawable.ic_lock_idle_lock
 
-        builder.setContentTitle("Blocker is active")
+        builder.setContentTitle("Prachir is active")
             .setContentText("Continuous distraction and adult content protection.")
             .setSmallIcon(appIconRes)
             .setOngoing(true)

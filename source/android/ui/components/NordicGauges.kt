@@ -96,7 +96,7 @@ fun BrandTopBar(
                     }
 
                     Text(
-                        text = "B L O C K E R",
+                        text = "P R A C H I R",
                         color = NordicColors.TextPrimary,
                         fontSize = 13.sp,
                         letterSpacing = 0.24.em,

@@ -15,31 +15,31 @@ import androidx.core.view.WindowCompat
 private val DarkColorScheme = darkColorScheme(
     primary = NordicColors.AccentPrimary,
     onPrimary = NordicColors.OnAccentPrimary,
-    secondary = NordicColors.AccentPrimary,
-    onSecondary = NordicColors.OnAccentPrimary,
+    secondary = NordicColors.AccentSecondary,
+    onSecondary = Color(0xFF011C40),
     tertiary = Color(0xFF5CE0B8),
-    background = Color(0xFF0E111A),
-    onBackground = Color(0xFFF8FAFC),
-    surface = Color(0xFF171C2B),
-    onSurface = Color(0xFFF8FAFC),
-    surfaceVariant = Color(0xFF1D2336),
-    onSurfaceVariant = Color(0xFF94A3B8),
-    outline = Color.White.copy(alpha = 0.08f)
+    background = Color(0xFF011C40),
+    onBackground = Color(0xFFF0F9FC),
+    surface = Color(0xFF023859),
+    onSurface = Color(0xFFF0F9FC),
+    surfaceVariant = Color(0xFF0A486E),
+    onSurfaceVariant = Color(0xFF9AC6D4),
+    outline = Color(0xFFA7EBF2).copy(alpha = 0.12f)
 )
 
 private val LightColorScheme = lightColorScheme(
     primary = NordicColors.AccentPrimary,
     onPrimary = NordicColors.OnAccentPrimary,
-    secondary = NordicColors.AccentPrimary,
-    onSecondary = NordicColors.OnAccentPrimary,
+    secondary = NordicColors.AccentSecondary,
+    onSecondary = Color(0xFF011C40),
     tertiary = Color(0xFF059669),
-    background = Color(0xFFF4F6FB),
-    onBackground = Color(0xFF111827),
+    background = Color(0xFFEEF7FA),
+    onBackground = Color(0xFF011C40),
     surface = Color(0xFFFFFFFF),
-    onSurface = Color(0xFF111827),
-    surfaceVariant = Color(0xFFF8FAFF),
-    onSurfaceVariant = Color(0xFF64748B),
-    outline = Color(0xFFCBD5E1)
+    onSurface = Color(0xFF011C40),
+    surfaceVariant = Color(0xFFF0F9FC),
+    onSurfaceVariant = Color(0xFF2B5B73),
+    outline = Color(0xFF54ACBF).copy(alpha = 0.30f)
 )
 
 @Composable

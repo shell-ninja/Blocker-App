@@ -188,7 +188,7 @@ fun ProtectionBriefingScreen(
                         BriefingDetailRow(
                             drawableRes = R.drawable.ic_lock_cyber,
                             title = "Uninstall & Settings Lock",
-                            description = "Prevents force-stopping, clearing data, disabling Accessibility/Device Admin, or uninstalling Blocker while protected."
+                            description = "Prevents force-stopping, clearing data, disabling Accessibility/Device Admin, or uninstalling Prachir while protected."
                         )
                         BriefingDetailRow(
                             imageVector = CyberIcons.Clock,

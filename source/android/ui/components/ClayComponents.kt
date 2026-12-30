@@ -75,36 +75,36 @@ import com.blocker.ui.theme.NordicColors
  * Zero blur, zero sharp wireframe borders, zero hard gloss splits.
  */
 object ClayColors {
-    val CanvasBg: Color get() = if (BlockerThemeState.isDark) Color(0xFF0E111A) else Color(0xFFF4F6FB)
+    val CanvasBg: Color get() = if (BlockerThemeState.isDark) Color(0xFF011C40) else Color(0xFFEEF7FA)
 
-    // Raised Clay Card Body
-    val CardTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF1A2031) else Color(0xFFFFFFFF)
-    val CardBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF171C2B) else Color(0xFFFFFFFF)
-    val CardBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF141826) else Color(0xFFF8FAFF)
+    // Raised Clay Card Body (LUNA Dark & Light)
+    val CardTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF08446B) else Color(0xFFFFFFFF)
+    val CardBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF023859) else Color(0xFFFFFFFF)
+    val CardBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF022A46) else Color(0xFFF2F9FC)
 
     // Elevated Hero / Featured Clay Card Body
-    val HeroTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF21283E) else Color(0xFFFFFFFF)
-    val HeroBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF1C2235) else Color(0xFFF8FAFF)
-    val HeroBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF171C2C) else Color(0xFFEFF3FC)
+    val HeroTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF13567E) else Color(0xFFFFFFFF)
+    val HeroBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF0A486E) else Color(0xFFF0F9FC)
+    val HeroBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF03304F) else Color(0xFFE1F2F7)
 
     // Recessed / Debossed Well
-    val WellBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF111521) else Color(0xFFE9EEF7)
-    val WellInnerShadow: Color get() = if (BlockerThemeState.isDark) Color.Black.copy(alpha = 0.45f) else Color(0xFF94A3B8).copy(alpha = 0.25f)
-    val WellInnerLight: Color get() = if (BlockerThemeState.isDark) Color.White.copy(alpha = 0.08f) else Color.White.copy(alpha = 0.85f)
+    val WellBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF012240) else Color(0xFFDFF0F5)
+    val WellInnerShadow: Color get() = if (BlockerThemeState.isDark) Color(0xFF010F24).copy(alpha = 0.55f) else Color(0xFF26658C).copy(alpha = 0.18f)
+    val WellInnerLight: Color get() = if (BlockerThemeState.isDark) Color(0xFFA7EBF2).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.88f)
 
     // Cushion Highlight & Inner Shadow
-    val CushionLight: Color get() = if (BlockerThemeState.isDark) Color.White else Color.White
-    val CushionShadow: Color get() = if (BlockerThemeState.isDark) Color(0xFF05070C) else Color(0xFF94A3B8)
-    val OuterShadowAmbient: Color get() = if (BlockerThemeState.isDark) Color(0xCC04050A) else Color(0x3364748B)
-    val OuterShadowSpot: Color get() = if (BlockerThemeState.isDark) Color(0xE6030408) else Color(0x40475569)
+    val CushionLight: Color get() = Color.White
+    val CushionShadow: Color get() = if (BlockerThemeState.isDark) Color(0xFF010D1E) else Color(0xFF5D8699)
+    val OuterShadowAmbient: Color get() = if (BlockerThemeState.isDark) Color(0xCC010E22) else Color(0x3326658C)
+    val OuterShadowSpot: Color get() = if (BlockerThemeState.isDark) Color(0xE6010917) else Color(0x40023859)
 
-    // Primary Purple Matte-Satin Clay
-    val PrimaryTopLeft = Color(0xFF8F6BFF)
-    val PrimaryMid = Color(0xFF7C53FA)
-    val PrimaryBottomRight = Color(0xFF6339E3)
-    val PrimaryShadowAmbient = Color(0xFF5D34E0)
-    val PrimaryShadowSpot = Color(0xFF4C24CC)
-    val PrimaryInnerShadow = Color(0xFF2E1280)
+    // Primary LUNA Matte-Satin Clay (#54ACBF -> #26658C -> #0E4569)
+    val PrimaryTopLeft = Color(0xFF54ACBF)
+    val PrimaryMid = Color(0xFF26658C)
+    val PrimaryBottomRight = Color(0xFF0E4569)
+    val PrimaryShadowAmbient = Color(0xFF011530)
+    val PrimaryShadowSpot = Color(0xFF011026)
+    val PrimaryInnerShadow = Color(0xFF011C40)
 
     // Destructive Crimson Matte-Satin Clay
     val DangerTopLeft = Color(0xFFFF6E89)
@@ -113,29 +113,29 @@ object ClayColors {
     val DangerShadow = Color(0xFF6B0B24)
 
     // Secondary Raised Clay
-    val SecondaryTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF23293D) else Color(0xFFF1F5F9)
-    val SecondaryBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF1A2030) else Color(0xFFE2E8F0)
+    val SecondaryTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF0B466C) else Color(0xFFE9F5F9)
+    val SecondaryBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF023150) else Color(0xFFD5E9F0)
 
     // Semantic Matte Clay Chips
-    val EmeraldBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF152E28) else Color(0xFFD1FAE5)
+    val EmeraldBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF0B3538) else Color(0xFFD1FAE5)
     val EmeraldText: Color get() = if (BlockerThemeState.isDark) Color(0xFF5CE0B8) else Color(0xFF047857)
     val CrimsonBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF331924) else Color(0xFFFFE4E6)
     val CrimsonText: Color get() = if (BlockerThemeState.isDark) Color(0xFFFF708D) else Color(0xFFBE123C)
-    val AmberBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF312617) else Color(0xFFFEF3C7)
+    val AmberBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF2F281A) else Color(0xFFFEF3C7)
     val AmberText: Color get() = if (BlockerThemeState.isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
-    val AccentChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF2B234A) else Color(0xFFEDE9FE)
-    val AccentChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFC4B5FD) else Color(0xFF5B21B6)
-    val NeutralChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF22283C) else Color(0xFFE2E8F0)
-    val NeutralChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFC7C2DF) else Color(0xFF334155)
+    val AccentChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF0A4463) else Color(0xFFDAF4F7)
+    val AccentChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF023859)
+    val NeutralChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF06304F) else Color(0xFFDFF0F5)
+    val NeutralChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFCFE7EE) else Color(0xFF023859)
 
     // Semantic Clay Icon Tile Pads
-    val TileViolet: Color get() = if (BlockerThemeState.isDark) Color(0xFF262A42) else Color(0xFFEDE9FE)
-    val TileEmerald: Color get() = if (BlockerThemeState.isDark) Color(0xFF16322C) else Color(0xFFD1FAE5)
+    val TileViolet: Color get() = if (BlockerThemeState.isDark) Color(0xFF0A4261) else Color(0xFFDAF4F7)
+    val TileEmerald: Color get() = if (BlockerThemeState.isDark) Color(0xFF0D3A3C) else Color(0xFFD1FAE5)
     val TileRose: Color get() = if (BlockerThemeState.isDark) Color(0xFF381C29) else Color(0xFFFFE4E6)
     val TileAmber: Color get() = if (BlockerThemeState.isDark) Color(0xFF352818) else Color(0xFFFEF3C7)
 
     // Dimmed popup scrim
-    val DimmedPopupScrim = Color(0xFF040408).copy(alpha = 0.62f)
+    val DimmedPopupScrim = Color(0xFF011026).copy(alpha = 0.66f)
 }
 
 enum class ClayTone {
@@ -1003,13 +1003,13 @@ fun ClayShieldCheckGlyph(
 
         val bodyBrush = if (active) {
             Brush.linearGradient(
-                listOf(Color(0xFFA78BFA), Color(0xFF7C53FA), Color(0xFF5B21B6)),
+                listOf(Color(0xFFA7EBF2), Color(0xFF54ACBF), Color(0xFF26658C)),
                 start = Offset(6f * sx, 4f * sy),
                 end = Offset(34f * sx, 36f * sy)
             )
         } else {
             Brush.linearGradient(
-                listOf(Color(0xFF8A82AF), Color(0xFF645D86), Color(0xFF453F62)),
+                listOf(Color(0xFF608EA0), Color(0xFF2B5B73), Color(0xFF023859)),
                 start = Offset(6f * sx, 4f * sy),
                 end = Offset(34f * sx, 36f * sy)
             )
@@ -1094,7 +1094,7 @@ fun ClayTelemetryPulseGlyph(
         drawPath(
             path = wavePath,
             brush = Brush.horizontalGradient(
-                listOf(Color(0xFF2DD4BF), Color(0xFF38BDF8), Color(0xFFA78BFA))
+                listOf(Color(0xFF5CE0B8), Color(0xFFA7EBF2), Color(0xFF54ACBF))
             ),
             style = Stroke(width = 3.2f * minOf(sx, sy), cap = StrokeCap.Round, join = StrokeJoin.Round)
         )
@@ -1118,7 +1118,7 @@ fun ClayEyeShieldGlyph(
 
         drawRoundRect(
             brush = Brush.linearGradient(
-                listOf(Color(0xFFC4B5FD), Color(0xFF8F6BFF), Color(0xFF5B21B6)),
+                listOf(Color(0xFFA7EBF2), Color(0xFF54ACBF), Color(0xFF26658C)),
                 start = Offset(5f * sx, 7f * sy),
                 end = Offset(35f * sx, 33f * sy)
             ),
@@ -1173,12 +1173,12 @@ fun ClayLockGlyph(
         }
         drawPath(
             path = shackle,
-            brush = Brush.verticalGradient(listOf(Color(0xFFDDD6FE), Color(0xFF8F6BFF))),
+            brush = Brush.verticalGradient(listOf(Color(0xFFA7EBF2), Color(0xFF54ACBF))),
             style = Stroke(width = 4.2f * minOf(sx, sy), cap = StrokeCap.Round)
         )
         drawRoundRect(
             brush = Brush.linearGradient(
-                listOf(Color(0xFFA78BFA), Color(0xFF7C53FA), Color(0xFF5B21B6)),
+                listOf(Color(0xFF54ACBF), Color(0xFF26658C), Color(0xFF023859)),
                 start = Offset(8f * sx, 16f * sy),
                 end = Offset(32f * sx, 35f * sy)
             ),

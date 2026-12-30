@@ -584,7 +584,7 @@ export default function SettingsScreen() {
       {/* Footer Branding */}
       <View style={{ alignItems: 'center', marginTop: 18, marginBottom: 28, gap: 12 }}>
         <PressableScale
-          onPress={() => Linking.openURL('https://github.com/shell-ninja/Blocker-App').catch(() => {})}
+          onPress={() => Linking.openURL('https://github.com/shell-ninja/Prachir').catch(() => {})}
           contentStyle={{
             flexDirection: 'row',
             alignItems: 'center',

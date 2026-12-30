@@ -34,7 +34,7 @@ export interface UpdateState {
   dismissed: boolean;
 }
 
-const GITHUB_API_URL = 'https://api.github.com/repos/shell-ninja/Blocker-App/releases/latest';
+const GITHUB_API_URL = 'https://api.github.com/repos/shell-ninja/Prachir/releases/latest';
 const REGULAR_CHECK_COOLDOWN_MS = 2 * 60 * 60 * 1000; // 2 hours regular check cycle
 const PENDING_UPDATE_COOLDOWN_MS = 24 * 60 * 60 * 1000; // 24 hours backoff if update is available but user hasn't updated yet
 
@@ -199,7 +199,7 @@ class UpdateManager {
       const res = await fetch(GITHUB_API_URL, {
         headers: {
           Accept: 'application/vnd.github.v3+json',
-          'User-Agent': 'Blocker-App',
+          'User-Agent': 'Prachir',
         },
         signal: controller.signal,
       });
@@ -286,9 +286,9 @@ class UpdateManager {
         sizeBytes: Number(chosenAsset.size) || 0,
         htmlUrl:
           typeof data.html_url === 'string' &&
-          data.html_url.startsWith('https://github.com/shell-ninja/Blocker-App/releases')
+          data.html_url.startsWith('https://github.com/shell-ninja/Prachir/releases')
             ? data.html_url
-            : `https://github.com/shell-ninja/Blocker-App/releases/tag/${encodeURIComponent(tagName)}`,
+            : `https://github.com/shell-ninja/Prachir/releases/tag/${encodeURIComponent(tagName)}`,
       };
 
       const hasUpdate = compareSemVer(version, APP_VERSION) > 0;

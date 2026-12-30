@@ -107,7 +107,7 @@ fun ParentLockScreen(
             Spacer(modifier = Modifier.height(6.dp))
 
             Text(
-                text = "Enter master password to access Blocker controls",
+                text = "Enter master password to access Prachir controls",
                 color = NordicColors.TextSecondary,
                 fontSize = 13.5.sp,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,
@@ -172,7 +172,7 @@ fun ParentLockScreen(
             Spacer(modifier = Modifier.height(20.dp))
 
             Btn(
-                label = "Unlock Blocker",
+                label = "Unlock Prachir",
                 icon = CyberIcons.LockOpen,
                 onClick = { attemptUnlock() },
                 modifier = Modifier.fillMaxWidth(),

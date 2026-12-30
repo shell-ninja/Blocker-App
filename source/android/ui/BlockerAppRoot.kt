@@ -346,7 +346,7 @@ fun BlockerAppRoot(
                                 overflow = TextOverflow.Ellipsis
                             )
                             Text(
-                                text = "Returned to Blocker",
+                                text = "Returned to Prachir",
                                 color = AccentGlassColors.Caption,
                                 fontSize = 11.sp
                             )

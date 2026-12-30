@@ -1002,8 +1002,8 @@ fun DailyBlockedActivityGraph(
                         path = areaPath,
                         brush = Brush.verticalGradient(
                             colorStops = arrayOf(
-                                0f to Color(0xFF7C53FA).copy(alpha = 0.34f),
-                                0.55f to Color(0xFF38BDF8).copy(alpha = 0.14f),
+                                0f to Color(0xFF54ACBF).copy(alpha = 0.34f),
+                                0.55f to Color(0xFF26658C).copy(alpha = 0.14f),
                                 1f to Color.Transparent
                             ),
                             startY = padTop,
@@ -1012,10 +1012,10 @@ fun DailyBlockedActivityGraph(
                     )
 
                     val strokeStops = listOf(
-                        Color(0xFF2DD4BF),
-                        Color(0xFF38BDF8),
-                        Color(0xFF8F6BFF),
-                        Color(0xFFA78BFA)
+                        Color(0xFF26658C),
+                        Color(0xFF54ACBF),
+                        Color(0xFFA7EBF2),
+                        Color(0xFF5CE0B8)
                     )
 
                     // Zero-blur multi-pass luminous stroke
@@ -1039,7 +1039,7 @@ fun DailyBlockedActivityGraph(
                 // Active vertical crosshair guideline
                 val activePt = points[focusedIdx]
                 drawLine(
-                    color = Color(0xFF8F6BFF).copy(alpha = 0.34f),
+                    color = Color(0xFF54ACBF).copy(alpha = 0.38f),
                     start = Offset(activePt.x, padTop),
                     end = Offset(activePt.x, baseLineY),
                     strokeWidth = 1.4.dp.toPx(),
@@ -1051,13 +1051,13 @@ fun DailyBlockedActivityGraph(
                     val isFocus = idx == focusedIdx
                     if (isFocus) {
                         drawCircle(
-                            color = Color(0xFF8F6BFF).copy(alpha = 0.24f),
+                            color = Color(0xFF54ACBF).copy(alpha = 0.26f),
                             radius = 10.dp.toPx(),
                             center = pt
                         )
                     }
                     drawCircle(
-                        color = if (isFocus) Color(0xFF7C53FA) else Color(0xFF38BDF8),
+                        color = if (isFocus) Color(0xFF26658C) else Color(0xFF54ACBF),
                         radius = if (isFocus) 5.dp.toPx() else 3.2.dp.toPx(),
                         center = pt
                     )

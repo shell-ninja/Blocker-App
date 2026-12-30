@@ -129,40 +129,40 @@ write(xml_dir / "file_paths.xml", """<?xml version="1.0" encoding="utf-8"?>
 strings = main / "res" / "values" / "strings.xml"
 s = read(strings)
 if "a11y_desc" not in s:
-    s = s.replace("</resources>", '    <string name="a11y_desc">Blocks adult sites and selected apps, scans the screen for blocked keywords, and protects Blocker settings from tampering.</string>\n</resources>')
-    write(strings, s)
-
-# App name is always "Blocker", regardless of what name the project was initialized with.
-s = read(strings)
-s = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r"\1Blocker\2", s, count=1)
-if "app_name" not in s:
-    s = s.replace("<resources>", '<resources>\n    <string name="app_name">Blocker</string>', 1)
+    s = s.replace("</resources>", '    <string name="a11y_desc">Blocks adult sites and selected apps, scans the screen for blocked keywords, and protects Prachir settings from tampering.</string>\n</resources>')
+else:
+    s = re.sub(
+        r'(<string name="a11y_desc">)[^<]*(</string>)',
+        r'\1Blocks adult sites and selected apps, scans the screen for blocked keywords, and protects Prachir settings from tampering.\2',
+        s,
+        count=1,
+    )
 write(strings, s)
 
-# 3b. App icon, generated from assets/app-icon-source.png by generate_icons.py. Only the legacy
-# per-density PNGs are used (both ic_launcher.png and ic_launcher_round.png are the same uncropped,
-# unmasked artwork) \u2014 any adaptive-icon XML from the RN template is removed so Android doesn't
-# ignore them in favor of the template's own foreground/background icon on API 26+.
+# App name is always "Prachir", regardless of what name the project was initialized with.
+s = read(strings)
+s = re.sub(r'(<string name="app_name">)[^<]*(</string>)', r"\1Prachir\2", s, count=1)
+if "app_name" not in s:
+    s = s.replace("<resources>", '<resources>\n    <string name="app_name">Prachir</string>', 1)
+write(strings, s)
+
+# 3b. App icon, generated from assets/prachir.png by generate_icons.py.
+# Adaptive icons live in source/android/res/mipmap-anydpi-v26 & drawable(-nodpi), while legacy
+# density PNG fallbacks live in android_icons/mipmap-*.
 icons_dir = here / "android_icons"
 if icons_dir.exists():
     res_dir = main / "res"
-    anydpi = res_dir / "mipmap-anydpi-v26"
-    if anydpi.exists():
-        shutil.rmtree(anydpi)
     for mipmap_dir in icons_dir.glob("mipmap-*"):
         dest = res_dir / mipmap_dir.name
         dest.mkdir(parents=True, exist_ok=True)
         for f in mipmap_dir.iterdir():
             shutil.copy(f, dest / f.name)
-        # remove any leftover RN-template foreground/background files for this density
         for stale in ("ic_launcher_foreground.png", "ic_launcher_foreground.webp", "ic_launcher_background.webp"):
             (dest / stale).unlink(missing_ok=True)
-    # Legacy per-density folders may still have the RN default mipmap in a flat "mipmap" folder on
-    # some template versions; remove it so ours is used everywhere.
     for legacy in (res_dir / "mipmap").glob("ic_launcher*.png"):
         legacy.unlink()
 else:
-    warnings.append("No android_icons/ found \u2014 run ./generate_icons.py first to build the app icon from assets/app-icon-source.png.")
+    warnings.append("No android_icons/ found \u2014 run ./generate_icons.py first to build the app icon from assets/prachir.png.")
 
 
 

@@ -99,7 +99,7 @@ private object ContactMeHelper {
         MainActivity.isLaunchingExternal = true
         val appVerName = com.blocker.BuildConfig.VERSION_NAME
         val appVerCode = com.blocker.BuildConfig.VERSION_CODE
-        val subject = "Blocker App v$appVerName - Support"
+        val subject = "Prachir App v$appVerName - Support"
         val body = buildString {
             appendLine("[Describe your issue or feedback here]")
             appendLine()
@@ -754,8 +754,8 @@ fun SettingsScreen(
                     ) {
                         ClayVectorIcon(
                             imageVector = CyberIcons.Shield,
-                            topColor = Color(0xFFC4B5FD),
-                            bottomColor = Color(0xFF7C53FA),
+                            topColor = Color(0xFFA7EBF2),
+                            bottomColor = Color(0xFF26658C),
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -1061,8 +1061,8 @@ fun SettingsScreen(
                     ) {
                         ClayVectorIcon(
                             imageVector = CyberIcons.Download,
-                            topColor = Color(0xFFC4B5FD),
-                            bottomColor = Color(0xFF7C53FA),
+                            topColor = Color(0xFFA7EBF2),
+                            bottomColor = Color(0xFF26658C),
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -1421,7 +1421,7 @@ fun SettingsScreen(
                 .clickable {
                     runCatching {
                         MainActivity.isLaunchingExternal = true
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/shell-ninja/Blocker-App"))
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/shell-ninja/Prachir"))
                         context.startActivity(intent)
                     }
                 }
@@ -1575,8 +1575,8 @@ fun SettingsScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Image(
-                painter = painterResource(id = R.mipmap.ic_launcher),
-                contentDescription = "Blocker Icon",
+                painter = painterResource(id = R.drawable.ic_prachir_logo),
+                contentDescription = "Prachir Icon",
                 modifier = Modifier
                     .size(18.dp)
                     .clip(RoundedCornerShape(4.dp))
@@ -1587,7 +1587,7 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Blocker • Version ${com.blocker.BuildConfig.VERSION_NAME}",
+                    text = "Prachir • Version ${com.blocker.BuildConfig.VERSION_NAME}",
                     color = NordicColors.TextSecondary,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium
@@ -1634,7 +1634,7 @@ fun SettingsScreen(
     if (showSetPasswordDialog) {
         SetPasswordDialog(
             title = "Set Master Password",
-            subtitle = "Create a strong master password to lock Blocker controls and protect against bypass",
+            subtitle = "Create a strong master password to lock Prachir controls and protect against bypass",
             onDismiss = { showSetPasswordDialog = false },
             onConfirm = { pass ->
                 repo.setParentPassword(pass)
@@ -2484,8 +2484,8 @@ private fun DeviceOwnerSetupCard(
                 ) {
                     ClayVectorIcon(
                         imageVector = CyberIcons.Shield,
-                        topColor = if (isDeviceOwner) ClayColors.EmeraldText else Color(0xFFC4B5FD),
-                        bottomColor = if (isDeviceOwner) Color(0xFF059669) else Color(0xFF7C53FA),
+                        topColor = if (isDeviceOwner) ClayColors.EmeraldText else Color(0xFFA7EBF2),
+                        bottomColor = if (isDeviceOwner) Color(0xFF059669) else Color(0xFF26658C),
                         modifier = Modifier.size(21.dp)
                     )
                 }

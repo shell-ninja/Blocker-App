@@ -1,19 +1,19 @@
 <p align="center">
-  <img src="assets/app-icon-source.png" alt="Blocker icon" width="120" />
+  <img src="assets/prachir.png" alt="Prachir icon" width="120" />
 </p>
 
-# Blocker `1.0.7.3`
+# Prachir `1.0.8.0`
 
-> **Current Version:** `1.0.7.3` | **Platform:** Android 8.0+ (API 26+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
+> **Current Version:** `1.0.8.0` | **Platform:** Android 8.0+ (API 26+) | **Architecture:** Pure Kotlin + Jetpack Compose + C++ JNI | **License:** Open Source
 
 A privacy-focused, zero-telemetry Android distraction and content blocker built with Pure Kotlin, Jetpack Compose, a native C++ matching engine, and Android Accessibility Services.
 
 > [!CAUTION]
-> **Test in Debug Mode Before Installing Release (`Blocker-release-1.0.7.3.apk`)**  
+> **Test in Debug Mode Before Installing Release (`Prachir-release-1.0.8.0.apk`)**  
 > Release mode enforces **strict, non-bypassable OS & Accessibility tamper locks** designed for serious self-control and accountability:
 > - **Delayed Unlocks:** Weakening protection, removing custom rules, or disabling debugging locks enforces a **24-hour** monotonic unlock countdown and a strict **40-word** paste-proof typing challenge.
 > - **Escalating 4-Stage Accessibility Tamper Penalty:** Attempting to force-stop or toggle Accessibility triggers an immediate screen lock + **15-minute Full System Settings Lock**; repeated strikes issue **3 warnings** and escalate to **Stage 4 (15-minute phone lockout + 1-hour Zero-System-App Total Focus Mode)**.
-> - Always test your blocklists, allowed apps, and focus workflows on **`Blocker-debug-1.0.7.3.apk`** first — Debug keeps full tamper strictness enabled with accelerated **5-second** unlock timers, **10-word** challenges, and **1-minute** penalty durations so you can test safely before switching to Release.
+> - Always test your blocklists, allowed apps, and focus workflows on **`Prachir-debug-1.0.8.0.apk`** first — Debug keeps full tamper strictness enabled with accelerated **5-second** unlock timers, **10-word** challenges, and **1-minute** penalty durations so you can test safely before switching to Release.
 
 > [!WARNING]
 > **Open-Source Transparency, Play Protect & Security Scanners**  
@@ -39,7 +39,16 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 
 ---
 
-## What's New in 1.0.7.3
+## What's New in 1.0.8.0
+
+- **Prachir Rebrand, LUNA 3D Clay Palette & New Adaptive Icon:**
+  - Rebranded visible app identity (`Prachir`), wordmark (`P R A C H I R`), notifications, overlays, support subject, and updater repository links (`shell-ninja/Prachir`) while preserving `applicationId = "com.blocker"` for seamless in-place upgrades and Device Owner continuity.
+  - Migrated Dark and Light 3D Clay surfaces and accents to the **LUNA** palette (`#A7EBF2`, `#54ACBF`, `#26658C`, `#023859`, `#011C40`) with zero-blur depth.
+  - Replaced app icon with the new fortified-shield artwork (`assets/prachir.png`), configuring Android Adaptive Icons (`ic_launcher_foreground.webp`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml`) plus fallback mipmaps.
+
+---
+
+## Previously in 1.0.7.3
 
 - **OriginOS 5 / Android 15 False-Positive Tamper Fixes (`ScopedTamperGuard` & `AccessibilityService`):**
   - Removed `com.android.systemui` from text-based tamper scanning and explicitly ignored `com.vivo.upslide`, `com.vivo.gamecube`, `com.vivo.gamespace`, IME/keyboard windows, `SeekBar` / brightness / volume sliders, and `TYPE_NOTIFICATION_STATE_CHANGED`.
@@ -283,7 +292,7 @@ export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export PATH="$JAVA_HOME/bin:$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
 ```
 
-If you do not have the Android SDK command-line tools yet, place `commandlinetools-linux-*_latest.zip` directly in the `Blocker-App` directory (or `~/Downloads`). You can also place `android-ndk-r25b-linux.zip` and `gradle-8.3-all.zip` in `Blocker-App` to skip large downloads over the network. The build script automatically detects and sets them up.
+If you do not have the Android SDK command-line tools yet, place `commandlinetools-linux-*_latest.zip` directly in the `Prachir` directory (or `~/Downloads`). You can also place `android-ndk-r25b-linux.zip` and `gradle-8.3-all.zip` in `Prachir` to skip large downloads over the network. The build script automatically detects and sets them up.
 
 ### 2. Build Commands
 
@@ -293,7 +302,7 @@ If you do not have the Android SDK command-line tools yet, place `commandlinetoo
 ```
 * Keeps full tamper strictness enabled with **5-second** unlock timers, **10-word** typing challenges, and **1-minute** penalty timers so you can verify everything without locking yourself out.
 * Automatically compiles blocklists, increments the build number, patches Android project files, and compiles.
-* Outputs the binary to: `apk/Blocker-debug-1.0.7.2.apk`.
+* Outputs the binary to: `apk/Prachir-debug-1.0.8.0.apk`.
 
 #### Release Build (When Ready for Real Protection):
 ```bash
@@ -301,13 +310,13 @@ If you do not have the Android SDK command-line tools yet, place `commandlinetoo
 ```
 * Enforces real **24-hour** delayed-unlock timers, **40-word** challenges, **15-minute** Settings/Stage-4 lockouts, and R8-shrunk release packaging.
 * Strict anti-tamper security: settings changes cannot be bypassed without waiting the full duration.
-* Outputs the binaries to: `apk/Blocker-release-1.0.7.2.apk` and `apk/Blocker-debug-1.0.7.2.apk`.
+* Outputs the binaries to: `apk/Prachir-release-1.0.8.0.apk` and `apk/Prachir-debug-1.0.8.0.apk`.
 
 ### 3. Install on Device
 
 > [!NOTE]
-> **One-Time Clean Install When Upgrading to Release-Signed `v1.0.7.2`**  
-> Starting with release-signed `v1.0.7.2`, Blocker uses a dedicated release signing certificate. Users upgrading from older builds (or switching between Debug and Release APKs) must uninstall the previous `com.blocker` once after completing the unlock cooldown before installing `Blocker-release-1.0.7.2.apk`. All future release updates signed with the same release key will update in-place normally.
+> **One-Time Clean Install When Upgrading to Release-Signed `v1.0.7.2`+**  
+> Starting with release-signed `v1.0.7.2`, builds use a dedicated release signing certificate. Users upgrading from older debug-signed builds (or switching between Debug and Release APKs) must uninstall the previous `com.blocker` once after completing the unlock cooldown before installing `Prachir-release-1.0.8.0.apk`. All future release updates signed with the same release key will update in-place normally.
 
 #### Direct APK Sideloading (Phone):
 1. Copy or download the compiled APK to your Android device.
@@ -343,11 +352,11 @@ python3 patch_android.py project source
   ```
 
 ### 3. Changing the App Icon
-* Replace `assets/app-icon-source.png` with your desired PNG image (recommended 1024x1024).
-* Regenerate all Android mipmap icon resolutions:
+* Replace `assets/prachir.png` with your desired PNG image (recommended 1024x1024+).
+* Regenerate Adaptive Icons and Android mipmap fallback resolutions:
   ```bash
   python3 generate_icons.py
-  python3 embed_icon.py
+  python3 patch_android.py project source
   ```
 
 ---

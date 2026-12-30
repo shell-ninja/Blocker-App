@@ -315,7 +315,7 @@ object BlockedFullPageOverlay {
             }
         }
         val defaultSubtitle = subtitle.ifBlank {
-            if (isBn) "সুরক্ষা নীতিমালার কারণে এই কনটেন্ট ব্লক করা হয়েছে।" else "Restricted by Blocker protection policy."
+            if (isBn) "সুরক্ষা নীতিমালার কারণে এই কনটেন্ট ব্লক করা হয়েছে।" else "Restricted by Prachir protection policy."
         }
         val resolvedSubtitle = if (popupMode == BlockerStore.POPUP_MODE_CUSTOM) {
             customMsg.ifBlank { "This app or content is blocked." }

@@ -170,7 +170,7 @@ class AccessibilityPauseGuardService : Service() {
 
         val notif = NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_lock) // Replace with app icon drawable
-            .setContentTitle("Blocker Uninstall Shield Active")
+            .setContentTitle("Prachir Uninstall Shield Active")
             .setContentText(contentText)
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -406,7 +406,7 @@ class AccessibilityPauseGuardService : Service() {
 
         val bodyText = TextView(this).apply {
             text = if (mode == OverlayMode.REENABLE_REQUIRED) {
-                "Your 10-minute Accessibility pause has finished. Tap below to turn Blocker Accessibility back ON and restore full protection."
+                "Your 10-minute Accessibility pause has finished. Tap below to turn Prachir Accessibility back ON and restore full protection."
             } else {
                 "System Settings, Play Store, and App Uninstallation are strictly locked while Accessibility is paused for Banking apps."
             }
@@ -513,7 +513,7 @@ class AccessibilityPauseGuardService : Service() {
         val notif = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_lock)
             .setContentTitle("10-Minute Pause Ended")
-            .setContentText("Tap to re-enable Blocker Accessibility protection.")
+            .setContentText("Tap to re-enable Prachir Accessibility protection.")
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .setOngoing(true)
