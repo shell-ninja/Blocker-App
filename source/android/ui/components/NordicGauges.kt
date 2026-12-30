@@ -26,9 +26,19 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -41,27 +51,36 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Floating Clay Header Bar modeled after Blocker's cross-platform `.clay-header` architecture:
- * Raised sculpted card bar containing geometric brand tile + wide-tracked BLOCKER wordmark + live glowing status pill.
+ * Minimal Top Bar:
+ * 1. Left: Protection status icon only (green ShieldCheck when active; amber warning shield if inactive).
+ * 2. Right: Single Dark / Light toggle button.
  */
 @Composable
 fun BrandTopBar(
     isProtected: Boolean = true,
     isDarkTheme: Boolean = true,
-    onToggleTheme: (() -> Unit)? = null,
+    onToggleTheme: ((Offset) -> Unit)? = null,
+    onWarningClick: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val dotColor = if (isProtected) ClayColors.EmeraldText else ClayColors.CrimsonText
-    val statusText = if (isProtected) "Protected" else "Standby"
-    val pulseTransition = rememberInfiniteTransition(label = "status_dot_breath")
-    val dotAlpha by pulseTransition.animateFloat(
-        initialValue = 1.0f,
-        targetValue = if (isProtected) 0.46f else 1.0f,
+    val statusColor = if (isProtected) NordicColors.SuccessMuted else NordicColors.WarningStatus
+    val statusBg = if (isProtected) ClayColors.EmeraldBody else ClayColors.AmberBody
+    var tooltipDismissed by remember { mutableStateOf(false) }
+    LaunchedEffect(isProtected) {
+        if (isProtected) {
+            tooltipDismissed = false
+        }
+    }
+    val density = LocalDensity.current
+    val warningPulse = rememberInfiniteTransition(label = "warning_tooltip_pulse")
+    val tooltipAlpha by warningPulse.animateFloat(
+        initialValue = 0.88f,
+        targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(1400, easing = FastOutSlowInEasing),
+            animation = tween(1300, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "dot_alpha"
+        label = "warning_tooltip_alpha"
     )
 
     Box(
@@ -71,67 +90,341 @@ fun BrandTopBar(
     ) {
         ClayCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 22.dp,
+            cornerRadius = 20.dp,
             tone = ClayTone.DARK,
-            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
+            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    ClayIconTile(
-                        size = 32.dp,
-                        cornerRadius = 11.dp,
-                        accentTint = if (isProtected) NordicColors.AccentPrimary else ClayColors.NeutralChipBody
+                Box(contentAlignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(androidx.compose.foundation.shape.CircleShape)
+                            .background(statusBg)
+                            .then(
+                                if (!isProtected && onWarningClick != null) {
+                                    Modifier.clickable {
+                                        tooltipDismissed = true
+                                        onWarningClick()
+                                    }
+                                } else Modifier
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        ClayShieldCheckGlyph(
-                            active = isProtected,
-                            modifier = Modifier.size(19.dp)
+                        Icon(
+                            imageVector = if (isProtected) CyberIcons.ShieldCheck else CyberIcons.Warning,
+                            contentDescription = if (isProtected) "Protection Active" else "Protection Inactive — Tap to enable",
+                            tint = statusColor,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
-                    Text(
-                        text = "P R A C H I R",
-                        color = NordicColors.TextPrimary,
-                        fontSize = 13.sp,
-                        letterSpacing = 0.24.em,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (onToggleTheme != null) {
-                        Box(
-                            modifier = Modifier
-                                .size(30.dp)
-                                .clip(androidx.compose.foundation.shape.CircleShape)
-                                .background(ClayColors.NeutralChipBody)
-                                .clickable { onToggleTheme() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = if (isDarkTheme) CyberIcons.Sun else CyberIcons.Moon,
-                                contentDescription = if (isDarkTheme) "Switch to Light mode" else "Switch to Dark mode",
-                                tint = if (isDarkTheme) Color(0xFFFBBF24) else NordicColors.AccentPrimary,
-                                modifier = Modifier.size(16.dp)
+                    if (!isProtected && !tooltipDismissed && onWarningClick != null) {
+                        Popup(
+                            alignment = Alignment.TopStart,
+                            offset = IntOffset(
+                                x = 0,
+                                y = with(density) { 38.dp.roundToPx() }
+                            ),
+                            onDismissRequest = {},
+                            properties = PopupProperties(
+                                focusable = false,
+                                dismissOnBackPress = false,
+                                dismissOnClickOutside = false,
+                                clippingEnabled = false
                             )
+                        ) {
+                            val tooltipBg = if (isDarkTheme) Color(0xFF063A5E) else Color(0xFFF4FBFD)
+                            val tooltipBorder = if (isDarkTheme) Color(0xFF54ACBF).copy(alpha = 0.55f) else Color(0xFF1B5478).copy(alpha = 0.28f)
+                            Column(
+                                horizontalAlignment = Alignment.Start,
+                                modifier = Modifier.alpha(tooltipAlpha)
+                            ) {
+                                // Upward-pointing triangle aimed directly at the 32dp warning icon center (x ~ 16dp)
+                                Canvas(
+                                    modifier = Modifier
+                                        .padding(start = 10.dp)
+                                        .size(width = 12.dp, height = 7.dp)
+                                ) {
+                                    val tri = Path().apply {
+                                        moveTo(size.width / 2f, 0f)
+                                        lineTo(size.width, size.height)
+                                        lineTo(0f, size.height)
+                                        close()
+                                    }
+                                    drawPath(tri, color = tooltipBg)
+                                    drawLine(tooltipBorder, Offset(size.width / 2f, 0f), Offset(0f, size.height), strokeWidth = 1.dp.toPx())
+                                    drawLine(tooltipBorder, Offset(size.width / 2f, 0f), Offset(size.width, size.height), strokeWidth = 1.dp.toPx())
+                                }
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    modifier = Modifier
+                                        .shadow(
+                                            elevation = 8.dp,
+                                            shape = RoundedCornerShape(12.dp),
+                                            ambientColor = ClayColors.OuterShadowAmbient,
+                                            spotColor = ClayColors.OuterShadowSpot
+                                        )
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(tooltipBg)
+                                        .border(1.dp, tooltipBorder, RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            tooltipDismissed = true
+                                            onWarningClick()
+                                        }
+                                        .padding(start = 10.dp, end = 6.dp, top = 6.dp, bottom = 6.dp)
+                                ) {
+                                    Text(
+                                        text = "Protection is off • Tap icon to enable",
+                                        color = NordicColors.TextPrimary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .clip(CircleShape)
+                                            .clickable { tooltipDismissed = true },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Icon(
+                                            imageVector = CyberIcons.Close,
+                                            contentDescription = "Dismiss tooltip",
+                                            tint = NordicColors.TextSecondary,
+                                            modifier = Modifier.size(12.dp)
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
-                    ClayPill(
-                        label = statusText,
-                        tone = if (isProtected) ClayPillTone.EMERALD else ClayPillTone.CRIMSON,
-                        dotColor = dotColor,
-                        dotAlpha = dotAlpha,
-                        small = true
+                }
+
+                if (onToggleTheme != null) {
+                    LunaClayThemeSwitch(
+                        isDarkTheme = isDarkTheme,
+                        onToggleAt = onToggleTheme
                     )
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Animated 3D Clay Dark/Light Pill Toggle (64dp x 32dp) in strict Luna colors:
+ * - Outer rim (#F4FBFD Light / #0E3E63 Dark) + recessed inner track (#CFE3EC Light / #062D4D Dark)
+ * - Fixed outlined Sun (left) & Crescent Moon + two 4-point stars (right)
+ * - Raised 26dp 3D clay thumb sliding over the active icon with spring overshoot & micro-motion.
+ */
+@Composable
+fun LunaClayThemeSwitch(
+    isDarkTheme: Boolean,
+    onToggleAt: (Offset) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptics = LocalHapticFeedback.current
+    val density = LocalDensity.current
+    var switchCoords by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    var switchCenterInWindow by remember { mutableStateOf<Offset?>(null) }
+
+    // Single continuous transition progress (0f = Light/left, 1f = Dark/right) synced with 1s wave reveal
+    val progress by animateFloatAsState(
+        targetValue = if (isDarkTheme) 1f else 0f,
+        animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+        label = "luna_switch_progress"
+    )
+
+    val trackColor = lerp(Color(0xFFCFE3EC), Color(0xFF062D4D), progress)
+    val rimColor = lerp(Color(0xFFF4FBFD), Color(0xFF0E3E63), progress)
+    val thumbColor = lerp(Color(0xFFFFFFFF), Color(0xFFEAF6FA), progress)
+    val sunColor = lerp(Color(0xFFF59E0B), Color(0xFF6E97AE), progress)
+    val moonColor = lerp(Color(0xFF7B9EB0), Color(0xFF1B5478), progress)
+
+    val basePadPx = with(density) { 3.dp.toPx() }
+    val maxTravelPx = with(density) { 32.dp.toPx() }
+    val sunRotation = 25f * (1f - progress)
+    val sunScale = 0.88f + 0.12f * (1f - progress)
+    val moonTilt = -12f * (1f - progress)
+    val moonScale = 0.88f + 0.12f * progress
+
+    Box(
+        modifier = modifier
+            .size(width = 64.dp, height = 32.dp)
+            .onGloballyPositioned { coords ->
+                switchCoords = coords
+                if (coords.isAttached) {
+                    val topLeft = coords.positionInWindow()
+                    switchCenterInWindow = Offset(
+                        topLeft.x + coords.size.width / 2f,
+                        topLeft.y + coords.size.height / 2f
+                    )
+                }
+            }
+            .clip(CircleShape)
+            .background(trackColor)
+            .border(width = 1.5.dp, color = rimColor, shape = CircleShape)
+            .matteClayCushion(
+                topAlpha = if (isDarkTheme) 0.34f else 0.16f,
+                leftAlpha = if (isDarkTheme) 0.18f else 0.10f,
+                bottomAlpha = 0.10f,
+                rightAlpha = 0.06f,
+                highlightColor = if (isDarkTheme) Color(0xFF011C40) else Color(0xFF023859),
+                shadowColor = Color.White,
+                topSpreadDp = 8.dp,
+                bottomSpreadDp = 7.dp,
+                cornerRadiusDp = 16.dp,
+                microRimAlpha = 0.05f
+            )
+            .clickable {
+                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                val liveCoords = switchCoords
+                val freshCenter = if (liveCoords != null && liveCoords.isAttached) {
+                    val topLeft = liveCoords.positionInWindow()
+                    Offset(
+                        topLeft.x + liveCoords.size.width / 2f,
+                        topLeft.y + liveCoords.size.height / 2f
+                    )
+                } else {
+                    switchCenterInWindow ?: Offset.Unspecified
+                }
+                onToggleAt(freshCenter)
+            },
+        contentAlignment = Alignment.CenterStart
+    ) {
+        // Sliding raised 3D clay thumb driven purely by translationX on graphicsLayer
+        Box(
+            modifier = Modifier
+                .graphicsLayer {
+                    translationX = basePadPx + maxTravelPx * progress
+                }
+                .size(26.dp)
+                .shadow(
+                    elevation = 4.dp,
+                    shape = CircleShape,
+                    clip = false,
+                    ambientColor = Color(0x28023859),
+                    spotColor = Color(0x38011C40)
+                )
+                .clip(CircleShape)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(thumbColor, thumbColor.copy(alpha = 0.92f))
+                    )
+                )
+                .matteClayCushion(
+                    topAlpha = 0.36f,
+                    leftAlpha = 0.20f,
+                    bottomAlpha = 0.14f,
+                    rightAlpha = 0.10f,
+                    highlightColor = Color.White,
+                    shadowColor = Color(0xFF023859),
+                    topSpreadDp = 8.dp,
+                    bottomSpreadDp = 8.dp,
+                    cornerRadiusDp = 13.dp,
+                    microRimAlpha = 0.25f
+                )
+        )
+
+        // Dual fixed outlined icons in left & right track slots
+        Row(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(horizontal = 3.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            // Left: Outlined Sun (circle + 8 rays)
+            Box(
+                modifier = Modifier.size(26.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer {
+                            rotationZ = sunRotation
+                            scaleX = sunScale
+                            scaleY = sunScale
+                        }
+                ) {
+                    val cx = size.width / 2f
+                    val cy = size.height / 2f
+                    val strokePx = 1.4.dp.toPx()
+                    val rCircle = size.minDimension * 0.24f
+                    val rInner = size.minDimension * 0.34f
+                    val rOuter = size.minDimension * 0.48f
+                    drawCircle(
+                        color = sunColor,
+                        radius = rCircle,
+                        center = Offset(cx, cy),
+                        style = Stroke(width = strokePx)
+                    )
+                    for (i in 0 until 8) {
+                        val rad = Math.toRadians(i * 45.0)
+                        val cosA = cos(rad).toFloat()
+                        val sinA = sin(rad).toFloat()
+                        drawLine(
+                            color = sunColor,
+                            start = Offset(cx + rInner * cosA, cy + rInner * sinA),
+                            end = Offset(cx + rOuter * cosA, cy + rOuter * sinA),
+                            strokeWidth = strokePx,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                }
+            }
+
+            // Right: Outlined Crescent Moon + two 4-point stars
+            Box(
+                modifier = Modifier.size(26.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Canvas(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .graphicsLayer {
+                            rotationZ = moonTilt
+                            scaleX = moonScale
+                            scaleY = moonScale
+                        }
+                ) {
+                    val w = size.width
+                    val h = size.height
+                    val strokePx = 1.35.dp.toPx()
+                    val moonPath = Path().apply {
+                        moveTo(w * 0.56f, h * 0.14f)
+                        cubicTo(w * 0.24f, h * 0.16f, w * 0.12f, h * 0.46f, w * 0.24f, h * 0.72f)
+                        cubicTo(w * 0.36f, h * 0.92f, w * 0.68f, h * 0.92f, w * 0.84f, h * 0.72f)
+                        cubicTo(w * 0.62f, h * 0.78f, w * 0.44f, h * 0.62f, w * 0.44f, h * 0.40f)
+                        cubicTo(w * 0.44f, h * 0.28f, w * 0.49f, h * 0.20f, w * 0.56f, h * 0.14f)
+                        close()
+                    }
+                    drawPath(
+                        path = moonPath,
+                        color = moonColor,
+                        style = Stroke(width = strokePx, cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    )
+
+                    // Larger 4-point star (top-right)
+                    val s1x = w * 0.72f
+                    val s1y = h * 0.28f
+                    val s1r = w * 0.12f
+                    drawLine(moonColor, Offset(s1x, s1y - s1r), Offset(s1x, s1y + s1r), strokeWidth = strokePx * 0.85f, cap = StrokeCap.Round)
+                    drawLine(moonColor, Offset(s1x - s1r, s1y), Offset(s1x + s1r, s1y), strokeWidth = strokePx * 0.85f, cap = StrokeCap.Round)
+
+                    // Smaller 4-point star (mid-right)
+                    val s2x = w * 0.85f
+                    val s2y = h * 0.48f
+                    val s2r = w * 0.08f
+                    drawLine(moonColor, Offset(s2x, s2y - s2r), Offset(s2x, s2y + s2r), strokeWidth = strokePx * 0.78f, cap = StrokeCap.Round)
+                    drawLine(moonColor, Offset(s2x - s2r, s2y), Offset(s2x + s2r, s2y), strokeWidth = strokePx * 0.78f, cap = StrokeCap.Round)
                 }
             }
         }
@@ -499,28 +792,26 @@ fun NordicSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val isDark = com.blocker.ui.theme.BlockerThemeState.isDark
     val haptics = LocalHapticFeedback.current
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 23.dp else 3.dp,
         animationSpec = tween(durationMillis = 180),
         label = "switch_thumb"
     )
+    val inactiveTrackColor = if (isDark) Color(0xFF02233E) else Color(0xFFBBDCE6)
     val trackTop by animateColorAsState(
-        targetValue = if (checked) ClayColors.PrimaryTopLeft else ClayColors.WellBody,
+        targetValue = if (checked) Color(0xFF26658C) else inactiveTrackColor,
         animationSpec = tween(durationMillis = 180),
         label = "switch_track_top"
     )
     val trackBottom by animateColorAsState(
-        targetValue = if (checked) ClayColors.PrimaryBottomRight else Color(0xFF100F1A),
+        targetValue = if (checked) Color(0xFF1B5478) else inactiveTrackColor,
         animationSpec = tween(durationMillis = 180),
         label = "switch_track_bot"
     )
-    val thumbBrush = remember(checked) {
-        if (checked) {
-            Brush.verticalGradient(listOf(Color(0xFFFFFFFF), Color(0xFFEBE4FF)))
-        } else {
-            Brush.verticalGradient(listOf(Color(0xFFD6CFF2), Color(0xFF9F96C9)))
-        }
+    val thumbBrush = remember(isDark) {
+        Brush.verticalGradient(listOf(Color(0xFFF4FBFD), Color(0xFFE4F2F6)))
     }
 
     val capsuleShape = CircleShape
@@ -535,10 +826,10 @@ fun NordicSwitch(
                     Modifier.matteClayCushion(
                         topAlpha = 0.22f,
                         leftAlpha = 0.10f,
-                        bottomAlpha = 0.42f,
-                        rightAlpha = 0.20f,
+                        bottomAlpha = 0.36f,
+                        rightAlpha = 0.18f,
                         highlightColor = Color.White,
-                        shadowColor = ClayColors.PrimaryInnerShadow,
+                        shadowColor = Color(0xFF011C40),
                         topSpreadDp = 8.dp,
                         bottomSpreadDp = 10.dp,
                         cornerRadiusDp = 13.dp,
@@ -546,16 +837,16 @@ fun NordicSwitch(
                     )
                 } else {
                     Modifier.matteClayCushion(
-                        topAlpha = 0.42f,
-                        leftAlpha = 0.24f,
+                        topAlpha = if (isDark) 0.36f else 0.16f,
+                        leftAlpha = if (isDark) 0.20f else 0.10f,
                         bottomAlpha = 0.08f,
                         rightAlpha = 0.05f,
-                        highlightColor = Color.Black,
-                        shadowColor = ClayColors.CushionLight,
+                        highlightColor = Color(0xFF023859),
+                        shadowColor = Color.White,
                         topSpreadDp = 8.dp,
                         bottomSpreadDp = 7.dp,
                         cornerRadiusDp = 13.dp,
-                        microRimAlpha = 0.045f
+                        microRimAlpha = 0.05f
                     )
                 }
             )
@@ -582,10 +873,10 @@ fun NordicSwitch(
                 .matteClayCushion(
                     topAlpha = 0.35f,
                     leftAlpha = 0.20f,
-                    bottomAlpha = 0.24f,
-                    rightAlpha = 0.14f,
+                    bottomAlpha = 0.16f,
+                    rightAlpha = 0.12f,
                     highlightColor = Color.White,
-                    shadowColor = Color(0xFF473E73),
+                    shadowColor = Color(0xFF023859),
                     topSpreadDp = 7.dp,
                     bottomSpreadDp = 7.dp
                 )

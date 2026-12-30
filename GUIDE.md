@@ -16,7 +16,7 @@ there). Later rebuilds take a minute or two.
 | `blocklists/block-list.md` | The main block list (websites, keywords, TLDs) |
 | `blocklists/my_list.txt` | Your own quick additions on top of it |
 | `blocklists/whitelist.txt` | Words/phrases that should never be blocked |
-| `assets/app-icon-source.png` | The app icon artwork |
+| `assets/prachir.png` | The app icon artwork |
 | `VERSION` | The app's version number (e.g. `1.0.0`) — edit this to bump it |
 | `.build_number` | Internal build counter — auto-managed, don't edit |
 | `source/` | The app's code (you don't have to touch it) |
@@ -248,7 +248,7 @@ Every build now carries a version, shown at the bottom of the Settings tab as "B
 
 ## When you change the code, icon, or your lists
 
-Edit `blocklists/*.txt`/`*.md`, `assets/app-icon-source.png`, or files under `source/`, then run
+Edit `blocklists/*.txt`/`*.md`, `assets/prachir.png`, or files under `source/`, then run
 `./build_apk.sh debug` (or `release`) again and reinstall. The script re-imports and re-copies
 everything for you and reuses the existing `~/Blocker` project.
 

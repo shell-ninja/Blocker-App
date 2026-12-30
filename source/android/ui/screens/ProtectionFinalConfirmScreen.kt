@@ -45,61 +45,30 @@ fun ProtectionFinalConfirmScreen(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
-
-    val backdropGradient = remember {
-        Brush.verticalGradient(
-            colors = listOf(Color(0xFF0C0718), Color(0xFF140B29), Color(0xFF0D081B))
-        )
-    }
-    val cardFillGradient = remember {
-        Brush.linearGradient(
-            colors = listOf(Color(0xBA221047), Color(0xC9160A30), Color(0xD60D061E))
-        )
-    }
-    val cardRimGradient = remember {
-        Brush.linearGradient(
-            colors = listOf(Color(0x4DB89BFF), Color(0x337A4CE0), Color(0x1AFFFFFF))
-        )
-    }
-
     // Standard Back returns safely to Home Briefing so user can tweak Settings/DO before confirming
     BackHandler {
         onBack()
     }
 
-    Box(
+    com.blocker.ui.components.RoyalObsidianBackground(
         modifier = modifier
             .fillMaxSize()
-            .drawWithCache {
-                val dstSize = IntSize(size.width.toInt(), size.height.toInt())
-                onDrawBehind {
-                    drawRect(brush = backdropGradient)
-                    if (bgBitmap != null && dstSize.width > 0 && dstSize.height > 0) {
-                        drawImage(
-                            image = bgBitmap,
-                            dstSize = dstSize,
-                            alpha = 0.16f
-                        )
-                    }
-                    drawRect(color = Color(0x550C0718))
-                }
-            }
             .statusBarsPadding()
             .navigationBarsPadding()
-            .padding(horizontal = 20.dp, vertical = 18.dp)
+            .padding(horizontal = 20.dp, vertical = 14.dp)
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            // Centered sculpted Clay commitment card
-            Box(
+            // Scrollable sculpted Clay commitment card (never clips bottom red warning box)
+            Column(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                contentAlignment = Alignment.Center
+                    .verticalScroll(rememberScrollState())
+                    .padding(vertical = 4.dp),
+                verticalArrangement = Arrangement.Center
             ) {
                 com.blocker.ui.components.ClayCard(
                     modifier = Modifier.fillMaxWidth(),
@@ -107,23 +76,23 @@ fun ProtectionFinalConfirmScreen(
                     bevelHeight = 4.dp,
                     tone = com.blocker.ui.components.ClayTone.HERO,
                     active = true,
-                    contentPadding = PaddingValues(horizontal = 20.dp, vertical = 22.dp)
+                    contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp)
                 ) {
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(14.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         com.blocker.ui.components.ClayIconBadge(
-                            size = 58.dp,
+                            size = 54.dp,
                             cornerRadius = 18.dp,
                             filledAccent = true
                         ) {
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_shield_cyber),
                                 contentDescription = null,
-                                tint = Color(0xFFF8F6FF),
-                                modifier = Modifier.size(28.dp)
+                                tint = Color.White,
+                                modifier = Modifier.size(26.dp)
                             )
                         }
 
@@ -221,18 +190,19 @@ private fun ConfirmBulletRow(
         size = 38.dp,
         cornerRadius = 12.dp
     ) {
+        val bulletIconTint = if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478)
         if (drawableRes != null) {
             Icon(
                 painter = painterResource(id = drawableRes),
                 contentDescription = null,
-                tint = Color(0xFFC4B5FD),
+                tint = bulletIconTint,
                 modifier = Modifier.size(18.dp)
             )
         } else if (imageVector != null) {
             Icon(
                 imageVector = imageVector,
                 contentDescription = null,
-                tint = Color(0xFFC4B5FD),
+                tint = bulletIconTint,
                 modifier = Modifier.size(18.dp)
             )
         }

@@ -28,7 +28,9 @@ import com.blocker.data.BlockerRepository
 import com.blocker.data.DailyAppUsageItem
 import com.blocker.data.DailyUsageSummary
 import com.blocker.data.UsageStatsRepository
+import com.blocker.ui.components.ClayColors
 import com.blocker.ui.components.CyberIcons
+import com.blocker.ui.theme.NordicColors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -82,7 +84,7 @@ fun DailyAppUsageView(
                         Icon(
                             imageVector = CyberIcons.Apps,
                             contentDescription = null,
-                            tint = Color(0xFFA78BFA),
+                            tint = Color(0xFF54ACBF),
                             modifier = Modifier.size(24.dp)
                         )
                     }
@@ -91,7 +93,7 @@ fun DailyAppUsageView(
                         text = "Usage Access Required",
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFF5F3FF),
+                        color = NordicColors.TextPrimary,
                         textAlign = TextAlign.Center
                     )
 
@@ -99,7 +101,7 @@ fun DailyAppUsageView(
                         text = "To show accurate daily screen time and per-app usage graphs, please grant Usage Access in Android Settings.",
                         fontSize = 13.sp,
                         lineHeight = 18.sp,
-                        color = Color(0xFF9E94C4),
+                        color = NordicColors.TextSecondary,
                         textAlign = TextAlign.Center
                     )
 
@@ -150,7 +152,7 @@ fun DailyAppUsageView(
                         text = "TODAY'S SCREEN TIME",
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFA78BFA),
+                        color = Color(0xFF54ACBF),
                         letterSpacing = 1.1.sp
                     )
 
@@ -163,7 +165,7 @@ fun DailyAppUsageView(
                         text = formattedTotal,
                         fontSize = 32.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color(0xFFF5F3FF),
+                        color = NordicColors.TextPrimary,
                         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                         fontFamily = FontFamily.Default
                     )
@@ -211,7 +213,7 @@ fun DailyAppUsageView(
                                         text = durStr,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.SemiBold,
-                                        color = Color(0xFFC4B5FD),
+                                        color = NordicColors.AccentSecondary,
                                         style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                                         maxLines = 1,
                                         softWrap = false
@@ -241,7 +243,7 @@ fun DailyAppUsageView(
                                         text = app.label,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Medium,
-                                        color = Color(0xFFF5F3FF),
+                                        color = NordicColors.TextPrimary,
                                         maxLines = 1,
                                         softWrap = false,
                                         overflow = TextOverflow.Ellipsis,
@@ -285,7 +287,7 @@ fun DailyAppUsageView(
                     Icon(
                         imageVector = CyberIcons.Refresh,
                         contentDescription = "Refresh",
-                        tint = if (isRefreshing) Color(0xFF8B5CF6) else Color(0xFF9E94C4),
+                        tint = if (isRefreshing) Color(0xFF54ACBF) else NordicColors.TextSecondary,
                         modifier = Modifier.size(18.dp)
                     )
                 }
@@ -304,7 +306,7 @@ fun DailyAppUsageView(
                     Text(
                         text = if (isRefreshing) "Loading usage stats..." else "No usage recorded today for this category",
                         fontSize = 13.sp,
-                        color = Color(0xFF9E94C4),
+                        color = NordicColors.TextSecondary,
                         textAlign = TextAlign.Center
                     )
                 }
@@ -330,8 +332,8 @@ fun DailyAppUsageView(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = Color(0xFF110D22),
-                    border = BorderStroke(1.dp, Color(0xFF2B224D))
+                    color = ClayColors.CardBody,
+                    border = BorderStroke(1.dp, NordicColors.HairlineBorder)
                 ) {
                     Row(
                         modifier = Modifier
@@ -359,7 +361,7 @@ fun DailyAppUsageView(
                                     text = app.label,
                                     fontSize = 14.sp,
                                     fontWeight = FontWeight.SemiBold,
-                                    color = Color(0xFFF5F3FF),
+                                    color = NordicColors.TextPrimary,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f).padding(end = 8.dp)
@@ -369,7 +371,7 @@ fun DailyAppUsageView(
                                     text = readoutStr,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium,
-                                    color = Color(0xFFA78BFA),
+                                    color = NordicColors.AccentSecondary,
                                     style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
                                     maxLines = 1,
                                     softWrap = false
@@ -382,14 +384,14 @@ fun DailyAppUsageView(
                                     .fillMaxWidth()
                                     .height(8.dp)
                                     .clip(RoundedCornerShape(4.dp))
-                                    .background(Color(0xFF2E2552))
+                                    .background(ClayColors.WellBody)
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth(animatedBar)
                                         .fillMaxHeight()
                                         .clip(RoundedCornerShape(4.dp))
-                                        .background(Color(0xFF8B5CF6))
+                                        .background(Color(0xFF26658C))
                                 )
                             }
                         }

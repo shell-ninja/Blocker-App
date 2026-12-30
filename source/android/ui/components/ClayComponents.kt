@@ -9,6 +9,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -27,8 +28,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
@@ -53,6 +57,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -61,6 +66,7 @@ import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -75,64 +81,65 @@ import com.blocker.ui.theme.NordicColors
  * Zero blur, zero sharp wireframe borders, zero hard gloss splits.
  */
 object ClayColors {
-    val CanvasBg: Color get() = if (BlockerThemeState.isDark) Color(0xFF011C40) else Color(0xFFEEF7FA)
+    val CanvasBg: Color get() = if (BlockerThemeState.isDark) Color(0xFF011C40) else Color(0xFFE4F2F6)
+    val CanvasBgEnd: Color get() = if (BlockerThemeState.isDark) Color(0xFF02264A) else Color(0xFFE4F2F6)
 
-    // Raised Clay Card Body (LUNA Dark & Light)
-    val CardTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF08446B) else Color(0xFFFFFFFF)
-    val CardBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF023859) else Color(0xFFFFFFFF)
-    val CardBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF022A46) else Color(0xFFF2F9FC)
+    // Raised Clay Card Body (Strict Luna Dark & Light)
+    val CardTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF042E4D) else Color(0xFFF4FBFD)
+    val CardBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF042E4D) else Color(0xFFF4FBFD)
+    val CardBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF023859) else Color(0xFFEEF8FB)
 
     // Elevated Hero / Featured Clay Card Body
-    val HeroTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF13567E) else Color(0xFFFFFFFF)
-    val HeroBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF0A486E) else Color(0xFFF0F9FC)
-    val HeroBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF03304F) else Color(0xFFE1F2F7)
+    val HeroTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF063A5E) else Color(0xFFF4FBFD)
+    val HeroBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF042E4D) else Color(0xFFF4FBFD)
+    val HeroBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF023859) else Color(0xFFE4F2F6)
 
-    // Recessed / Debossed Well
-    val WellBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF012240) else Color(0xFFDFF0F5)
-    val WellInnerShadow: Color get() = if (BlockerThemeState.isDark) Color(0xFF010F24).copy(alpha = 0.55f) else Color(0xFF26658C).copy(alpha = 0.18f)
-    val WellInnerLight: Color get() = if (BlockerThemeState.isDark) Color(0xFFA7EBF2).copy(alpha = 0.10f) else Color.White.copy(alpha = 0.88f)
+    // Nested Container / Recessed Well (#02233E Dark, #D4EBF2 Light)
+    val WellBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF02233E) else Color(0xFFD4EBF2)
+    val WellInnerShadow: Color get() = if (BlockerThemeState.isDark) Color(0xFF010E22).copy(alpha = 0.55f) else Color(0xFF023859).copy(alpha = 0.14f)
+    val WellInnerLight: Color get() = if (BlockerThemeState.isDark) Color(0xFFA7EBF2).copy(alpha = 0.12f) else Color.White
 
     // Cushion Highlight & Inner Shadow
-    val CushionLight: Color get() = Color.White
-    val CushionShadow: Color get() = if (BlockerThemeState.isDark) Color(0xFF010D1E) else Color(0xFF5D8699)
-    val OuterShadowAmbient: Color get() = if (BlockerThemeState.isDark) Color(0xCC010E22) else Color(0x3326658C)
-    val OuterShadowSpot: Color get() = if (BlockerThemeState.isDark) Color(0xE6010917) else Color(0x40023859)
+    val CushionLight: Color get() = if (BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color.White
+    val CushionShadow: Color get() = if (BlockerThemeState.isDark) Color(0xFF010D1E) else Color(0xFF023859)
+    val OuterShadowAmbient: Color get() = if (BlockerThemeState.isDark) Color(0xCC010E22) else Color(0x14023859)
+    val OuterShadowSpot: Color get() = if (BlockerThemeState.isDark) Color(0xE6010917) else Color(0x1A023859)
 
-    // Primary LUNA Matte-Satin Clay (#54ACBF -> #26658C -> #0E4569)
-    val PrimaryTopLeft = Color(0xFF54ACBF)
-    val PrimaryMid = Color(0xFF26658C)
-    val PrimaryBottomRight = Color(0xFF0E4569)
+    // Primary Luna Matte-Satin Clay (#1B5478 / #26658C -> #54ACBF)
+    val PrimaryTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF26658C)
+    val PrimaryMid: Color get() = if (BlockerThemeState.isDark) Color(0xFF26658C) else Color(0xFF1F5D83)
+    val PrimaryBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF1B5478) else Color(0xFF1B5478)
     val PrimaryShadowAmbient = Color(0xFF011530)
     val PrimaryShadowSpot = Color(0xFF011026)
     val PrimaryInnerShadow = Color(0xFF011C40)
 
     // Destructive Crimson Matte-Satin Clay
-    val DangerTopLeft = Color(0xFFFF6E89)
-    val DangerMid = Color(0xFFEC3D60)
-    val DangerBottomRight = Color(0xFFC51D43)
-    val DangerShadow = Color(0xFF6B0B24)
+    val DangerTopLeft = Color(0xFFEF4444)
+    val DangerMid = Color(0xFFDC2626)
+    val DangerBottomRight = Color(0xFFB91C1C)
+    val DangerShadow = Color(0xFF7F1D1D)
 
-    // Secondary Raised Clay
-    val SecondaryTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF0B466C) else Color(0xFFE9F5F9)
-    val SecondaryBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF023150) else Color(0xFFD5E9F0)
+    // Secondary Raised Clay (#02233E Dark, #CBE6EE Light)
+    val SecondaryTopLeft: Color get() = if (BlockerThemeState.isDark) Color(0xFF063759) else Color(0xFFD9EEF4)
+    val SecondaryBottomRight: Color get() = if (BlockerThemeState.isDark) Color(0xFF02233E) else Color(0xFFCBE6EE)
 
     // Semantic Matte Clay Chips
-    val EmeraldBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF0B3538) else Color(0xFFD1FAE5)
-    val EmeraldText: Color get() = if (BlockerThemeState.isDark) Color(0xFF5CE0B8) else Color(0xFF047857)
-    val CrimsonBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF331924) else Color(0xFFFFE4E6)
-    val CrimsonText: Color get() = if (BlockerThemeState.isDark) Color(0xFFFF708D) else Color(0xFFBE123C)
-    val AmberBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF2F281A) else Color(0xFFFEF3C7)
-    val AmberText: Color get() = if (BlockerThemeState.isDark) Color(0xFFFBBF24) else Color(0xFFB45309)
-    val AccentChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF0A4463) else Color(0xFFDAF4F7)
+    val EmeraldBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF07342D) else Color(0xFFD1FAE5)
+    val EmeraldText: Color get() = if (BlockerThemeState.isDark) Color(0xFF10B981) else Color(0xFF059669)
+    val CrimsonBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF331820) else Color(0xFFFEE2E2)
+    val CrimsonText: Color get() = if (BlockerThemeState.isDark) Color(0xFFEF4444) else Color(0xFFDC2626)
+    val AmberBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF312612) else Color(0xFFFEF3C7)
+    val AmberText: Color get() = if (BlockerThemeState.isDark) Color(0xFFF59E0B) else Color(0xFFD97706)
+    val AccentChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF073858) else Color(0xFFCBE6EE)
     val AccentChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF023859)
-    val NeutralChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF06304F) else Color(0xFFDFF0F5)
-    val NeutralChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFCFE7EE) else Color(0xFF023859)
+    val NeutralChipBody: Color get() = if (BlockerThemeState.isDark) Color(0xFF02233E) else Color(0xFFCBE6EE)
+    val NeutralChipText: Color get() = if (BlockerThemeState.isDark) Color(0xFFF0F9FC) else Color(0xFF023859)
 
-    // Semantic Clay Icon Tile Pads
-    val TileViolet: Color get() = if (BlockerThemeState.isDark) Color(0xFF0A4261) else Color(0xFFDAF4F7)
-    val TileEmerald: Color get() = if (BlockerThemeState.isDark) Color(0xFF0D3A3C) else Color(0xFFD1FAE5)
-    val TileRose: Color get() = if (BlockerThemeState.isDark) Color(0xFF381C29) else Color(0xFFFFE4E6)
-    val TileAmber: Color get() = if (BlockerThemeState.isDark) Color(0xFF352818) else Color(0xFFFEF3C7)
+    // Semantic Clay Icon Tile Pads (Zero purple)
+    val TileViolet: Color get() = if (BlockerThemeState.isDark) Color(0xFF02233E) else Color(0xFFD4EBF2)
+    val TileEmerald: Color get() = if (BlockerThemeState.isDark) Color(0xFF07342D) else Color(0xFFD1FAE5)
+    val TileRose: Color get() = if (BlockerThemeState.isDark) Color(0xFF331820) else Color(0xFFFEE2E2)
+    val TileAmber: Color get() = if (BlockerThemeState.isDark) Color(0xFF312612) else Color(0xFFFEF3C7)
 
     // Dimmed popup scrim
     val DimmedPopupScrim = Color(0xFF011026).copy(alpha = 0.66f)
@@ -180,10 +187,16 @@ fun Modifier.matteClayCushion(
         0f
     }
 
+    val safeTopAlpha = topAlpha.coerceIn(0f, 1f)
+    val safeLeftAlpha = leftAlpha.coerceIn(0f, 1f)
+    val safeBottomAlpha = bottomAlpha.coerceIn(0f, 1f)
+    val safeRightAlpha = rightAlpha.coerceIn(0f, 1f)
+    val safeRimAlpha = microRimAlpha.coerceIn(0f, 1f)
+
     val topBrush = Brush.verticalGradient(
         colorStops = arrayOf(
-            0f to highlightColor.copy(alpha = topAlpha),
-            0.45f to highlightColor.copy(alpha = topAlpha * 0.35f),
+            0f to highlightColor.copy(alpha = safeTopAlpha),
+            0.45f to highlightColor.copy(alpha = (safeTopAlpha * 0.35f).coerceIn(0f, 1f)),
             1f to Color.Transparent
         ),
         startY = 0f,
@@ -191,8 +204,8 @@ fun Modifier.matteClayCushion(
     )
     val leftBrush = Brush.horizontalGradient(
         colorStops = arrayOf(
-            0f to highlightColor.copy(alpha = leftAlpha),
-            0.45f to highlightColor.copy(alpha = leftAlpha * 0.35f),
+            0f to highlightColor.copy(alpha = safeLeftAlpha),
+            0.45f to highlightColor.copy(alpha = (safeLeftAlpha * 0.35f).coerceIn(0f, 1f)),
             1f to Color.Transparent
         ),
         startX = 0f,
@@ -201,8 +214,8 @@ fun Modifier.matteClayCushion(
     val botBrush = Brush.verticalGradient(
         colorStops = arrayOf(
             0f to Color.Transparent,
-            0.55f to shadowColor.copy(alpha = bottomAlpha * 0.42f),
-            1f to shadowColor.copy(alpha = bottomAlpha)
+            0.55f to shadowColor.copy(alpha = (safeBottomAlpha * 0.42f).coerceIn(0f, 1f)),
+            1f to shadowColor.copy(alpha = safeBottomAlpha)
         ),
         startY = (size.height - botH).coerceAtLeast(0f),
         endY = size.height
@@ -210,18 +223,18 @@ fun Modifier.matteClayCushion(
     val rightBrush = Brush.horizontalGradient(
         colorStops = arrayOf(
             0f to Color.Transparent,
-            0.55f to shadowColor.copy(alpha = rightAlpha * 0.42f),
-            1f to shadowColor.copy(alpha = rightAlpha)
+            0.55f to shadowColor.copy(alpha = (safeRightAlpha * 0.42f).coerceIn(0f, 1f)),
+            1f to shadowColor.copy(alpha = safeRightAlpha)
         ),
         startX = (size.width - rightW).coerceAtLeast(0f),
         endX = size.width
     )
-    val rimBrush = if (cornerPx > 0f && microRimAlpha > 0f) {
+    val rimBrush = if (cornerPx > 0f && safeRimAlpha > 0f) {
         Brush.linearGradient(
             colorStops = arrayOf(
-                0f to Color.White.copy(alpha = microRimAlpha * 1.45f),
-                0.5f to Color.White.copy(alpha = microRimAlpha * 0.65f),
-                1f to Color.White.copy(alpha = microRimAlpha * 0.25f)
+                0f to Color.White.copy(alpha = (safeRimAlpha * 1.45f).coerceIn(0f, 1f)),
+                0.5f to Color.White.copy(alpha = (safeRimAlpha * 0.65f).coerceIn(0f, 1f)),
+                1f to Color.White.copy(alpha = (safeRimAlpha * 0.25f).coerceIn(0f, 1f))
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height)
@@ -300,19 +313,19 @@ fun ClayCard(
         if (isDark) {
             when {
                 tone == ClayTone.HERO || active -> ClayColors.HeroTopLeft to ClayColors.HeroBottomRight
-                tone == ClayTone.DANGER -> Color(0xFF2B1823) to Color(0xFF22131C)
-                tone == ClayTone.WARN -> Color(0xFF292217) to Color(0xFF211B12)
-                tone == ClayTone.SUCCESS -> Color(0xFF172D27) to Color(0xFF132520)
-                tone == ClayTone.ACCENT -> Color(0xFF2C234B) to Color(0xFF231B3E)
+                tone == ClayTone.DANGER -> Color(0xFF331820) to Color(0xFF281219)
+                tone == ClayTone.WARN -> Color(0xFF312612) to Color(0xFF261D0D)
+                tone == ClayTone.SUCCESS -> Color(0xFF07342D) to Color(0xFF052722)
+                tone == ClayTone.ACCENT -> Color(0xFF063A5E) to Color(0xFF022B49)
                 else -> ClayColors.CardTopLeft to ClayColors.CardBottomRight
             }
         } else {
             when {
                 tone == ClayTone.HERO || active -> ClayColors.HeroTopLeft to ClayColors.HeroBottomRight
-                tone == ClayTone.DANGER -> Color(0xFFFFF1F2) to Color(0xFFFFE4E6)
+                tone == ClayTone.DANGER -> Color(0xFFFFF1F2) to Color(0xFFFEE2E2)
                 tone == ClayTone.WARN -> Color(0xFFFFFBEB) to Color(0xFFFEF3C7)
                 tone == ClayTone.SUCCESS -> Color(0xFFECFDF5) to Color(0xFFD1FAE5)
-                tone == ClayTone.ACCENT -> Color(0xFFF5F3FF) to Color(0xFFEDE9FE)
+                tone == ClayTone.ACCENT -> Color(0xFFE6F5F9) to Color(0xFFD4EBF2)
                 else -> ClayColors.CardTopLeft to ClayColors.CardBottomRight
             }
         }
@@ -355,14 +368,14 @@ fun ClayCard(
                 leftAlpha = if (isDark) 0.045f else 0.35f,
                 bottomAlpha = if (isDark) 0.42f else 0.16f,
                 rightAlpha = if (isDark) 0.22f else 0.10f,
-                highlightColor = if (tone == ClayTone.DANGER && isDark) Color(0xFFFFA5BA) else Color.White,
+                highlightColor = if (tone == ClayTone.DANGER && isDark) Color(0xFFFCA5A5) else ClayColors.CushionLight,
                 shadowColor = ClayColors.CushionShadow,
                 topSpreadDp = 10.dp,
                 leftSpreadDp = 8.dp,
                 bottomSpreadDp = 12.dp,
                 rightSpreadDp = 10.dp,
                 cornerRadiusDp = cornerRadius,
-                microRimAlpha = if (isDark) 0.08f else 0.55f
+                microRimAlpha = if (isDark) 0.12f else 0.58f
             )
             .then(interactiveMod)
             .padding(contentPadding),
@@ -397,25 +410,26 @@ fun ClayButton(
         label = "clay_btn_scale"
     )
 
-    val gradientColors = remember(style, enabled) {
+    val isDark = BlockerThemeState.isDark
+    val gradientColors = remember(style, enabled, isDark) {
         when {
-            !enabled -> listOf(Color(0xFF211F31), Color(0xFF1A1828))
-            style == ClayButtonStyle.PRIMARY -> listOf(Color(0xFF8E6AFF), Color(0xFF7449F6), Color(0xFF6237E0))
+            !enabled -> if (isDark) listOf(Color(0xFF0A2E4B), Color(0xFF02233E)) else listOf(Color(0xFFD4EBF2), Color(0xFFCBE6EE))
+            style == ClayButtonStyle.PRIMARY -> listOf(Color(0xFF26658C), Color(0xFF1F5D83), Color(0xFF1B5478))
             style == ClayButtonStyle.DESTRUCTIVE -> listOf(ClayColors.DangerTopLeft, ClayColors.DangerMid, ClayColors.DangerBottomRight)
             style == ClayButtonStyle.SECONDARY -> listOf(ClayColors.SecondaryTopLeft, ClayColors.SecondaryBottomRight)
-            else -> listOf(Color(0xFF1B1929), Color(0xFF161522))
+            else -> listOf(ClayColors.CardTopLeft, ClayColors.CardBottomRight)
         }
     }
     val shadowAmbient = when {
-        !enabled -> Color(0x66040308)
+        !enabled -> ClayColors.OuterShadowAmbient
         style == ClayButtonStyle.PRIMARY -> ClayColors.PrimaryShadowAmbient
-        style == ClayButtonStyle.DESTRUCTIVE -> Color(0xFF881337)
+        style == ClayButtonStyle.DESTRUCTIVE -> Color(0xFF991B1B)
         else -> ClayColors.OuterShadowAmbient
     }
     val shadowSpot = when {
-        !enabled -> Color(0x88030208)
+        !enabled -> ClayColors.OuterShadowSpot
         style == ClayButtonStyle.PRIMARY -> ClayColors.PrimaryShadowSpot
-        style == ClayButtonStyle.DESTRUCTIVE -> Color(0xFF6B0B24)
+        style == ClayButtonStyle.DESTRUCTIVE -> Color(0xFF7F1D1D)
         else -> ClayColors.OuterShadowSpot
     }
     val innerShadowClr = when (style) {
@@ -663,8 +677,8 @@ fun ClayIconBadge(
 fun ClayVectorIcon(
     imageVector: ImageVector,
     modifier: Modifier = Modifier,
-    topColor: Color = Color(0xFFC4B5FD),
-    bottomColor: Color = Color(0xFF8B5CF6)
+    topColor: Color = if (BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF26658C),
+    bottomColor: Color = if (BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF023859)
 ) {
     val gradBrush = remember(topColor, bottomColor) {
         Brush.verticalGradient(listOf(topColor, bottomColor))
@@ -697,8 +711,8 @@ fun ClayVectorIcon(
 fun ClayVectorIcon(
     painter: Painter,
     modifier: Modifier = Modifier,
-    topColor: Color = Color(0xFFC4B5FD),
-    bottomColor: Color = Color(0xFF8B5CF6)
+    topColor: Color = if (BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF26658C),
+    bottomColor: Color = if (BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF023859)
 ) {
     val gradBrush = remember(topColor, bottomColor) {
         Brush.verticalGradient(listOf(topColor, bottomColor))
@@ -751,21 +765,26 @@ fun ClayPill(
     }
     val textClr by animateColorAsState(targetText, tween(180), label = "clay_pill_text")
 
+    val isDark = BlockerThemeState.isDark
     val bgBrush = when (tone) {
         ClayPillTone.ACCENT -> Brush.linearGradient(
-            listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight)
+            listOf(Color(0xFF26658C), Color(0xFF1B5478))
         )
         ClayPillTone.EMERALD -> Brush.linearGradient(
-            listOf(Color(0xFF1A3A32), ClayColors.EmeraldBody)
+            if (isDark) listOf(Color(0xFF0B3F36), ClayColors.EmeraldBody)
+            else listOf(Color(0xFFECFDF5), ClayColors.EmeraldBody)
         )
         ClayPillTone.CRIMSON -> Brush.linearGradient(
-            listOf(Color(0xFF391C28), ClayColors.CrimsonBody)
+            if (isDark) listOf(Color(0xFF3D1C26), ClayColors.CrimsonBody)
+            else listOf(Color(0xFFFFF1F2), ClayColors.CrimsonBody)
         )
         ClayPillTone.AMBER -> Brush.linearGradient(
-            listOf(Color(0xFF372B1A), ClayColors.AmberBody)
+            if (isDark) listOf(Color(0xFF3B2E17), ClayColors.AmberBody)
+            else listOf(Color(0xFFFFFBEB), ClayColors.AmberBody)
         )
         ClayPillTone.NEUTRAL -> Brush.linearGradient(
-            listOf(Color(0xFF28243C), ClayColors.NeutralChipBody)
+            if (isDark) listOf(Color(0xFF063759), ClayColors.NeutralChipBody)
+            else listOf(Color(0xFFD9EEF4), ClayColors.NeutralChipBody)
         )
     }
 
@@ -943,6 +962,80 @@ fun ClayRecessedTrack(
 }
 
 /**
+ * Pressed-in / recessed Luna Clay text input matching ClayWell geometry:
+ * sunken surface (#D4EBF2 Light / #02233E Dark), inset top-left dark bevel + soft bottom-right highlight,
+ * and rounded 15.dp corners with high-contrast text & placeholder styling.
+ */
+@Composable
+fun RecessedClayTextField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    placeholder: String,
+    modifier: Modifier = Modifier,
+    inputModifier: Modifier = Modifier,
+    label: String? = null,
+    singleLine: Boolean = true,
+    keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
+    cornerRadius: Dp = 15.dp
+) {
+    val shape = RoundedCornerShape(cornerRadius)
+    val isDark = BlockerThemeState.isDark
+    val bevelBrush = Brush.linearGradient(
+        listOf(
+            if (isDark) Color(0xFF010E22).copy(alpha = 0.72f) else Color(0xFF023859).copy(alpha = 0.22f),
+            if (isDark) Color(0xFFA7EBF2).copy(alpha = 0.16f) else Color.White.copy(alpha = 0.85f)
+        )
+    )
+
+    ClayWell(
+        modifier = modifier.border(width = 1.dp, brush = bevelBrush, shape = shape),
+        shape = shape,
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = if (label != null) 9.dp else 12.dp)
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            if (label != null) {
+                Text(
+                    text = label,
+                    color = NordicColors.TextMuted,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+            }
+            Box(
+                modifier = Modifier.fillMaxWidth(),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                if (value.isEmpty()) {
+                    Text(
+                        text = placeholder,
+                        color = NordicColors.TextMuted,
+                        fontSize = 12.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                BasicTextField(
+                    value = value,
+                    onValueChange = onValueChange,
+                    singleLine = singleLine,
+                    keyboardOptions = keyboardOptions,
+                    textStyle = TextStyle(
+                        color = NordicColors.TextPrimary,
+                        fontSize = 13.5.sp,
+                        fontWeight = FontWeight.Medium
+                    ),
+                    cursorBrush = SolidColor(NordicColors.AccentPrimary),
+                    modifier = inputModifier.fillMaxWidth()
+                )
+            }
+        }
+    }
+}
+
+/**
  * Lightweight zero-blur dimmed popup backdrop (`#040408` @ 62% alpha) with 160ms fade animation.
  */
 @Composable
@@ -1044,7 +1137,7 @@ fun ClayShieldCheckGlyph(
             drawPath(
                 path = checkPath,
                 brush = Brush.linearGradient(
-                    listOf(Color(0xFFA7F3D0), Color(0xFF34D399), Color(0xFF059669)),
+                    listOf(Color(0xFFA7F3D0), Color(0xFF10B981), Color(0xFF059669)),
                     start = Offset(13f * sx, 14f * sy),
                     end = Offset(27f * sx, 26f * sy)
                 ),
@@ -1058,14 +1151,14 @@ fun ClayShieldCheckGlyph(
             val pauseBarLeft = Offset(17.2f * sx, 16.5f * sy)
             val pauseBarRight = Offset(22.8f * sx, 16.5f * sy)
             drawLine(
-                color = Color(0xFFFF9DB0),
+                color = Color(0xFFF59E0B),
                 start = pauseBarLeft,
                 end = Offset(17.2f * sx, 23.5f * sy),
                 strokeWidth = 3f * sx,
                 cap = StrokeCap.Round
             )
             drawLine(
-                color = Color(0xFFFF9DB0),
+                color = Color(0xFFF59E0B),
                 start = pauseBarRight,
                 end = Offset(22.8f * sx, 23.5f * sy),
                 strokeWidth = 3f * sx,
@@ -1193,15 +1286,75 @@ fun ClayLockGlyph(
             cornerRadius = CornerRadius(1.25f * sx, 1.25f * sy)
         )
         drawCircle(
-            color = Color(0xFFF5F3FF),
+            color = Color(0xFFF0F9FC),
             radius = 2.4f * minOf(sx, sy),
             center = Offset(20f * sx, 24.4f * sy)
         )
         drawRoundRect(
-            color = Color(0xFFF5F3FF),
+            color = Color(0xFFF0F9FC),
             topLeft = Offset(18.8f * sx, 25.2f * sy),
             size = Size(2.4f * sx, 4.4f * sy),
             cornerRadius = CornerRadius(1.2f * sx, 1.2f * sy)
         )
+    }
+}
+
+@Composable
+fun InfoTooltipIcon(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    if (text.isBlank()) return
+    val expanded = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    val isDark = BlockerThemeState.isDark
+
+    Box(modifier = modifier) {
+        Box(
+            modifier = Modifier
+                .size(20.dp)
+                .clip(CircleShape)
+                .background(if (isDark) Color(0xFF02233E) else Color(0xFFD4EBF2))
+                .clickable { expanded.value = !expanded.value },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                imageVector = CyberIcons.HelpOutline,
+                contentDescription = "Info",
+                tint = NordicColors.TextSecondary,
+                modifier = Modifier.size(13.dp)
+            )
+        }
+
+        if (expanded.value) {
+            androidx.compose.ui.window.Popup(
+                alignment = Alignment.TopStart,
+                onDismissRequest = { expanded.value = false },
+                properties = androidx.compose.ui.window.PopupProperties(focusable = true)
+            ) {
+                Box(
+                    modifier = Modifier
+                        .padding(top = 24.dp, end = 12.dp)
+                        .widthIn(min = 180.dp, max = 300.dp)
+                        .shadow(
+                            elevation = 10.dp,
+                            shape = RoundedCornerShape(14.dp),
+                            ambientColor = ClayColors.OuterShadowAmbient,
+                            spotColor = ClayColors.OuterShadowSpot
+                        )
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isDark) Color(0xFF042E4D) else Color(0xFFF4FBFD))
+                        .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(14.dp))
+                        .clickable { expanded.value = false }
+                        .padding(horizontal = 13.dp, vertical = 10.dp)
+                ) {
+                    Text(
+                        text = text,
+                        color = NordicColors.TextPrimary,
+                        fontSize = 12.sp,
+                        lineHeight = 16.5.sp
+                    )
+                }
+            }
+        }
     }
 }

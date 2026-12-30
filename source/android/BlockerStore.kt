@@ -1143,43 +1143,26 @@ object BlockerStore {
     const val THEME_DARK = "dark"
     const val THEME_SYSTEM = "system"
 
-    fun appThemeMode(c: Context): String {
+    fun appThemeMode(c: Context): String = runCatching {
         val raw = prefs(c).getString("app_theme_mode", THEME_SYSTEM) ?: THEME_SYSTEM
-        return when (raw) {
+        when (raw) {
             THEME_LIGHT, THEME_DARK, THEME_SYSTEM -> raw
             else -> THEME_SYSTEM
         }
-    }
+    }.getOrDefault(THEME_SYSTEM)
 
     fun setAppThemeMode(c: Context, mode: String) {
         val norm = when (mode) {
             THEME_LIGHT, THEME_DARK, THEME_SYSTEM -> mode
             else -> THEME_SYSTEM
         }
-        prefs(c).edit().putString("app_theme_mode", norm).apply()
-        applyNightMode(c, norm)
+        runCatching {
+            prefs(c).edit().putString("app_theme_mode", norm).apply()
+        }
     }
 
     fun applyNightMode(c: Context, mode: String = appThemeMode(c)) {
-        runCatching {
-            if (Build.VERSION.SDK_INT >= 31) {
-                val ui = c.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
-                ui?.setApplicationNightMode(
-                    when (mode) {
-                        THEME_LIGHT -> UiModeManager.MODE_NIGHT_NO
-                        THEME_DARK -> UiModeManager.MODE_NIGHT_YES
-                        else -> UiModeManager.MODE_NIGHT_AUTO
-                    }
-                )
-            }
-            androidx.appcompat.app.AppCompatDelegate.setDefaultNightMode(
-                when (mode) {
-                    THEME_LIGHT -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_NO
-                    THEME_DARK -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_YES
-                    else -> androidx.appcompat.app.AppCompatDelegate.MODE_NIGHT_FOLLOW_SYSTEM
-                }
-            )
-        }
+        // Theme is driven reactively by Compose BlockerTheme without AppCompatDelegate recreation.
     }
 
     fun getAuthoritativeFocusEndTimeMillis(c: Context, nowMs: Long = System.currentTimeMillis()): Long {

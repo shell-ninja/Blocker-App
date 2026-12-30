@@ -135,7 +135,7 @@ fun PulsingHaloShield(
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            Color(0xFF8B5CF6).copy(alpha = 0.22f),
+                            Color(0xFF54ACBF).copy(alpha = 0.22f),
                             Color.Transparent
                         )
                     ),
@@ -152,7 +152,7 @@ fun PulsingHaloShield(
                 .background(
                     Brush.radialGradient(
                         listOf(
-                            Color(0xFF54ACBF).copy(alpha = alpha * 0.35f),
+                            Color(0xFF54ACBF).copy(alpha = (alpha * 0.35f).coerceIn(0f, 1f)),
                             Color.Transparent
                         )
                     ),
@@ -674,7 +674,7 @@ fun SectionHeader(
         if (!kicker.isNullOrEmpty()) {
             Text(
                 text = kicker.uppercase(),
-                color = Color.White.copy(alpha = 0.48f),
+                color = NordicColors.TextMuted,
                 fontSize = 11.sp,
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = 1.2.sp
@@ -698,15 +698,10 @@ fun SectionHeader(
                 fontWeight = FontWeight.SemiBold,
                 letterSpacing = (-0.5).sp
             )
-        }
-        if (subtitle != null) {
-            Spacer(modifier = Modifier.height(3.dp))
-            Text(
-                text = subtitle,
-                color = NordicColors.TextSecondary,
-                fontSize = 12.5.sp,
-                lineHeight = 20.sp
-            )
+            if (!subtitle.isNullOrEmpty()) {
+                Spacer(modifier = Modifier.width(8.dp))
+                InfoTooltipIcon(text = subtitle)
+            }
         }
     }
 }
@@ -752,8 +747,8 @@ fun PreventPowerOffCard(
                     ) {
                         ClayVectorIcon(
                             imageVector = CyberIcons.Power,
-                            topColor = if (hasPowerCooldown) Color(0xFFFFA5BA) else Color(0xFFC4B5FD),
-                            bottomColor = if (hasPowerCooldown) ClayColors.CrimsonText else ClayColors.PrimaryMid,
+                            topColor = if (hasPowerCooldown) Color(0xFFFCA5A5) else if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF26658C),
+                            bottomColor = if (hasPowerCooldown) ClayColors.CrimsonText else if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF023859),
                             modifier = Modifier.size(21.dp)
                         )
                     }

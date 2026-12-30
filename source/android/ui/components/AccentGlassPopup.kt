@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -20,10 +21,15 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
+import com.blocker.ui.theme.BlockerThemeState
+import com.blocker.ui.theme.NordicColors
 
 /**
  * Lightweight zero-blur popup visibility counter preserving pop/push compatibility for modal hosts.
@@ -44,20 +50,22 @@ object GlassBackdropState {
 }
 
 object AccentGlassColors {
-    val Title = Color(0xFFF8F6FF)
-    val Body = Color(0xFFE7DEFF)
-    val Caption = Color(0xFFB4ABD4)
+    val Title: Color get() = NordicColors.TextPrimary
+    val Body: Color get() = NordicColors.TextBody
+    val Caption: Color get() = NordicColors.TextSecondary
 
     val BackdropScrim = ClayColors.DimmedPopupScrim
-    val RecessedSurface = ClayColors.WellBody
+    val RecessedSurface: Color get() = ClayColors.WellBody
     val RecessedBorder = Color.Transparent
 
-    val CardFillGradient = Brush.linearGradient(
-        colors = listOf(ClayColors.HeroTopLeft, ClayColors.HeroBottomRight)
-    )
-    val CardFillFallbackGradient = Brush.linearGradient(
-        colors = listOf(ClayColors.CardTopLeft, ClayColors.CardBottomRight)
-    )
+    val CardFillGradient: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(ClayColors.HeroTopLeft, ClayColors.HeroBottomRight)
+        )
+    val CardFillFallbackGradient: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(ClayColors.CardTopLeft, ClayColors.CardBottomRight)
+        )
     val SpecularTopSheen = Brush.verticalGradient(
         colors = listOf(Color.Transparent, Color.Transparent)
     )
@@ -65,17 +73,24 @@ object AccentGlassColors {
         colors = listOf(Color.Transparent, Color.Transparent)
     )
 
-    val PrimaryButtonGradient = Brush.linearGradient(
-        colors = listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight)
-    )
-    val PrimaryButtonDisabledGradient = Brush.linearGradient(
-        colors = listOf(Color(0xFF211F31), Color(0xFF1A1828))
-    )
-    val DestructiveButtonGradient = Brush.linearGradient(
-        colors = listOf(ClayColors.DangerTopLeft, ClayColors.DangerMid, ClayColors.DangerBottomRight)
-    )
-    val PrimaryButtonText = Color(0xFFF8F6FF)
-    val SecondaryPillBg = ClayColors.SecondaryTopLeft
+    val PrimaryButtonGradient: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight)
+        )
+    val PrimaryButtonDisabledGradient: Brush
+        get() = Brush.linearGradient(
+            colors = if (BlockerThemeState.isDark) {
+                listOf(Color(0xFF0A2E4B), Color(0xFF02233E))
+            } else {
+                listOf(Color(0xFFD4EBF2), Color(0xFFCBE6EE))
+            }
+        )
+    val DestructiveButtonGradient: Brush
+        get() = Brush.linearGradient(
+            colors = listOf(ClayColors.DangerTopLeft, ClayColors.DangerMid, ClayColors.DangerBottomRight)
+        )
+    val PrimaryButtonText = Color(0xFFFFFFFF)
+    val SecondaryPillBg: Color get() = ClayColors.SecondaryTopLeft
     val SecondaryPillBorder = Color.Transparent
 }
 
@@ -153,6 +168,18 @@ fun AccentGlassDialog(
                 .imePadding()
                 .padding(horizontal = 20.dp, vertical = 16.dp)
         ) {
+            val dialogView = LocalView.current
+            val isDark = BlockerThemeState.isDark
+            SideEffect {
+                val dlgWindow = (dialogView.parent as? DialogWindowProvider)?.window
+                if (dlgWindow != null) {
+                    kotlin.runCatching {
+                        val controller = WindowCompat.getInsetsController(dlgWindow, dialogView)
+                        controller.isAppearanceLightStatusBars = !isDark
+                        controller.isAppearanceLightNavigationBars = !isDark
+                    }
+                }
+            }
             AccentGlassSurface(
                 modifier = modifier
                     .fillMaxWidth()

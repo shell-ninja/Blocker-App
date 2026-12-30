@@ -49,12 +49,12 @@ import com.blocker.ui.components.matteClayCushion
 import com.blocker.ui.screens.*
 import com.blocker.ui.theme.NordicColors
 
-enum class NavTab(val label: String, val icon: ImageVector, @DrawableRes val iconRes: Int) {
-    HOME("Home", CyberIcons.Home, R.drawable.ic_nav_home_3d),
-    FOCUS("Focus", CyberIcons.Focus, R.drawable.ic_nav_focus_3d),
-    APPS("Apps", CyberIcons.Apps, R.drawable.ic_nav_apps_3d),
-    WEB("Web", CyberIcons.Web, R.drawable.ic_nav_web_3d),
-    SETTINGS("Settings", CyberIcons.Settings, R.drawable.ic_nav_settings_3d)
+enum class NavTab(val label: String, val icon: ImageVector) {
+    HOME("Home", CyberIcons.Home),
+    FOCUS("Focus", CyberIcons.Focus),
+    APPS("Apps", CyberIcons.Apps),
+    WEB("Web", CyberIcons.Web),
+    SETTINGS("Settings", CyberIcons.Settings)
 }
 
 @Composable
@@ -220,18 +220,27 @@ fun BlockerAppRoot(
                                         .imePadding()
                                         .padding(innerPadding)
                                 ) {
-                                    val themeMode by repo.appThemeMode.collectAsState()
                                     val isDarkTheme = com.blocker.ui.theme.BlockerThemeState.isDark
+                                    val themeReveal = com.blocker.LocalThemeRevealController.current
                                     BrandTopBar(
                                         isProtected = protection.isActive,
                                         isDarkTheme = isDarkTheme,
-                                        onToggleTheme = {
-                                            val next = if (isDarkTheme) {
-                                                com.blocker.BlockerStore.THEME_LIGHT
+                                        onToggleTheme = { center ->
+                                            if (themeReveal != null) {
+                                                themeReveal(center)
                                             } else {
-                                                com.blocker.BlockerStore.THEME_DARK
+                                                val next = if (isDarkTheme) {
+                                                    com.blocker.BlockerStore.THEME_LIGHT
+                                                } else {
+                                                    com.blocker.BlockerStore.THEME_DARK
+                                                }
+                                                repo.setAppThemeMode(next)
                                             }
-                                            repo.setAppThemeMode(next)
+                                        },
+                                        onWarningClick = {
+                                            navController.navigate(ProtectionRoutes.PROTECTION_BRIEFING) {
+                                                launchSingleTop = true
+                                            }
                                         },
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -257,7 +266,12 @@ fun BlockerAppRoot(
                                                 NavTab.SETTINGS -> SettingsScreen(
                                                     repo = repo,
                                                     openDeviceOwnerSetup = openDeviceOwnerSetup,
-                                                    onDeviceOwnerSetupConsumed = { openDeviceOwnerSetup = false }
+                                                    onDeviceOwnerSetupConsumed = { openDeviceOwnerSetup = false },
+                                                    onNavigateToProtectionBriefing = {
+                                                        navController.navigate(ProtectionRoutes.PROTECTION_BRIEFING) {
+                                                            launchSingleTop = true
+                                                        }
+                                                    }
                                                 )
                                             }
                                         }
@@ -406,10 +420,18 @@ fun CyberBottomNav(
         ) {
             NavTab.values().forEach { tab ->
                 val isSelected = selectedTab == tab
+                val inactiveColor = if (isDarkTheme) Color(0xFF7BA8BC) else Color(0xFF4C768A)
+                val activeLabelColor = if (isDarkTheme) Color(0xFFA7EBF2) else Color(0xFF011C40)
+                val activeIconColor = if (isDarkTheme) Color(0xFFA7EBF2) else Color(0xFFFFFFFF)
                 val labelColor by animateColorAsState(
-                    targetValue = if (isSelected) NordicColors.TextPrimary else NordicColors.TextSecondary,
+                    targetValue = if (isSelected) activeLabelColor else inactiveColor,
                     animationSpec = tween(180),
                     label = "dock_label_color"
+                )
+                val iconColor by animateColorAsState(
+                    targetValue = if (isSelected) activeIconColor else inactiveColor,
+                    animationSpec = tween(180),
+                    label = "dock_icon_color"
                 )
                 val pillWidth by animateDpAsState(
                     targetValue = if (isSelected) 54.dp else 40.dp,
@@ -428,13 +450,9 @@ fun CyberBottomNav(
                         .padding(vertical = 4.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    val activePillBrush = remember {
+                    val activePillBrush = remember(isDarkTheme) {
                         Brush.linearGradient(
-                            listOf(
-                                ClayColors.PrimaryTopLeft,
-                                ClayColors.PrimaryMid,
-                                ClayColors.PrimaryBottomRight
-                            )
+                            listOf(Color(0xFF26658C), Color(0xFF1F5D83))
                         )
                     }
 
@@ -452,10 +470,10 @@ fun CyberBottomNav(
                                 .clip(RoundedCornerShape(50))
                                 .background(activePillBrush)
                                 .matteClayCushion(
-                                    topAlpha = 0.24f,
+                                    topAlpha = 0.22f,
                                     leftAlpha = 0.12f,
-                                    bottomAlpha = 0.44f,
-                                    rightAlpha = 0.22f,
+                                    bottomAlpha = 0.36f,
+                                    rightAlpha = 0.18f,
                                     highlightColor = Color.White,
                                     shadowColor = ClayColors.PrimaryInnerShadow,
                                     topSpreadDp = 10.dp,
@@ -465,12 +483,11 @@ fun CyberBottomNav(
                                 ),
                             contentAlignment = Alignment.Center
                         ) {
-                            Image(
-                                painter = painterResource(id = tab.iconRes),
+                            Icon(
+                                imageVector = tab.icon,
                                 contentDescription = tab.label,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .graphicsLayer { alpha = 1.0f }
+                                tint = iconColor,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     } else {
@@ -478,12 +495,11 @@ fun CyberBottomNav(
                             modifier = Modifier.size(width = pillWidth, height = 32.dp),
                             contentAlignment = Alignment.Center
                         ) {
-                            Image(
-                                painter = painterResource(id = tab.iconRes),
+                            Icon(
+                                imageVector = tab.icon,
                                 contentDescription = tab.label,
-                                modifier = Modifier
-                                    .size(21.dp)
-                                    .graphicsLayer { alpha = 0.72f }
+                                tint = iconColor,
+                                modifier = Modifier.size(22.dp)
                             )
                         }
                     }

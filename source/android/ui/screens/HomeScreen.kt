@@ -198,7 +198,7 @@ fun HomeScreen(
                     }
                     Text(
                         text = statusText,
-                        color = Color(0xFFEDE9FE),
+                        color = NordicColors.TextPrimary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 2,
@@ -209,316 +209,7 @@ fun HomeScreen(
             }
         }
 
-        val haptics = LocalHapticFeedback.current
-
-        // Compact Protection Mode Off status card — opens dedicated full-screen briefing page
-        if (!protection.isActive) {
-            ProtectionOffStatusCard(
-                onReviewAndActivate = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onNavigateToProtectionBriefing()
-                },
-                modifier = Modifier.padding(bottom = 14.dp)
-            )
-        }
-
-        // 1. Primary Hero 3D Master Protection Card
-        Hero3DCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .animateContentSize(spring(stiffness = Spring.StiffnessMediumLow))
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f).padding(end = 12.dp)
-                ) {
-                    PulsingHaloShield(isActive = protection.isActive) {
-                        ClayIconTile(
-                            size = 54.dp,
-                            cornerRadius = 17.dp,
-                            accentTint = if (protection.isActive) NordicColors.AccentPrimary else ClayColors.NeutralChipBody
-                        ) {
-                            ClayShieldCheckGlyph(
-                                active = protection.isActive,
-                                modifier = Modifier.size(31.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.width(14.dp))
-
-                    Column {
-                        val isDeviceOwner = remember { com.blocker.DeviceOwnerController.isDeviceOwner(context) }
-                        var remainingPauseMs by remember {
-                            mutableLongStateOf(com.blocker.engine.tamper.AccessibilityPauseState.getRemainingPauseMs(context))
-                        }
-                        LaunchedEffect(pauseState.pauseUntilEpochMs) {
-                            remainingPauseMs = com.blocker.engine.tamper.AccessibilityPauseState.getRemainingPauseMs(context)
-                            while (remainingPauseMs > 0L) {
-                                kotlinx.coroutines.delay(1000L)
-                                remainingPauseMs = com.blocker.engine.tamper.AccessibilityPauseState.getRemainingPauseMs(context)
-                            }
-                        }
-                        val isFilteringPaused = remainingPauseMs > 0L
-                        val pauseSec = (remainingPauseMs.coerceAtLeast(0L) / 1000L)
-                        val pauseFmt = String.format(java.util.Locale.US, "%02d:%02d", pauseSec / 60L, pauseSec % 60L)
-                        val statusLabel = when {
-                            isFilteringPaused && protection.isActive -> "FILTERING PAUSED • $pauseFmt"
-                            isDeviceOwner && protection.isActive -> "KERNEL LOCK • ACTIVE"
-                            protection.isActive -> "MAXIMUM PROTECTION • ACTIVE"
-                            else -> "PROTECTION INACTIVE"
-                        }
-                        AnimatedContent(
-                            targetState = statusLabel,
-                            label = "hero_status_pill"
-                        ) { labelText ->
-                            ClayPill(
-                                label = labelText,
-                                tone = when {
-                                    isFilteringPaused && protection.isActive -> ClayPillTone.AMBER
-                                    protection.isActive -> ClayPillTone.EMERALD
-                                    else -> ClayPillTone.CRIMSON
-                                },
-                                small = true
-                            )
-                        }
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = when {
-                                isFilteringPaused && protection.isActive -> "Filtering Paused (10m)"
-                                protection.isActive -> "Maximum Protection"
-                                else -> "Ready to Protect"
-                            },
-                            color = NordicColors.TextPrimary,
-                            fontSize = 19.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.5).sp
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        val counts by repo.builtinBlocklistCounts.collectAsState()
-                        Text(
-                            text = when {
-                                isFilteringPaused && protection.isActive -> "Anti-tamper & uninstall protection active"
-                                protection.isActive -> "${counts.first} domains • ${counts.second} keywords encrypted"
-                                else -> "Confirm the briefing card above to activate"
-                            },
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp,
-                            lineHeight = 16.sp,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                        )
-                    }
-                }
-
-                if (protection.isActive) {
-                    NordicSwitch(
-                        checked = protection.isActive,
-                        onCheckedChange = {
-                            haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                            repo.toggleProtection(it)
-                        }
-                    )
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(10.dp))
-
-        // Interactive System Health Strip (single compact row collapsing to All Protections Active)
-        val batteryOk = perms.batteryOptimizationsIgnored || remember(perms) {
-            com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
-        }
-        var autostartOk by remember {
-            mutableStateOf(com.blocker.BlockerStore.isAutostartConfigured(context))
-        }
-        val overlayOk = perms.overlay
-        val allHealthOk = perms.accessibility && batteryOk && autostartOk && overlayOk
-
-        if (allHealthOk) {
-            ClayPill(
-                label = "All Protections Active",
-                tone = ClayPillTone.EMERALD,
-                icon = CyberIcons.Check,
-                onClick = { com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context, "home") }
-            )
-        } else {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                HealthPill(
-                    label = "Accessibility",
-                    ok = perms.accessibility,
-                    onClick = {
-                        if (!perms.accessibility) {
-                            repo.openPermissionSettings(context, "accessibility", returnRoute = "home")
-                        }
-                    }
-                )
-                HealthPill(
-                    label = "Battery",
-                    ok = batteryOk,
-                    onClick = {
-                        if (!batteryOk) {
-                            repo.openPermissionSettings(context, "battery", returnRoute = "home")
-                        }
-                    }
-                )
-                HealthPill(
-                    label = "Autostart",
-                    ok = autostartOk,
-                    onClick = {
-                        com.blocker.BlockerStore.setAutostartConfigured(context, true)
-                        autostartOk = true
-                        com.blocker.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context)
-                    }
-                )
-                HealthPill(
-                    label = "Overlay",
-                    ok = overlayOk,
-                    onClick = {
-                        if (!overlayOk) {
-                            repo.openPermissionSettings(context, "overlay", returnRoute = "home")
-                        }
-                    }
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 2. Futuristic Telemetry HUD Summary Strip (cross-platform summary-pill-bar rhythm)
-        Elevated3DCard(
-            shape = RoundedCornerShape(24.dp),
-            modifier = Modifier.fillMaxWidth(),
-            contentPadding = PaddingValues(10.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                ClayWell(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(17.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "TODAY",
-                            color = NordicColors.TextMuted,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.6.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "$todayBlocks",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "blocked",
-                            color = ClayColors.PrimaryTopLeft,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-
-                ClayWell(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(17.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "MODE",
-                            color = NordicColors.TextMuted,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.6.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = activeModeName,
-                            color = NordicColors.TextPrimary,
-                            fontSize = 17.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = if (focus.active || study.active) "enforced" else "standby",
-                            color = if (focus.active || study.active) ClayColors.EmeraldText else NordicColors.TextSecondary,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-
-                ClayWell(
-                    modifier = Modifier.weight(1f),
-                    shape = RoundedCornerShape(17.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
-                ) {
-                    Column {
-                        Text(
-                            text = "RULES",
-                            color = NordicColors.TextMuted,
-                            fontSize = 10.sp,
-                            letterSpacing = 0.6.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "$totalRulesCount",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 20.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = "loaded",
-                            color = ClayColors.PrimaryTopLeft,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
-                }
-            }
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 3. Futuristic Bezier Spline Telemetry Card (modeled after cross-platform SplineChart)
+        // Minimal Home Focus: Daily Blocked Activity & Weekly Insights (plus Quick Distraction Shields)
         Elevated3DCard(
             shape = RoundedCornerShape(24.dp),
             modifier = Modifier.fillMaxWidth()
@@ -536,7 +227,10 @@ fun HomeScreen(
                         ClayTelemetryPulseGlyph(modifier = Modifier.size(22.dp))
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
                             text = "Daily Blocked Activity",
                             color = NordicColors.TextPrimary,
@@ -544,11 +238,7 @@ fun HomeScreen(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = (-0.2).sp
                         )
-                        Text(
-                            text = "7-day interception telemetry",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp
-                        )
+                        InfoTooltipIcon(text = "7-day interception telemetry")
                     }
                 }
 
@@ -590,17 +280,21 @@ fun HomeScreen(
                         ClayEyeShieldGlyph(modifier = Modifier.size(25.dp))
                     }
                     Spacer(modifier = Modifier.width(10.dp))
-                    Column {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         Text(
-                            text = "Quick Distraction Shields",
+                            text = "Block",
                             color = NordicColors.TextPrimary,
                             fontSize = 15.sp,
                             fontWeight = FontWeight.Bold
                         )
-                        Text(
-                            text = "Instant short-form video & reels blocking",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 12.sp
+                        InfoTooltipIcon(
+                            text = "• Facebook Reels / Videos: Blocks Reels, Watch feeds, and playing videos\n" +
+                                "• Instagram Reels: Blocks the Reels tab and full-screen Reels feed\n" +
+                                "• Instagram Explore: Blocks the Explore discovery grid and media feed\n" +
+                                "• YouTube Shorts: Blocks the Shorts player and Shorts feed"
                         )
                     }
                 }
@@ -610,8 +304,7 @@ fun HomeScreen(
 
             // Row 1: Facebook Reels & Videos
             QuickShieldRow(
-                title = "Block Facebook Reels & Videos",
-                subtitle = "Blocks Reels, Watch feeds, and playing videos",
+                title = "Facebook Reels / Videos",
                 icon = CyberIcons.Movie,
                 checked = distraction.blockFacebookReels,
                 pendingUnlockUntil = distraction.pendingUnlocks["block_fb_reels"] ?: 0L,
@@ -623,8 +316,7 @@ fun HomeScreen(
 
             // Row 2: Instagram Reels
             QuickShieldRow(
-                title = "Block Instagram Reels",
-                subtitle = "Blocks the Reels tab and full-screen Reels feed",
+                title = "Instagram Reels",
                 icon = CyberIcons.Movie,
                 checked = distraction.blockInstaReels,
                 pendingUnlockUntil = distraction.pendingUnlocks["block_insta_reels"] ?: 0L,
@@ -636,8 +328,7 @@ fun HomeScreen(
 
             // Row 3: Instagram Explore
             QuickShieldRow(
-                title = "Block Instagram Explore",
-                subtitle = "Blocks the Explore discovery grid and media feed",
+                title = "Instagram Explore",
                 icon = CyberIcons.Search,
                 checked = distraction.blockInstaSearch,
                 pendingUnlockUntil = distraction.pendingUnlocks["block_insta_search"] ?: 0L,
@@ -649,136 +340,13 @@ fun HomeScreen(
 
             // Row 4: YouTube Shorts
             QuickShieldRow(
-                title = "Block YouTube Shorts",
-                subtitle = "Blocks Shorts player and shorts feed",
+                title = "YouTube Shorts",
                 icon = CyberIcons.Movie,
                 checked = distraction.blockYtShorts,
                 pendingUnlockUntil = distraction.pendingUnlocks["block_yt_shorts"] ?: 0L,
                 onCancelUnlock = { repo.cancelDistractionUnlock("block_yt_shorts") },
                 onCheckedChange = { repo.toggleDistraction("block_yt_shorts", it) }
             )
-        }
-
-        Spacer(modifier = Modifier.height(14.dp))
-
-        // 5. System Tamper Matrix (2-column futuristic ClayWell matrix matching OverviewView)
-        val matrixItems = listOf(
-            Triple("Device Admin", perms.deviceAdmin, "deviceAdmin"),
-            Triple("Usage Access", perms.usageAccess, "usageAccess"),
-            Triple("Display Overlay", perms.overlay, "overlay"),
-            Triple("Accessibility", perms.accessibility, "accessibility"),
-            Triple("Do Not Disturb", perms.dndAccess, "dnd"),
-            Triple("Notifications", perms.notificationAccess, "notification"),
-            Triple("RAM Protection", perms.batteryOptimizationsIgnored, "battery")
-        )
-        val healthyCount = matrixItems.count { it.second }
-
-        Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ClayIconTile(size = 42.dp, cornerRadius = 14.dp) {
-                        ClayLockGlyph(modifier = Modifier.size(22.dp))
-                    }
-                    Spacer(modifier = Modifier.width(10.dp))
-                    Column {
-                        Text(
-                            text = "System Tamper Matrix",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 15.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = (-0.2).sp
-                        )
-                        Text(
-                            text = "$healthyCount / ${matrixItems.size} core shields online",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp,
-                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
-                        )
-                    }
-                }
-
-                ClayPill(
-                    label = if (isHealthy) "Healthy" else "Attention",
-                    tone = if (isHealthy) ClayPillTone.EMERALD else ClayPillTone.AMBER,
-                    dotColor = if (isHealthy) ClayColors.EmeraldText else ClayColors.AmberText,
-                    small = true
-                )
-            }
-
-            Spacer(modifier = Modifier.height(14.dp))
-
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                matrixItems.chunked(2).forEach { rowItems ->
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        rowItems.forEach { (label, ok, kind) ->
-                            val ledColor = if (ok) Color(0xFF10B981) else Color(0xFFF43F5E)
-                            ClayWell(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .clip(RoundedCornerShape(16.dp))
-                                    .clickable(enabled = !ok) {
-                                        repo.openPermissionSettings(context, kind, returnRoute = "home")
-                                    },
-                                shape = RoundedCornerShape(16.dp),
-                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Column(modifier = Modifier.weight(1f).padding(end = 6.dp)) {
-                                        Text(
-                                            text = label,
-                                            color = NordicColors.TextPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = if (ok) "Active" else "Tap to fix",
-                                            color = if (ok) ClayColors.EmeraldText else ClayColors.CrimsonText,
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.Medium,
-                                            maxLines = 1
-                                        )
-                                    }
-
-                                    Box(
-                                        modifier = Modifier.size(14.dp),
-                                        contentAlignment = Alignment.Center
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .matchParentSize()
-                                                .alpha(0.28f)
-                                                .clip(CircleShape)
-                                                .background(ledColor)
-                                        )
-                                        Box(
-                                            modifier = Modifier
-                                                .size(7.dp)
-                                                .clip(CircleShape)
-                                                .background(ledColor)
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                        if (rowItems.size == 1) {
-                            Spacer(modifier = Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
         }
 
         Spacer(modifier = Modifier.height(24.dp))
@@ -832,7 +400,6 @@ fun HomeScreen(
 @Composable
 private fun QuickShieldRow(
     title: String,
-    subtitle: String,
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     checked: Boolean,
     pendingUnlockUntil: Long,
@@ -847,7 +414,7 @@ private fun QuickShieldRow(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Row(
-                modifier = Modifier.weight(1f).padding(end = 10.dp),
+                modifier = Modifier.weight(1f).padding(end = 12.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ClayIconTile(size = 46.dp, cornerRadius = 16.dp) {
@@ -857,25 +424,16 @@ private fun QuickShieldRow(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Column {
-                    Text(
-                        text = title,
-                        color = NordicColors.TextPrimary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1,
-                        softWrap = false
-                    )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = subtitle,
-                        color = NordicColors.TextSecondary,
-                        fontSize = 11.5.sp,
-                        lineHeight = 16.sp,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
+                Text(
+                    text = title,
+                    color = NordicColors.TextPrimary,
+                    fontSize = 13.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 2,
+                    lineHeight = 18.sp,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
             }
             NordicSwitch(
                 checked = checked,
@@ -1171,7 +729,7 @@ private fun WeeklyInsightsCard(
                     modifier = Modifier.weight(1f)
                 )
                 WeeklyKpiTile(
-                    label = "Peak Risk Time",
+                    label = "Peak Risk",
                     value = weekly.peakRiskTime,
                     modifier = Modifier.weight(1f)
                 )

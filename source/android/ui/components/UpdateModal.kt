@@ -84,7 +84,7 @@ fun UpdateModal(
                             Icon(
                                 imageVector = CyberIcons.Download,
                                 contentDescription = null,
-                                tint = CyberAccentGlow,
+                                tint = if (BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478),
                                 modifier = Modifier.size(22.dp)
                             )
                         }
@@ -92,13 +92,13 @@ fun UpdateModal(
                         Column {
                             Text(
                                 text = if (isNewer) "New Update Available" else if (isAhead) "Public Release Notes" else "Release Notes",
-                                color = Color.White,
+                                color = NordicColors.TextPrimary,
                                 fontSize = 16.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "${rel.tagName} • Installed: ${BlockerStore.APP_VERSION}",
-                                color = CyberTextSub,
+                                color = NordicColors.TextSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -114,7 +114,7 @@ fun UpdateModal(
                             Icon(
                                 imageVector = CyberIcons.Close,
                                 contentDescription = "Close",
-                                tint = CyberTextSub,
+                                tint = NordicColors.TextSecondary,
                                 modifier = Modifier.size(18.dp)
                             )
                         }
@@ -132,16 +132,16 @@ fun UpdateModal(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(CyberCardSurface)
+                                .background(ClayColors.WellBody)
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
                         ) {
-                            Text(text = "Size: $sizeMb", color = CyberTextSub, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
+                            Text(text = "Size: $sizeMb", color = NordicColors.TextSecondary, fontSize = 11.5.sp, fontWeight = FontWeight.Medium)
                         }
                     }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(8.dp))
-                            .background(CyberCardSurface)
+                            .background(ClayColors.WellBody)
                             .clickable {
                                 runCatching {
                                     MainActivity.isLaunchingExternal = true
@@ -152,9 +152,9 @@ fun UpdateModal(
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            Text(text = "View on GitHub", color = CyberAccentGlow, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
+                            Text(text = "View on GitHub", color = NordicColors.AccentPrimary, fontSize = 11.5.sp, fontWeight = FontWeight.Bold)
                             Spacer(modifier = Modifier.width(4.dp))
-                            Icon(imageVector = CyberIcons.OpenInNew, contentDescription = null, tint = CyberAccentGlow, modifier = Modifier.size(13.dp))
+                            Icon(imageVector = CyberIcons.OpenInNew, contentDescription = null, tint = NordicColors.AccentPrimary, modifier = Modifier.size(13.dp))
                         }
                     }
                 }
@@ -172,7 +172,7 @@ fun UpdateModal(
                     Column(modifier = Modifier.verticalScroll(scrollState)) {
                         Text(
                             text = "Changelog",
-                            color = Color.White,
+                            color = NordicColors.TextPrimary,
                             fontSize = 13.5.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -185,17 +185,17 @@ fun UpdateModal(
                                 Spacer(modifier = Modifier.height(6.dp))
                                 Text(
                                     text = trimmed.replace(Regex("^#+\\s*"), ""),
-                                    color = CyberAccentGlow,
+                                    color = NordicColors.AccentPrimary,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Spacer(modifier = Modifier.height(3.dp))
                             } else if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
                                 Row(modifier = Modifier.padding(vertical = 2.dp)) {
-                                    Text(text = "• ", color = CyberAccent, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                                    Text(text = "• ", color = NordicColors.AccentSecondary, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                                     Text(
                                         text = trimmed.substring(2).replace("**", ""),
-                                        color = CyberText,
+                                        color = NordicColors.TextPrimary,
                                         fontSize = 12.5.sp,
                                         lineHeight = 17.sp
                                     )
@@ -203,7 +203,7 @@ fun UpdateModal(
                             } else if (trimmed.isNotEmpty()) {
                                 Text(
                                     text = trimmed.replace("**", ""),
-                                    color = CyberTextSub,
+                                    color = NordicColors.TextBody,
                                     fontSize = 12.sp,
                                     lineHeight = 16.sp,
                                     modifier = Modifier.padding(vertical = 2.dp)
@@ -222,8 +222,8 @@ fun UpdateModal(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(text = "Downloading update...", color = CyberAccentGlow, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                            Text(text = "$progressPercent% ($downloadedMb / $totalMb)", color = CyberTextSub, fontSize = 11.5.sp)
+                            Text(text = "Downloading update...", color = NordicColors.AccentPrimary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(text = "$progressPercent% ($downloadedMb / $totalMb)", color = NordicColors.TextSecondary, fontSize = 11.5.sp)
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         LinearProgressIndicator(
@@ -232,8 +232,8 @@ fun UpdateModal(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp)),
-                            color = CyberAccentGlow,
-                            trackColor = Color(0xFF1E293B)
+                            color = NordicColors.AccentPrimary,
+                            trackColor = ClayColors.WellBody
                         )
                         Spacer(modifier = Modifier.height(10.dp))
                     }
@@ -242,7 +242,7 @@ fun UpdateModal(
                 if (updateState.error != null) {
                     Text(
                         text = updateState.error,
-                        color = CyberDanger,
+                        color = NordicColors.AlertDanger,
                         fontSize = 12.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.padding(bottom = 8.dp)

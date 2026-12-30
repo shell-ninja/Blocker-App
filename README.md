@@ -45,6 +45,18 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
   - Rebranded visible app identity (`Prachir`), wordmark (`P R A C H I R`), notifications, overlays, support subject, and updater repository links (`shell-ninja/Prachir`) while preserving `applicationId = "com.blocker"` for seamless in-place upgrades and Device Owner continuity.
   - Migrated Dark and Light 3D Clay surfaces and accents to the **LUNA** palette (`#A7EBF2`, `#54ACBF`, `#26658C`, `#023859`, `#011C40`) with zero-blur depth.
   - Replaced app icon with the new fortified-shield artwork (`assets/prachir.png`), configuring Android Adaptive Icons (`ic_launcher_foreground.webp`, `ic_launcher_background.xml`, `ic_launcher_monochrome.xml`) plus fallback mipmaps.
+- **Light-Mode Readability & System Bar Contrast:**
+  - Updated semantic Light/Dark Luna text tokens (`TextPrimary`, `TextBody`, `TextSecondary`, `TextMuted`) and replaced hardcoded dark backdrops, white/pale text, borders, and icon tints across **About Protection Mode**, **Protection Confirmation**, popups/modals, **Home**, **Apps**, **Web**, and **Settings**.
+  - Synced status and navigation bar icon luminance cleanly via `WindowInsetsControllerCompat` (`BlockerTheme` and `AccentGlassDialog`) and ensured `ProtectionFinalConfirmScreen` scrolls cleanly without clipping the bottom red anti-tamper warning box.
+- **Top-Bar Theme Toggle, 1s Circular Wave Reveal & Protection Warning Tooltip:**
+  - Replaced runtime `AppCompatDelegate.setDefaultNightMode` / repeated `enableEdgeToEdge` calls with pure reactive Jetpack Compose theme switching.
+  - Upgraded `LunaClayThemeSwitch` to a continuous GPU-translated (`graphicsLayer { translationX }`) `360ms` slide with interpolated track/rim/thumb/sun/moon colors and icon rotations.
+  - Added a `1000ms` (`FastOutSlowInEasing`) circular water-spread theme reveal originating from the exact live window center of the top-right Dark/Light toggle (`LayoutCoordinates.positionInWindow()` + `decorView.drawToBitmap()` + `CompositingStrategy.Offscreen` `BlendMode.Clear`), with `withFrameNanos` frame sync, animator-scale fallback, double-tap lock, and immediate `Bitmap.recycle()`.
+  - Tapping the top-bar amber warning icon when Protection Mode is off routes directly to **About Protection Mode**, paired with a dismissible upward-pointing floating tooltip (`"Protection is off • Tap icon to enable"`).
+- **Home `Block` Card, Settings & Web Clay UI Polish:**
+  - Renamed the Home short-form blocking card header to **`Block`**, removed repeated `"Block "` prefixes (`Facebook Reels / Videos`, `Instagram Reels`, `Instagram Explore`, `YouTube Shorts`), removed per-row `(?)` icons, and consolidated all four toggle explanations into the single header `(?)` tooltip.
+  - Standardized **Settings** **Backup** / **Restore** and `RestoreGateView` buttons to full pill clay corners (`RoundedCornerShape(50)`), unified the **Support & Feedback** card with shared `ClayCard` styling, and styled **Email Support** as a rounded 3D clay pill button preserving the `shellninja.sh@gmail.com` mailto + device-info intent.
+  - Added shared `RecessedClayTextField` (sunken `#D4EBF2` Light / `#02233E` Dark surface with inset bevel rim and `15dp` corners) for all **Web** screen inputs, updated all Web action buttons (`Add`, `Add Limit`, `Test`, modal actions) to rounded clay pills, and replaced hardcoded dark chips/dialogs with Light/Dark reactive Luna tokens.
 
 ---
 

@@ -25,6 +25,7 @@ object CyberIcons {
     val Close: ImageVector = Icons.Rounded.Close
     val Warning: ImageVector = Icons.Rounded.Warning
     val Info: ImageVector = Icons.Rounded.Info
+    val HelpOutline: ImageVector = Icons.Rounded.HelpOutline
     val Search: ImageVector = Icons.Rounded.Search
     val Delete: ImageVector = Icons.Rounded.Delete
     val Add: ImageVector = Icons.Rounded.Add

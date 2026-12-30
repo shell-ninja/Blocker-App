@@ -49,6 +49,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -142,6 +143,7 @@ fun SettingsScreen(
     repo: BlockerRepository,
     openDeviceOwnerSetup: Boolean = false,
     onDeviceOwnerSetupConsumed: () -> Unit = {},
+    onNavigateToProtectionBriefing: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val protection by repo.protectionState.collectAsState()
@@ -365,35 +367,128 @@ fun SettingsScreen(
             }
         }
 
-        // 0. Appearance (Light | Dark | System)
-        val themeMode by repo.appThemeMode.collectAsState()
-        SectionHeader(
-            title = "Appearance",
-            icon = if (com.blocker.ui.theme.BlockerThemeState.isDark) CyberIcons.Moon else CyberIcons.Sun,
-            subtitle = "Switch between Light, Dark, or System clay styling"
-        )
-
-        Spacer(modifier = Modifier.height(10.dp))
-
+        // 0. Protection Mode Card & Permissions Strip (moved from Home to keep Home minimal)
         Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
+            val counts by repo.builtinBlocklistCounts.collectAsState()
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                val options = listOf(
-                    com.blocker.BlockerStore.THEME_LIGHT to "Light",
-                    com.blocker.BlockerStore.THEME_DARK to "Dark",
-                    com.blocker.BlockerStore.THEME_SYSTEM to "System"
-                )
-                options.forEach { (mode, label) ->
-                    val selected = themeMode == mode
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.weight(1f).padding(end = 10.dp)
+                ) {
+                    ClayIconTile(
+                        size = 44.dp,
+                        cornerRadius = 15.dp,
+                        accentTint = if (protection.isActive) NordicColors.SuccessMuted else NordicColors.WarningStatus
+                    ) {
+                        ClayShieldCheckGlyph(
+                            active = protection.isActive,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Protection Mode",
+                                color = NordicColors.TextPrimary,
+                                fontSize = 15.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            InfoTooltipIcon(text = "Blocks adult domains, restricted keywords, and anti-tamper settings bypasses.")
+                        }
+                        Text(
+                            text = if (protection.isActive) {
+                                "${counts.first} domains • ${counts.second} keywords active"
+                            } else {
+                                "Protection inactive"
+                            },
+                            color = NordicColors.TextSecondary,
+                            fontSize = 11.5.sp,
+                            style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
+                        )
+                    }
+                }
+                if (protection.isActive) {
+                    NordicSwitch(
+                        checked = protection.isActive,
+                        onCheckedChange = { repo.toggleProtection(it) }
+                    )
+                } else {
                     ClayPill(
-                        label = label,
-                        tone = if (selected) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
-                        onClick = { repo.setAppThemeMode(mode) },
-                        modifier = Modifier.weight(1f)
+                        label = "Activate",
+                        tone = ClayPillTone.ACCENT,
+                        small = true,
+                        onClick = onNavigateToProtectionBriefing
                     )
                 }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val overlayOk = permissions.overlay
+            val batteryOkPerm = permissions.batteryOptimizationsIgnored || remember(permissions) {
+                com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
+            }
+            var autostartOk by remember {
+                mutableStateOf(com.blocker.BlockerStore.isAutostartConfigured(context))
+            }
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                ClayPill(
+                    label = "Accessibility",
+                    tone = if (permissions.accessibility) ClayPillTone.EMERALD else ClayPillTone.AMBER,
+                    icon = if (permissions.accessibility) CyberIcons.Check else CyberIcons.Shield,
+                    small = true,
+                    onClick = {
+                        if (!permissions.accessibility) {
+                            repo.openPermissionSettings(context, "accessibility", returnRoute = "settings")
+                        }
+                    }
+                )
+                ClayPill(
+                    label = "Battery",
+                    tone = if (batteryOkPerm) ClayPillTone.EMERALD else ClayPillTone.AMBER,
+                    icon = if (batteryOkPerm) CyberIcons.Check else CyberIcons.Battery,
+                    small = true,
+                    onClick = {
+                        if (!batteryOkPerm) {
+                            repo.openPermissionSettings(context, "battery", returnRoute = "settings")
+                        }
+                    }
+                )
+                ClayPill(
+                    label = "Autostart",
+                    tone = if (autostartOk) ClayPillTone.EMERALD else ClayPillTone.AMBER,
+                    icon = if (autostartOk) CyberIcons.Check else CyberIcons.Shield,
+                    small = true,
+                    onClick = {
+                        com.blocker.BlockerStore.setAutostartConfigured(context, true)
+                        autostartOk = true
+                        com.blocker.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context)
+                    }
+                )
+                ClayPill(
+                    label = "Overlay",
+                    tone = if (overlayOk) ClayPillTone.EMERALD else ClayPillTone.AMBER,
+                    icon = if (overlayOk) CyberIcons.Check else CyberIcons.Layers,
+                    small = true,
+                    onClick = {
+                        if (!overlayOk) {
+                            repo.openPermissionSettings(context, "overlay", returnRoute = "settings")
+                        }
+                    }
+                )
             }
         }
 
@@ -430,18 +525,27 @@ fun SettingsScreen(
                     }
                     Spacer(modifier = Modifier.width(12.dp))
                     Column {
-                        Text(
-                            text = "Master Password Lock",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Spacer(modifier = Modifier.height(2.dp))
-                        Text(
-                            text = if (securityLock.isParentLockEnabled) "App locked with strong password" else "Requires parent password to open app",
-                            color = if (securityLock.isParentLockEnabled) NordicColors.AccentPrimary else NordicColors.TextSecondary,
-                            fontSize = 12.sp
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Text(
+                                text = "Master Password Lock",
+                                color = NordicColors.TextPrimary,
+                                fontSize = 14.5.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                            InfoTooltipIcon(text = "Requires parent password to open Prachir, modify filters, or change settings")
+                        }
+                        if (securityLock.isParentLockEnabled) {
+                            Spacer(modifier = Modifier.height(2.dp))
+                            Text(
+                                text = "Active",
+                                color = NordicColors.SuccessMuted,
+                                fontSize = 11.5.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
                     }
                 }
                 NordicSwitch(
@@ -519,24 +623,30 @@ fun SettingsScreen(
                         fontSize = 11.sp,
                         fontWeight = FontWeight.SemiBold,
                         letterSpacing = 1.1.sp,
-                        color = Color(0xFFA78BFA)
+                        color = NordicColors.AccentSecondary
                     )
-                    Text(
-                        text = "10-Minute Filtering Pause",
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFF5F3FF),
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text(
+                            text = "10-Minute Filtering Pause",
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = NordicColors.TextPrimary,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        InfoTooltipIcon(text = "Temporarily pauses website, keyword, and app filtering for 10 minutes. Accessibility Service and uninstall protection remain active.")
+                    }
 
                     when {
                         isPaused -> {
                             Text(
                                 text = "Filtering Paused • $formattedCountdown — Uninstall & Anti-Tamper Active",
                                 fontSize = 12.5.sp,
-                                color = Color(0xFF34D399),
+                                color = NordicColors.SuccessMuted,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
                             )
                             Tactile3DButton(
@@ -549,12 +659,6 @@ fun SettingsScreen(
                             )
                         }
                         else -> {
-                            Text(
-                                text = "Temporarily pauses website, keyword, and app filtering for 10 minutes. Accessibility Service and uninstall protection remain active.",
-                                fontSize = 12.5.sp,
-                                lineHeight = 17.sp,
-                                color = Color(0xFF9E94C4)
-                            )
                             Tactile3DButton(
                                 text = "Pause Filtering for 10 Minutes",
                                 onClick = { showConfirmFilteringPause = true },
@@ -575,26 +679,26 @@ fun SettingsScreen(
                             modifier = Modifier
                                 .size(38.dp)
                                 .clip(RoundedCornerShape(10.dp))
-                                .background(Color(0xFF8B5CF6).copy(alpha = 0.2f)),
+                                .background(Color(0xFF26658C).copy(alpha = 0.20f)),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = CyberIcons.Shield,
                                 contentDescription = null,
-                                tint = Color(0xFFC4B5FD),
+                                tint = AccentGlassColors.Title,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Pause Content Filtering?",
-                                color = Color(0xFFF6F4FF),
+                                color = AccentGlassColors.Title,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold
                             )
                             Text(
                                 text = "10-Minute Banking Compatibility Window",
-                                color = Color(0xFFA78BFA),
+                                color = NordicColors.AccentSecondary,
                                 fontSize = 12.sp
                             )
                         }
@@ -602,7 +706,7 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(10.dp))
                     Text(
                         text = "Temporarily pauses website, keyword, and app filtering for 10 minutes. Accessibility Service and uninstall protection remain active.",
-                        color = Color(0xFFCFC7E8),
+                        color = AccentGlassColors.Body,
                         fontSize = 13.sp,
                         lineHeight = 18.5.sp
                     )
@@ -754,8 +858,6 @@ fun SettingsScreen(
                     ) {
                         ClayVectorIcon(
                             imageVector = CyberIcons.Shield,
-                            topColor = Color(0xFFA7EBF2),
-                            bottomColor = Color(0xFF26658C),
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -860,7 +962,7 @@ fun SettingsScreen(
                             focusedTextColor = NordicColors.TextPrimary,
                             unfocusedTextColor = NordicColors.TextPrimary,
                             focusedBorderColor = NordicColors.AccentPrimary,
-                            unfocusedBorderColor = Color(0xFF2D2A3E),
+                            unfocusedBorderColor = NordicColors.HairlineBorder,
                             focusedLabelColor = NordicColors.AccentPrimary,
                             unfocusedLabelColor = NordicColors.TextSecondary
                         )
@@ -895,7 +997,7 @@ fun SettingsScreen(
                             focusedTextColor = NordicColors.TextPrimary,
                             unfocusedTextColor = NordicColors.TextPrimary,
                             focusedBorderColor = NordicColors.AccentPrimary,
-                            unfocusedBorderColor = Color(0xFF2D2A3E),
+                            unfocusedBorderColor = NordicColors.HairlineBorder,
                             focusedLabelColor = NordicColors.AccentPrimary,
                             unfocusedLabelColor = NordicColors.TextSecondary
                         )
@@ -932,7 +1034,7 @@ fun SettingsScreen(
                         colors = SliderDefaults.colors(
                             thumbColor = NordicColors.AccentPrimary,
                             activeTrackColor = NordicColors.AccentPrimary,
-                            inactiveTrackColor = Color(0xFF2D2A3E)
+                            inactiveTrackColor = ClayColors.WellBody
                         )
                     )
                 }
@@ -1044,7 +1146,7 @@ fun SettingsScreen(
         // Backup & Restore Card (Matte-Satin Claymorphism)
         ClayCard(
             modifier = Modifier.fillMaxWidth(),
-            cornerRadius = 24.dp,
+            cornerRadius = 20.dp,
             tone = ClayTone.DARK,
             contentPadding = PaddingValues(18.dp)
         ) {
@@ -1061,8 +1163,6 @@ fun SettingsScreen(
                     ) {
                         ClayVectorIcon(
                             imageVector = CyberIcons.Download,
-                            topColor = Color(0xFFA7EBF2),
-                            bottomColor = Color(0xFF26658C),
                             modifier = Modifier.size(21.dp)
                         )
                     }
@@ -1116,11 +1216,11 @@ fun SettingsScreen(
                         onClick = { launchBackupExport() },
                         style = ClayButtonStyle.PRIMARY,
                         enabled = !isBackupBusy && !study.active,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            .height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Icon(
                             imageVector = CyberIcons.Download,
@@ -1152,16 +1252,16 @@ fun SettingsScreen(
                         },
                         style = ClayButtonStyle.SECONDARY,
                         enabled = !isBackupBusy && !study.active,
-                        shape = RoundedCornerShape(16.dp),
+                        shape = RoundedCornerShape(50),
                         modifier = Modifier
                             .weight(1f)
-                            .height(46.dp),
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+                            .height(48.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                     ) {
                         Icon(
                             imageVector = CyberIcons.Refresh,
                             contentDescription = null,
-                            tint = Color(0xFFC4B5FD),
+                            tint = if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF1B5478),
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1442,16 +1542,50 @@ fun SettingsScreen(
 
         Spacer(modifier = Modifier.height(16.dp))
 
-        // Support & Feedback Card (Email Support)
-        Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
-            Text(
-                text = "SUPPORT & FEEDBACK",
-                color = Color(0xFFEA4335),
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                letterSpacing = 0.8.sp
-            )
-            Spacer(modifier = Modifier.height(6.dp))
+        // Support & Feedback Card (Matte-Satin Claymorphism matching app cards)
+        ClayCard(
+            modifier = Modifier.fillMaxWidth(),
+            cornerRadius = 20.dp,
+            tone = ClayTone.DARK,
+            contentPadding = PaddingValues(18.dp)
+        ) {
+            val isDarkSupport = com.blocker.ui.theme.BlockerThemeState.isDark
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                ClayIconTile(
+                    size = 44.dp,
+                    cornerRadius = 15.dp,
+                    accentTint = Color(0xFFEA4335)
+                ) {
+                    Image(
+                        painter = painterResource(id = R.drawable.ic_mail_3d),
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "SUPPORT & FEEDBACK",
+                        color = ClayColors.CrimsonText,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.8.sp
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Reach the Developer",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(10.dp))
             Text(
                 text = "Have feedback, feature ideas, or found a bug? Reach the developer via email.",
                 color = NordicColors.TextSecondary,
@@ -1460,66 +1594,70 @@ fun SettingsScreen(
             )
             Spacer(modifier = Modifier.height(14.dp))
 
-            val btnShape = RoundedCornerShape(14.dp)
-            Box(
+            val btnShape = RoundedCornerShape(50)
+            val emailGradient = remember(isDarkSupport) {
+                if (isDarkSupport) {
+                    Brush.verticalGradient(listOf(Color(0xFF3E1C24), Color(0xFF2B1218)))
+                } else {
+                    Brush.verticalGradient(listOf(Color(0xFFFFF5F4), Color(0xFFFDE2E0)))
+                }
+            }
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .graphicsLayer {
-                        shadowElevation = 10.dp.toPx()
-                        shape = btnShape
-                        clip = false
-                        spotShadowColor = Color(0xFFEA4335).copy(alpha = 0.35f)
-                        ambientShadowColor = Color.Black.copy(alpha = 0.4f)
-                    }
-                    .clip(btnShape)
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(
-                                Color(0xFFEA4335).copy(alpha = 0.22f),
-                                Color(0xFFEA4335).copy(alpha = 0.12f)
-                            )
-                        )
+                    .shadow(
+                        elevation = if (isDarkSupport) 10.dp else 7.dp,
+                        shape = btnShape,
+                        clip = false,
+                        ambientColor = ClayColors.OuterShadowAmbient,
+                        spotColor = ClayColors.OuterShadowSpot
                     )
-                    .border(
-                        width = 1.dp,
-                        brush = Brush.verticalGradient(
-                            listOf(Color(0xFFEA4335).copy(alpha = 0.65f), Color(0xFFB91C1C).copy(alpha = 0.45f))
-                        ),
-                        shape = btnShape
+                    .clip(btnShape)
+                    .background(emailGradient)
+                    .matteClayCushion(
+                        topAlpha = if (isDarkSupport) 0.16f else 0.82f,
+                        leftAlpha = if (isDarkSupport) 0.08f else 0.42f,
+                        bottomAlpha = if (isDarkSupport) 0.46f else 0.18f,
+                        rightAlpha = if (isDarkSupport) 0.24f else 0.10f,
+                        highlightColor = Color.White,
+                        shadowColor = ClayColors.CushionShadow,
+                        topSpreadDp = 10.dp,
+                        leftSpreadDp = 8.dp,
+                        bottomSpreadDp = 12.dp,
+                        rightSpreadDp = 8.dp,
+                        cornerRadiusDp = 26.dp,
+                        microRimAlpha = if (isDarkSupport) 0.14f else 0.68f
                     )
                     .pressScaleClickable {
                         ContactMeHelper.openEmailSupport(context)
                     }
-                    .padding(vertical = 12.dp, horizontal = 16.dp),
-                contentAlignment = Alignment.Center
+                    .padding(vertical = 12.dp, horizontal = 18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.Center
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
-                ) {
-                    Image(
-                        painter = painterResource(id = R.drawable.ic_mail_3d),
-                        contentDescription = "Email Support",
-                        modifier = Modifier.size(24.dp)
+                Image(
+                    painter = painterResource(id = R.drawable.ic_mail_3d),
+                    contentDescription = "Email Support",
+                    modifier = Modifier.size(24.dp)
+                )
+                Spacer(modifier = Modifier.width(12.dp))
+                Column {
+                    Text(
+                        text = "Email Support",
+                        color = NordicColors.TextPrimary,
+                        fontSize = 14.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
-                    Column {
-                        Text(
-                            text = "Email Support",
-                            color = NordicColors.TextPrimary,
-                            fontSize = 14.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = "shellninja.sh@gmail.com",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 11.5.sp,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                    Text(
+                        text = "shellninja.sh@gmail.com",
+                        color = NordicColors.TextSecondary,
+                        fontSize = 11.5.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
@@ -2120,9 +2258,9 @@ private fun RestoreGateView(
     if (remSec > 0L) {
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            color = Color(0xFF1B1536),
+            color = ClayColors.WellBody,
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, Color(0xFF4C3B87))
+            border = BorderStroke(1.dp, NordicColors.HairlineBorder)
         ) {
             Row(
                 modifier = Modifier
@@ -2139,8 +2277,8 @@ private fun RestoreGateView(
                 Button(
                     onClick = onAbort,
                     colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFEF4444)),
-                    shape = RoundedCornerShape(8.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
+                    shape = RoundedCornerShape(50),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
                     modifier = Modifier.height(30.dp)
                 ) {
                     Text(
@@ -2158,8 +2296,8 @@ private fun RestoreGateView(
         Button(
             onClick = onReady,
             colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF10B981)),
-            shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(40.dp)
+            shape = RoundedCornerShape(50),
+            modifier = Modifier.fillMaxWidth().height(42.dp)
         ) {
             Text(
                 text = "Unlock Ready — Choose Backup File",
@@ -2200,19 +2338,17 @@ private fun BrowserWhitelistCard(
                     )
                 }
                 Spacer(modifier = Modifier.width(12.dp))
-                Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
                     Text(
                         text = "Approved Browsers",
                         color = NordicColors.TextPrimary,
                         fontSize = 15.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    Text(
-                        text = "Allow only approved browsers and automatically block proxy or unapproved browsers",
-                        color = NordicColors.TextSecondary,
-                        fontSize = 11.5.sp,
-                        lineHeight = 15.sp
-                    )
+                    InfoTooltipIcon(text = "Allow only approved browsers and automatically block proxy or unapproved browsers")
                 }
             }
             NordicSwitch(
@@ -2264,10 +2400,10 @@ private fun BrowserWhitelistCard(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(12.dp))
-                            .background(Color(0xFF140E29))
+                            .background(ClayColors.WellBody)
                             .border(
                                 1.dp,
-                                if (browser.isApproved) Color(0xFF31255A) else NordicColors.AlertMuted.copy(alpha = 0.45f),
+                                if (browser.isApproved) NordicColors.HairlineBorder else NordicColors.AlertMuted.copy(alpha = 0.45f),
                                 RoundedCornerShape(12.dp)
                             )
                             .clickable { onToggleBrowser(browser.packageName, !browser.isApproved) }
@@ -2286,7 +2422,7 @@ private fun BrowserWhitelistCard(
                                     checked = browser.isApproved,
                                     onCheckedChange = { checked -> onToggleBrowser(browser.packageName, checked) },
                                     colors = CheckboxDefaults.colors(
-                                        checkedColor = Color(0xFF8B5CF6),
+                                        checkedColor = Color(0xFF26658C),
                                         uncheckedColor = NordicColors.TextSecondary,
                                         checkmarkColor = Color.White
                                     )
@@ -2370,18 +2506,24 @@ private fun BackgroundSurvivalCard() {
                 Icon(
                     imageVector = CyberIcons.Battery,
                     contentDescription = null,
-                    tint = Color(0xFFA78BFA),
+                    tint = Color(0xFF54ACBF),
                     modifier = Modifier.size(20.dp)
                 )
-                Text(
-                    text = guidance.title,
-                    color = NordicColors.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f)
-                )
+                ) {
+                    Text(
+                        text = guidance.title,
+                        color = NordicColors.TextPrimary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    InfoTooltipIcon(text = "Prevent System Cleaners from Stopping Prachir. ${guidance.instruction}")
+                }
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
@@ -2408,17 +2550,10 @@ private fun BackgroundSurvivalCard() {
                 }
             }
 
-            Text(
-                text = "Prevent System Cleaners from Stopping Blocker. ${guidance.instruction}",
-                color = NordicColors.TextSecondary,
-                fontSize = 12.5.sp,
-                lineHeight = 18.sp
-            )
-
             Button(
                 onClick = { com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context) },
                 shape = RoundedCornerShape(10.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8B5CF6)),
+                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26658C)),
                 modifier = Modifier.fillMaxWidth().height(42.dp)
             ) {
                 Text(
@@ -2484,8 +2619,8 @@ private fun DeviceOwnerSetupCard(
                 ) {
                     ClayVectorIcon(
                         imageVector = CyberIcons.Shield,
-                        topColor = if (isDeviceOwner) ClayColors.EmeraldText else Color(0xFFA7EBF2),
-                        bottomColor = if (isDeviceOwner) Color(0xFF059669) else Color(0xFF26658C),
+                        topColor = if (isDeviceOwner) ClayColors.EmeraldText else if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF26658C),
+                        bottomColor = if (isDeviceOwner) Color(0xFF059669) else if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF023859),
                         modifier = Modifier.size(21.dp)
                     )
                 }
@@ -2543,7 +2678,7 @@ private fun DeviceOwnerSetupCard(
                         Icon(
                             imageVector = if (guideExpanded) CyberIcons.ExpandLess else CyberIcons.ExpandMore,
                             contentDescription = null,
-                            tint = Color(0xFFA78BFA),
+                            tint = Color(0xFF54ACBF),
                             modifier = Modifier.size(18.dp)
                         )
                     }
@@ -2582,7 +2717,7 @@ private fun DeviceOwnerSetupCard(
                             ) {
                                 Text(
                                     text = adbCmd,
-                                    color = Color(0xFFE7DEFF),
+                                    color = NordicColors.TextPrimary,
                                     fontSize = 12.sp,
                                     maxLines = 1,
                                     softWrap = false,
@@ -2635,7 +2770,7 @@ private fun DeviceOwnerSetupCard(
                                 Icon(
                                     imageVector = CyberIcons.Refresh,
                                     contentDescription = null,
-                                    tint = Color(0xFFC4B5FD),
+                                    tint = Color(0xFF54ACBF),
                                     modifier = Modifier.size(15.dp)
                                 )
                                 Spacer(modifier = Modifier.width(6.dp))
@@ -2733,7 +2868,7 @@ private fun DeviceOwnerSetupCard(
                             Icon(
                                 painter = painterResource(id = R.drawable.ic_keyboard_shield),
                                 contentDescription = null,
-                                tint = Color(0xFFC4B5FD),
+                                tint = Color(0xFF54ACBF),
                                 modifier = Modifier.size(16.dp)
                             )
                             Spacer(modifier = Modifier.width(8.dp))
@@ -2861,7 +2996,7 @@ private fun DebuggingTypingChallengeDialog(
     val countdownTone = when {
         isFailed || (startedElapsedMs > 0L && remSec <= 15L) -> Color(0xFFFC8181)
         startedElapsedMs > 0L && remSec <= 30L -> Color(0xFFF6AD55)
-        else -> Color(0xFF9F7AEA)
+        else -> Color(0xFF54ACBF)
     }
 
     val progressFraction by animateFloatAsState(
@@ -2876,12 +3011,12 @@ private fun DebuggingTypingChallengeDialog(
     val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
     val modalGradient = remember {
         Brush.linearGradient(
-            colors = listOf(Color(0xFF0C0718), Color(0xFF140B29), Color(0xFF0D081B))
+            colors = listOf(Color(0xFF011C40), Color(0xFF042E4D), Color(0xFF02233E))
         )
     }
     val modalSheen = remember {
         Brush.verticalGradient(
-            colors = listOf(Color(0x269D73FF), Color(0x0D6B3FD1), Color.Transparent)
+            colors = listOf(Color(0x2654ACBF), Color(0x0D26658C), Color.Transparent)
         )
     }
 
@@ -2952,15 +3087,13 @@ private fun DebuggingTypingChallengeDialog(
                         ClayIconTile(size = 44.dp, cornerRadius = 15.dp) {
                             ClayVectorIcon(
                                 painter = painterResource(id = R.drawable.ic_keyboard_shield),
-                                topColor = Color(0xFFF5F3FF),
-                                bottomColor = Color(0xFFA78BFA),
                                 modifier = Modifier.size(21.dp)
                             )
                         }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = "Debugging Unlock Challenge",
-                                color = Color(0xFFF8F6FF),
+                                color = NordicColors.TextPrimary,
                                 fontSize = 15.5.sp,
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
@@ -2968,7 +3101,7 @@ private fun DebuggingTypingChallengeDialog(
                             )
                             Text(
                                 text = "Type the exact paragraph before time runs out",
-                                color = Color(0xFFB4ABD4),
+                                color = NordicColors.TextSecondary,
                                 fontSize = 11.5.sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -2991,7 +3124,7 @@ private fun DebuggingTypingChallengeDialog(
                         }
                     }
 
-                    // Progress Strip: thin animated royal-purple bar + word counter
+                    // Progress Strip: thin animated Luna bar + word counter
                     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -3000,13 +3133,13 @@ private fun DebuggingTypingChallengeDialog(
                         ) {
                             Text(
                                 text = "Progress",
-                                color = Color(0xFFB4ABD4),
+                                color = NordicColors.TextSecondary,
                                 fontSize = 11.5.sp,
                                 fontWeight = FontWeight.Medium
                             )
                             Text(
                                 text = "${progress.matchedWordCount} / ${progress.totalWordCount} words",
-                                color = Color(0xFFE7DEFF),
+                                color = NordicColors.AccentPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum")
@@ -3017,7 +3150,7 @@ private fun DebuggingTypingChallengeDialog(
                                 .fillMaxWidth()
                                 .height(6.dp)
                                 .clip(RoundedCornerShape(3.dp))
-                                .background(Color(0x33B794F4))
+                                .background(ClayColors.WellBody)
                         ) {
                             Box(
                                 modifier = Modifier
@@ -3026,7 +3159,7 @@ private fun DebuggingTypingChallengeDialog(
                                     .clip(RoundedCornerShape(3.dp))
                                     .background(
                                         Brush.horizontalGradient(
-                                            colors = listOf(Color(0xFF7C4DFF), Color(0xFF5B32C7))
+                                            colors = listOf(Color(0xFF54ACBF), Color(0xFF26658C))
                                         )
                                     )
                             )
@@ -3039,14 +3172,16 @@ private fun DebuggingTypingChallengeDialog(
                             .fillMaxWidth()
                             .wrapContentHeight()
                             .clip(RoundedCornerShape(14.dp))
-                            .background(Color(0xCC110924))
-                            .border(1.dp, Color(0x33B794F4), RoundedCornerShape(14.dp))
+                            .background(ClayColors.WellBody)
+                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(14.dp))
                             .padding(14.dp)
                     ) {
-                        val completedAccent = Color(0xFFB89BFF).copy(alpha = 0.58f)
-                        val upcomingMuted = Color.White.copy(alpha = 0.42f)
-                        val errorRed = Color(0xFFFF5A6E)
-                        val focusBg = Color(0x2E7C4DFF)
+                        val isDarkChallenge = com.blocker.ui.theme.BlockerThemeState.isDark
+                        val completedAccent = if (isDarkChallenge) Color(0xFFA7EBF2).copy(alpha = 0.65f) else Color(0xFF1B5478)
+                        val upcomingMuted = if (isDarkChallenge) Color.White.copy(alpha = 0.45f) else Color(0xFF3F6A7E)
+                        val errorRed = NordicColors.AlertDanger
+                        val focusBg = if (isDarkChallenge) Color(0x3D26658C) else Color(0xFFBAE6FD)
+                        val activeOkColor = if (isDarkChallenge) Color.White else Color(0xFF011C40)
 
                         val annotatedParagraph = remember(challenge, progress) {
                             buildAnnotatedString {
@@ -3065,7 +3200,7 @@ private fun DebuggingTypingChallengeDialog(
                                         val charStates = wordState.charStates
                                         w.forEachIndexed { charIdx, ch ->
                                             val cs = charStates.getOrElse(charIdx) { TypingChallengeEngine.CharRenderState.ACTIVE_UNTYPED }
-                                            val chColor = if (cs == TypingChallengeEngine.CharRenderState.ACTIVE_MISTYPED) errorRed else Color.White
+                                            val chColor = if (cs == TypingChallengeEngine.CharRenderState.ACTIVE_MISTYPED) errorRed else activeOkColor
                                             withStyle(
                                                 SpanStyle(
                                                     color = chColor,
@@ -3150,18 +3285,18 @@ private fun DebuggingTypingChallengeDialog(
                             )
                             Text(
                                 text = "Challenge Failed — Time Expired",
-                                color = Color(0xFFF8F6FF),
+                                color = NordicColors.TextPrimary,
                                 fontSize = 12.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
 
-                    // Typing Input Field (dark translucent recessed surface, 14dp corners, glowing purple border)
+                    // Typing Input Field (recessed surface, 14dp corners, Luna focus border)
                     val fieldBorderColor = when {
-                        pasteWarning || isFailed -> Color(0xFFFF6B8B)
-                        isInputFocused -> Color(0xFF7C4DFF)
-                        else -> Color(0x33B794F4)
+                        pasteWarning || isFailed -> NordicColors.AlertDanger
+                        isInputFocused -> NordicColors.AccentPrimary
+                        else -> NordicColors.HairlineBorder
                     }
                     CompositionLocalProvider(LocalTextToolbar provides EmptyTextToolbar) {
                         OutlinedTextField(
@@ -3187,7 +3322,7 @@ private fun DebuggingTypingChallengeDialog(
                             placeholder = {
                                 Text(
                                     text = "Type the exact words above...",
-                                    color = Color(0xFF9E93C2),
+                                    color = NordicColors.TextMuted,
                                     fontSize = 13.5.sp
                                 )
                             },
@@ -3204,22 +3339,22 @@ private fun DebuggingTypingChallengeDialog(
                                     if (isInputFocused) {
                                         Modifier.border(
                                             width = 1.5.dp,
-                                            color = Color(0x667C4DFF),
+                                            color = NordicColors.AccentPrimary.copy(alpha = 0.55f),
                                             shape = RoundedCornerShape(14.dp)
                                         )
                                     } else Modifier
                                 ),
                             colors = OutlinedTextFieldDefaults.colors(
-                                focusedContainerColor = Color(0xB80A0516),
-                                unfocusedContainerColor = Color(0xB80A0516),
-                                disabledContainerColor = Color(0x880A0516),
+                                focusedContainerColor = ClayColors.WellBody,
+                                unfocusedContainerColor = ClayColors.WellBody,
+                                disabledContainerColor = ClayColors.WellBody.copy(alpha = 0.65f),
                                 focusedBorderColor = fieldBorderColor,
                                 unfocusedBorderColor = fieldBorderColor,
-                                disabledBorderColor = Color(0x4DFC8181),
-                                focusedTextColor = Color(0xFFFFFFFF),
-                                unfocusedTextColor = Color(0xFFFFFFFF),
-                                disabledTextColor = Color(0xFFB4ABD4),
-                                cursorColor = Color(0xFF7C4DFF)
+                                disabledBorderColor = Color(0x4DEF4444),
+                                focusedTextColor = NordicColors.TextPrimary,
+                                unfocusedTextColor = NordicColors.TextPrimary,
+                                disabledTextColor = NordicColors.TextMuted,
+                                cursorColor = NordicColors.AccentPrimary
                             )
                         )
                     }

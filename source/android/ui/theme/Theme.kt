@@ -13,33 +13,33 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
 private val DarkColorScheme = darkColorScheme(
-    primary = NordicColors.AccentPrimary,
-    onPrimary = NordicColors.OnAccentPrimary,
-    secondary = NordicColors.AccentSecondary,
+    primary = Color(0xFF26658C),
+    onPrimary = Color(0xFFFFFFFF),
+    secondary = Color(0xFF54ACBF),
     onSecondary = Color(0xFF011C40),
-    tertiary = Color(0xFF5CE0B8),
+    tertiary = Color(0xFF10B981),
     background = Color(0xFF011C40),
     onBackground = Color(0xFFF0F9FC),
-    surface = Color(0xFF023859),
+    surface = Color(0xFF042E4D),
     onSurface = Color(0xFFF0F9FC),
-    surfaceVariant = Color(0xFF0A486E),
-    onSurfaceVariant = Color(0xFF9AC6D4),
+    surfaceVariant = Color(0xFF02233E),
+    onSurfaceVariant = Color(0xFF8DB8CC),
     outline = Color(0xFFA7EBF2).copy(alpha = 0.12f)
 )
 
 private val LightColorScheme = lightColorScheme(
-    primary = NordicColors.AccentPrimary,
-    onPrimary = NordicColors.OnAccentPrimary,
-    secondary = NordicColors.AccentSecondary,
-    onSecondary = Color(0xFF011C40),
+    primary = Color(0xFF1B5478),
+    onPrimary = Color(0xFFFFFFFF),
+    secondary = Color(0xFF26658C),
+    onSecondary = Color(0xFFFFFFFF),
     tertiary = Color(0xFF059669),
-    background = Color(0xFFEEF7FA),
+    background = Color(0xFFE4F2F6),
     onBackground = Color(0xFF011C40),
-    surface = Color(0xFFFFFFFF),
+    surface = Color(0xFFF4FBFD),
     onSurface = Color(0xFF011C40),
-    surfaceVariant = Color(0xFFF0F9FC),
-    onSurfaceVariant = Color(0xFF2B5B73),
-    outline = Color(0xFF54ACBF).copy(alpha = 0.30f)
+    surfaceVariant = Color(0xFFD4EBF2),
+    onSurfaceVariant = Color(0xFF3F6A7E),
+    outline = Color(0xFF023859).copy(alpha = 0.16f)
 )
 
 @Composable
@@ -51,13 +51,16 @@ fun BlockerTheme(
     val view = LocalView.current
     if (!view.isInEditMode) {
         SideEffect {
-            val window = (view.context as? Activity)?.window
-            if (window != null) {
-                window.statusBarColor = Color.Transparent.toArgb()
-                window.navigationBarColor = Color.Transparent.toArgb()
-                val controller = WindowCompat.getInsetsController(window, view)
-                controller.isAppearanceLightStatusBars = !darkTheme
-                controller.isAppearanceLightNavigationBars = !darkTheme
+            val activity = view.context as? Activity
+            val window = activity?.window
+            if (activity != null && !activity.isFinishing && !activity.isDestroyed && window != null) {
+                runCatching {
+                    window.statusBarColor = Color.Transparent.toArgb()
+                    window.navigationBarColor = Color.Transparent.toArgb()
+                    val controller = WindowCompat.getInsetsController(window, view)
+                    controller.isAppearanceLightStatusBars = !darkTheme
+                    controller.isAppearanceLightNavigationBars = !darkTheme
+                }
             }
         }
     }

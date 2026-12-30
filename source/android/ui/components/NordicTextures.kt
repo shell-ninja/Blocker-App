@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -67,15 +68,17 @@ fun RoyalObsidianBackground(
 ) {
     val isDark = BlockerThemeState.isDark
     val bgColor = ClayColors.CanvasBg
+    val bgEnd = ClayColors.CanvasBgEnd
     Box(
         modifier = modifier
             .fillMaxSize()
             .drawWithCache {
                 val maxDim = maxOf(size.width, size.height).coerceAtLeast(1f)
+                val bgGradient = Brush.verticalGradient(listOf(bgColor, bgEnd))
                 val topLeftAura = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0f to Color(0xFF54ACBF).copy(alpha = if (isDark) 0.14f else 0.08f),
-                        0.45f to Color(0xFF26658C).copy(alpha = if (isDark) 0.06f else 0.03f),
+                        0f to Color(0xFF54ACBF).copy(alpha = if (isDark) 0.14f else 0.06f),
+                        0.45f to Color(0xFF26658C).copy(alpha = if (isDark) 0.06f else 0.025f),
                         1f to Color.Transparent
                     ),
                     center = Offset(size.width * 0.14f, size.height * 0.06f),
@@ -83,15 +86,15 @@ fun RoyalObsidianBackground(
                 )
                 val bottomRightAura = Brush.radialGradient(
                     colorStops = arrayOf(
-                        0f to Color(0xFFA7EBF2).copy(alpha = if (isDark) 0.07f else 0.04f),
-                        0.45f to Color(0xFF023859).copy(alpha = if (isDark) 0.08f else 0.025f),
+                        0f to Color(0xFFA7EBF2).copy(alpha = if (isDark) 0.07f else 0.03f),
+                        0.45f to Color(0xFF023859).copy(alpha = if (isDark) 0.08f else 0.02f),
                         1f to Color.Transparent
                     ),
                     center = Offset(size.width * 0.88f, size.height * 0.84f),
                     radius = maxDim * 0.54f
                 )
                 onDrawBehind {
-                    drawRect(bgColor)
+                    drawRect(bgGradient)
                     drawRect(topLeftAura)
                     drawRect(bottomRightAura)
                 }
@@ -142,9 +145,9 @@ fun NordicFoliageHeroCard(
             .clip(cardShape)
             .background(bodyGradient)
             .drawWithCache {
-                val crestColorLayer1 = Color(0xFF4C3596).copy(alpha = 0.48f)
-                val crestColorLayer2 = Color(0xFF6D28D9).copy(alpha = 0.48f)
-                val stemColor = Color(0xFF8B5CF6).copy(alpha = 0.40f)
+                val crestColorLayer1 = Color(0xFF0A4A6E).copy(alpha = 0.48f)
+                val crestColorLayer2 = Color(0xFF26658C).copy(alpha = 0.48f)
+                val stemColor = Color(0xFF54ACBF).copy(alpha = 0.40f)
 
                 val w = size.width
                 val h = size.height

@@ -70,7 +70,7 @@ fun GlassModalBottomSheet(
                         .width(42.dp)
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0x66B89BFF))
+                        .background(Color(0x6654ACBF))
                 )
             }
             content()

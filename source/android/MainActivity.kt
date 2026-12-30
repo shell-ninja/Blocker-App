@@ -8,15 +8,44 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Surface
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.isSpecified
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInWindow
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.zIndex
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
+import androidx.core.view.drawToBitmap
+import kotlinx.coroutines.launch
+import kotlin.math.hypot
+import kotlin.math.roundToInt
 import com.blocker.data.BlockerRepository
 import com.blocker.ui.BlockerAppRoot
 import com.blocker.ui.components.RoyalObsidianBackground
@@ -143,6 +172,8 @@ object PermissionFlowTracker {
     }
 }
 
+val LocalThemeRevealController = staticCompositionLocalOf<((Offset) -> Unit)?> { null }
+
 class MainActivity : ComponentActivity() {
 
     companion object {
@@ -172,26 +203,27 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val initialThemeMode = BlockerStore.appThemeMode(this)
-        BlockerStore.applyNightMode(this)
+        val initialThemeMode = runCatching { BlockerStore.appThemeMode(this) }.getOrDefault(BlockerStore.THEME_SYSTEM)
         val initialDark = when (initialThemeMode) {
             BlockerStore.THEME_DARK -> true
             BlockerStore.THEME_LIGHT -> false
             else -> (resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
                 android.content.res.Configuration.UI_MODE_NIGHT_YES
         }
-        enableEdgeToEdge(
-            statusBarStyle = if (initialDark) {
-                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-            },
-            navigationBarStyle = if (initialDark) {
-                SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-            } else {
-                SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-            }
-        )
+        runCatching {
+            enableEdgeToEdge(
+                statusBarStyle = if (initialDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                },
+                navigationBarStyle = if (initialDark) {
+                    SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
+                }
+            )
+        }
         super.onCreate(savedInstanceState)
         enforceRecentsExclusion()
         WindowCompat.setDecorFitsSystemWindows(window, false)
@@ -207,6 +239,7 @@ class MainActivity : ComponentActivity() {
         repo = BlockerRepository(this)
 
         setContent {
+            val hostView = LocalView.current
             val themeMode by repo.appThemeMode.collectAsState()
             val systemDark = isSystemInDarkTheme()
             val useDark = when (themeMode) {
@@ -214,28 +247,179 @@ class MainActivity : ComponentActivity() {
                 BlockerStore.THEME_LIGHT -> false
                 else -> systemDark
             }
-            DisposableEffect(useDark) {
-                enableEdgeToEdge(
-                    statusBarStyle = if (useDark) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    },
-                    navigationBarStyle = if (useDark) {
-                        SystemBarStyle.dark(android.graphics.Color.TRANSPARENT)
-                    } else {
-                        SystemBarStyle.light(android.graphics.Color.TRANSPARENT, android.graphics.Color.TRANSPARENT)
-                    }
-                )
-                onDispose {}
+            val revealScope = rememberCoroutineScope()
+            var rootTopLeftInWindow by remember { mutableStateOf(Offset.Zero) }
+            var rootOverlayWidthPx by remember { mutableStateOf(0f) }
+            var rootOverlayHeightPx by remember { mutableStateOf(0f) }
+            var isThemeTransitioning by remember { mutableStateOf(false) }
+            var frozenOldBitmap by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
+            val frozenImageBitmap = remember(frozenOldBitmap) {
+                frozenOldBitmap?.takeUnless { it.isRecycled }?.asImageBitmap()
             }
-            BlockerTheme(darkTheme = useDark) {
-                RoyalObsidianBackground(modifier = Modifier.fillMaxSize()) {
-                    Surface(
-                        modifier = Modifier.fillMaxSize(),
-                        color = Color.Transparent
-                    ) {
-                        BlockerAppRoot(repo = repo)
+            var revealCenter by remember { mutableStateOf(Offset.Zero) }
+            val revealRadius = remember { Animatable(0f) }
+
+            DisposableEffect(Unit) {
+                onDispose {
+                    val bmp = frozenOldBitmap
+                    frozenOldBitmap = null
+                    if (bmp != null && !bmp.isRecycled) {
+                        bmp.recycle()
+                    }
+                }
+            }
+
+            val triggerThemeReveal: (Offset) -> Unit = { toggleCenterInWindow ->
+                if (!isThemeTransitioning) {
+                    val nextMode = if (useDark) BlockerStore.THEME_LIGHT else BlockerStore.THEME_DARK
+                    val animatorsEnabled = runCatching {
+                        android.animation.ValueAnimator.areAnimatorsEnabled() &&
+                            android.provider.Settings.Global.getFloat(
+                                contentResolver,
+                                android.provider.Settings.Global.ANIMATOR_DURATION_SCALE,
+                                1f
+                            ) > 0f
+                    }.getOrDefault(true)
+
+                    if (!animatorsEnabled) {
+                        repo.setAppThemeMode(nextMode)
+                    } else {
+                        isThemeTransitioning = true
+                        revealScope.launch {
+                            var captured: android.graphics.Bitmap? = null
+                            try {
+                                captured = runCatching {
+                                    val decor = this@MainActivity.window?.decorView
+                                    if (decor != null &&
+                                        decor.width > 0 &&
+                                        decor.height > 0 &&
+                                        ViewCompat.isLaidOut(decor)
+                                    ) {
+                                        decor.drawToBitmap(android.graphics.Bitmap.Config.ARGB_8888)
+                                    } else {
+                                        null
+                                    }
+                                }.getOrNull()
+
+                                val widthPx = rootOverlayWidthPx
+                                    .takeIf { it > 0f }
+                                    ?: hostView.width.takeIf { it > 0 }?.toFloat()
+                                    ?: (captured?.width ?: 1).toFloat()
+                                val heightPx = rootOverlayHeightPx
+                                    .takeIf { it > 0f }
+                                    ?: hostView.height.takeIf { it > 0 }?.toFloat()
+                                    ?: (captured?.height ?: 1).toFloat()
+
+                                val origin = if (toggleCenterInWindow.isSpecified && toggleCenterInWindow != Offset.Zero) {
+                                    Offset(
+                                        x = (toggleCenterInWindow.x - rootTopLeftInWindow.x).coerceIn(0f, widthPx),
+                                        y = (toggleCenterInWindow.y - rootTopLeftInWindow.y).coerceIn(0f, heightPx)
+                                    )
+                                } else {
+                                    val densityPx = resources.displayMetrics.density
+                                    Offset(
+                                        x = (widthPx - 66f * densityPx).coerceIn(0f, widthPx),
+                                        y = (56f * densityPx).coerceIn(0f, heightPx)
+                                    )
+                                }
+                                revealCenter = origin
+                                revealRadius.snapTo(0f)
+
+                                if (captured != null && !captured.isRecycled) {
+                                    frozenOldBitmap = captured
+                                    // Commit frame showing the frozen old-theme snapshot first
+                                    withFrameNanos { }
+                                    // Flip persisted theme underneath while snapshot covers screen
+                                    repo.setAppThemeMode(nextMode)
+                                    // Wait one frame for the new theme & toggle slide to compose behind snapshot
+                                    withFrameNanos { }
+
+                                    val maxR = hypot(
+                                        maxOf(origin.x, widthPx - origin.x),
+                                        maxOf(origin.y, heightPx - origin.y)
+                                    )
+                                    revealRadius.animateTo(
+                                        targetValue = maxR.coerceAtLeast(1f),
+                                        animationSpec = tween(
+                                            durationMillis = 1000,
+                                            easing = FastOutSlowInEasing
+                                        )
+                                    )
+                                } else {
+                                    repo.setAppThemeMode(nextMode)
+                                }
+                            } catch (_: Throwable) {
+                                repo.setAppThemeMode(nextMode)
+                            } finally {
+                                val old = frozenOldBitmap
+                                frozenOldBitmap = null
+                                if (old != null && !old.isRecycled) {
+                                    old.recycle()
+                                }
+                                if (captured != null && captured !== old && !captured.isRecycled) {
+                                    captured.recycle()
+                                }
+                                revealRadius.snapTo(0f)
+                                isThemeTransitioning = false
+                            }
+                        }
+                    }
+                }
+            }
+
+            CompositionLocalProvider(LocalThemeRevealController provides triggerThemeReveal) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .onGloballyPositioned { coords ->
+                            rootTopLeftInWindow = coords.positionInWindow()
+                            rootOverlayWidthPx = coords.size.width.toFloat()
+                            rootOverlayHeightPx = coords.size.height.toFloat()
+                        }
+                ) {
+                    BlockerTheme(darkTheme = useDark) {
+                        RoyalObsidianBackground(modifier = Modifier.fillMaxSize()) {
+                            Surface(
+                                modifier = Modifier.fillMaxSize(),
+                                color = Color.Transparent
+                            ) {
+                                BlockerAppRoot(repo = repo)
+                            }
+                        }
+                    }
+
+                    val frozenImg = frozenImageBitmap
+                    if (frozenImg != null) {
+                        Canvas(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .zIndex(1000f)
+                                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        ) {
+                            val dstW = size.width.roundToInt().coerceAtLeast(1)
+                            val dstH = size.height.roundToInt().coerceAtLeast(1)
+                            val srcX = rootTopLeftInWindow.x.roundToInt()
+                                .coerceIn(0, (frozenImg.width - 1).coerceAtLeast(0))
+                            val srcY = rootTopLeftInWindow.y.roundToInt()
+                                .coerceIn(0, (frozenImg.height - 1).coerceAtLeast(0))
+                            val availW = (frozenImg.width - srcX).coerceAtLeast(1)
+                            val availH = (frozenImg.height - srcY).coerceAtLeast(1)
+                            drawImage(
+                                image = frozenImg,
+                                srcOffset = IntOffset(srcX, srcY),
+                                srcSize = IntSize(dstW.coerceAtMost(availW), dstH.coerceAtMost(availH)),
+                                dstSize = IntSize(dstW, dstH)
+                            )
+                            val r = revealRadius.value
+                            if (r > 0f) {
+                                drawCircle(
+                                    color = Color.Black,
+                                    radius = r,
+                                    center = revealCenter,
+                                    blendMode = BlendMode.Clear
+                                )
+                            }
+                        }
                     }
                 }
             }

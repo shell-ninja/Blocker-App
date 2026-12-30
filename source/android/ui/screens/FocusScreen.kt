@@ -314,12 +314,7 @@ fun FocusScreen(
             .background(Color.Transparent)
     ) {
         // 3D Recessed Segmented Switcher (Focus Mode vs Study Mode vs Prayer)
-        val activeKeycapBrush = remember {
-            Brush.verticalGradient(
-                listOf(Color(0xFF8B5CF6), Color(0xFF6D28D9))
-            )
-        }
-        val clayButtonBrush = remember {
+        val clayButtonBrush = remember(com.blocker.ui.theme.BlockerThemeState.isDark) {
             Brush.linearGradient(listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight))
         }
 
@@ -527,6 +522,52 @@ fun FocusScreen(
                 contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = 110.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Top Notification Access prompt ONLY when not granted (right below Focus/Study/Prayer selector)
+                if (!focus.hasNotificationAccess) {
+                    item(key = "notif_access_top_prompt") {
+                        NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    modifier = Modifier.weight(1f)
+                                ) {
+                                    Icon(
+                                        imageVector = CyberIcons.NotificationsOff,
+                                        contentDescription = null,
+                                        tint = NordicColors.WarningStatus,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                    Text(
+                                        text = "Notification Suppressor",
+                                        color = NordicColors.TextPrimary,
+                                        fontSize = 14.5.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                    InfoTooltipIcon(text = "Silence blocked app notifications during Focus, Study & Prayer. Calls, alarms, SMS & Prachir stay active.")
+                                }
+                                StatusPillBadge(
+                                    label = "Permission Required",
+                                    tone = BadgeTone.DANGER,
+                                    small = true
+                                )
+                            }
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Btn(
+                                label = "Grant Notification Access",
+                                icon = CyberIcons.ShieldCheck,
+                                onClick = { repo.requestNotificationAccess(context, returnRoute = "focus") },
+                                kind = BtnKind.PRIMARY,
+                                modifier = Modifier.fillMaxWidth()
+                            )
+                        }
+                    }
+                }
+
                 // ----------------------------------------------------
                 // Section 1: Focus Session Status & Live Timer Card
                 // ----------------------------------------------------
@@ -619,7 +660,7 @@ fun FocusScreen(
                                     .background(NordicColors.CardSurfaceHero.copy(alpha = 0.65f))
                                     .border(
                                         width = 1.dp,
-                                        color = if (selectedManualDurationMin == -1) Color(0xFF4C3B87) else NordicColors.HairlineBorder,
+                                        color = if (selectedManualDurationMin == -1) NordicColors.AccentPrimary else NordicColors.HairlineBorder,
                                         shape = RoundedCornerShape(14.dp)
                                     )
                                     .padding(10.dp),
@@ -679,10 +720,10 @@ fun FocusScreen(
                                             ),
                                             shape = RoundedCornerShape(12.dp),
                                             colors = OutlinedTextFieldDefaults.colors(
-                                                focusedContainerColor = Color(0xFF1B1536),
-                                                unfocusedContainerColor = Color(0xFF1B1536),
+                                                focusedContainerColor = ClayColors.WellBody,
+                                                unfocusedContainerColor = ClayColors.WellBody,
                                                 focusedBorderColor = NordicColors.AccentPrimary,
-                                                unfocusedBorderColor = Color(0xFF4C3B87),
+                                                unfocusedBorderColor = NordicColors.HairlineBorder,
                                                 focusedTextColor = NordicColors.TextPrimary,
                                                 unfocusedTextColor = NordicColors.TextPrimary,
                                                 focusedLabelColor = NordicColors.AccentSecondary,
@@ -709,8 +750,8 @@ fun FocusScreen(
                                                     .weight(1f)
                                                     .height(30.dp)
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color(0xFF1B1536))
-                                                    .border(1.dp, Color(0xFF4C3B87), RoundedCornerShape(8.dp))
+                                                    .background(ClayColors.WellBody)
+                                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
                                                     .clickable {
                                                         val next = (customHoursVal - 1).coerceIn(0, 23)
                                                         customHoursText = next.toString()
@@ -726,8 +767,8 @@ fun FocusScreen(
                                                     .weight(1f)
                                                     .height(30.dp)
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color(0xFF1B1536))
-                                                    .border(1.dp, Color(0xFF4C3B87), RoundedCornerShape(8.dp))
+                                                    .background(ClayColors.WellBody)
+                                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
                                                     .clickable {
                                                         val next = (customHoursVal + 1).coerceIn(0, 23)
                                                         customHoursText = next.toString()
@@ -767,10 +808,10 @@ fun FocusScreen(
                                             ),
                                             shape = RoundedCornerShape(12.dp),
                                             colors = OutlinedTextFieldDefaults.colors(
-                                                focusedContainerColor = Color(0xFF1B1536),
-                                                unfocusedContainerColor = Color(0xFF1B1536),
+                                                focusedContainerColor = ClayColors.WellBody,
+                                                unfocusedContainerColor = ClayColors.WellBody,
                                                 focusedBorderColor = NordicColors.AccentPrimary,
-                                                unfocusedBorderColor = Color(0xFF4C3B87),
+                                                unfocusedBorderColor = NordicColors.HairlineBorder,
                                                 focusedTextColor = NordicColors.TextPrimary,
                                                 unfocusedTextColor = NordicColors.TextPrimary,
                                                 focusedLabelColor = NordicColors.AccentSecondary,
@@ -797,8 +838,8 @@ fun FocusScreen(
                                                     .weight(1f)
                                                     .height(30.dp)
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color(0xFF1B1536))
-                                                    .border(1.dp, Color(0xFF4C3B87), RoundedCornerShape(8.dp))
+                                                    .background(ClayColors.WellBody)
+                                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
                                                     .clickable {
                                                         val rawMin = customMinutesVal - 5
                                                         val nextMin = if (customHoursVal == 0) rawMin.coerceAtLeast(1) else rawMin.coerceIn(0, 59)
@@ -814,8 +855,8 @@ fun FocusScreen(
                                                     .weight(1f)
                                                     .height(30.dp)
                                                     .clip(RoundedCornerShape(8.dp))
-                                                    .background(Color(0xFF1B1536))
-                                                    .border(1.dp, Color(0xFF4C3B87), RoundedCornerShape(8.dp))
+                                                    .background(ClayColors.WellBody)
+                                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
                                                     .clickable {
                                                         val nextMin = (customMinutesVal + 5).coerceIn(0, 59)
                                                         customMinutesText = nextMin.toString()
@@ -867,17 +908,23 @@ fun FocusScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Text(
-                                text = "DAILY SCHEDULES",
-                                color = NordicColors.TextPrimary,
-                                fontSize = 15.sp,
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 0.5.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis,
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 modifier = Modifier.weight(1f).padding(end = 10.dp)
-                            )
+                            ) {
+                                Text(
+                                    text = "DAILY SCHEDULES",
+                                    color = NordicColors.TextPrimary,
+                                    fontSize = 15.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    letterSpacing = 0.5.sp,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                InfoTooltipIcon(text = "Automate recurring focus windows with custom allowed apps")
+                            }
                             Btn(
                                 label = "New Schedule",
                                 icon = CyberIcons.Plus,
@@ -894,14 +941,6 @@ fun FocusScreen(
                                 kind = BtnKind.PRIMARY
                             )
                         }
-
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Automate recurring focus windows with custom allowed apps",
-                            color = NordicColors.TextSecondary,
-                            fontSize = 12.sp,
-                            modifier = Modifier.fillMaxWidth()
-                        )
 
                         if (focus.schedules.isEmpty()) {
                             Spacer(modifier = Modifier.height(12.dp))
@@ -1232,25 +1271,26 @@ fun FocusScreen(
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
-                                Column {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
                                     Text(
                                         text = "Notification Suppressor",
                                         color = NordicColors.TextPrimary,
                                         fontSize = 15.sp,
                                         fontWeight = FontWeight.Bold
                                     )
-                                    Text(
-                                        text = "Calls, alarms, SMS & Prachir stay active",
-                                        color = NordicColors.TextSecondary,
-                                        fontSize = 11.sp
-                                    )
+                                    InfoTooltipIcon(text = "Silence blocked app notifications during Focus, Study & Prayer. Calls, alarms, SMS & Prachir stay active.")
                                 }
                             }
-                            StatusPillBadge(
-                                label = if (focus.hasNotificationAccess) "Granted" else "Permission Required",
-                                tone = if (focus.hasNotificationAccess) BadgeTone.OK else BadgeTone.DANGER,
-                                small = true
-                            )
+                            if (focus.hasNotificationAccess) {
+                                StatusPillBadge(
+                                    label = "Granted",
+                                    tone = BadgeTone.OK,
+                                    small = true
+                                )
+                            }
                         }
 
                         Spacer(modifier = Modifier.height(12.dp))
@@ -1261,7 +1301,7 @@ fun FocusScreen(
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = "Silence blocked app notifications during Focus, Study & Prayer",
+                                text = "Silence notifications in Focus",
                                 color = NordicColors.TextPrimary,
                                 fontSize = 13.sp,
                                 modifier = Modifier.weight(1f).padding(end = 10.dp)
@@ -1275,16 +1315,6 @@ fun FocusScreen(
                                         repo.setSuppressNotificationsInFocus(enable)
                                     }
                                 }
-                            )
-                        }
-
-                        if (!focus.hasNotificationAccess) {
-                            Spacer(modifier = Modifier.height(12.dp))
-                            Btn(
-                                label = "Grant Notification Access",
-                                icon = CyberIcons.ShieldCheck,
-                                onClick = { repo.requestNotificationAccess(context, returnRoute = "focus") },
-                                kind = BtnKind.PRIMARY
                             )
                         }
 

@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import com.blocker.ui.components.ClayColors
+import com.blocker.ui.theme.NordicColors
 import com.blocker.MainActivity
 import com.blocker.PermissionFlowTracker
 import com.blocker.R
@@ -114,7 +116,7 @@ fun OnboardingScreen(
             modifier = Modifier
                 .size(54.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(Color(0xFF1B1536)),
+                .background(ClayColors.WellBody),
             contentAlignment = Alignment.Center
         ) {
             Image(
@@ -132,29 +134,29 @@ fun OnboardingScreen(
             text = "System Permissions",
             fontSize = 22.sp,
             fontWeight = FontWeight.Bold,
-            color = Color(0xFFF5F3FF),
+            color = NordicColors.TextPrimary,
             textAlign = TextAlign.Center
         )
 
         Text(
             text = "Grant the permissions below so Prachir can enforce focus, silence distractions, and prevent tampering.",
             fontSize = 13.sp,
-            color = Color(0xFF9E94C4),
+            color = NordicColors.TextSecondary,
             textAlign = TextAlign.Center,
             modifier = Modifier.padding(horizontal = 8.dp)
         )
 
         Surface(
-            color = Color(0xFF1B1536),
+            color = ClayColors.WellBody,
             shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.dp, Color(0xFF4C3B87))
+            border = BorderStroke(1.dp, NordicColors.HairlineBorder)
         ) {
             Text(
                 text = "$grantedCount of $totalCount Granted",
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp),
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
-                color = if (grantedCount == totalCount) Color(0xFF34D399) else Color(0xFFA78BFA),
+                color = if (grantedCount == totalCount) NordicColors.SuccessMuted else Color(0xFF54ACBF),
                 maxLines = 1,
                 softWrap = false
             )
@@ -166,9 +168,9 @@ fun OnboardingScreen(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(14.dp))
                 .clickable { showPermissionGuideSheet = true },
-            color = Color(0xFF16102B),
+            color = ClayColors.CardBody,
             shape = RoundedCornerShape(14.dp),
-            border = BorderStroke(1.dp, Color(0xFF5B44A3).copy(alpha = 0.7f))
+            border = BorderStroke(1.dp, NordicColors.ActiveBorder)
         ) {
             Row(
                 modifier = Modifier
@@ -181,13 +183,13 @@ fun OnboardingScreen(
                     modifier = Modifier
                         .size(36.dp)
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF8B5CF6).copy(alpha = 0.18f)),
+                        .background(Color(0xFF26658C).copy(alpha = 0.24f)),
                     contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         painter = painterResource(id = R.drawable.ic_shield_info),
                         contentDescription = null,
-                        tint = Color(0xFFC4B5FD),
+                        tint = Color(0xFFA7EBF2),
                         modifier = Modifier.size(20.dp)
                     )
                 }
@@ -196,14 +198,14 @@ fun OnboardingScreen(
                         text = "Why are these permissions needed?",
                         fontSize = 13.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFF5F3FF),
+                        color = NordicColors.TextPrimary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
                         text = "100% offline • Zero data collected • Never leaves your device",
                         fontSize = 11.5.sp,
-                        color = Color(0xFFA59BC8),
+                        color = NordicColors.TextSecondary,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -211,7 +213,7 @@ fun OnboardingScreen(
                 Icon(
                     imageVector = CyberIcons.ChevronRight,
                     contentDescription = "Open guide",
-                    tint = Color(0xFFA78BFA),
+                    tint = Color(0xFF54ACBF),
                     modifier = Modifier.size(18.dp)
                 )
             }
@@ -315,7 +317,7 @@ fun OnboardingScreen(
                         text = "10-Minute Filtering Pause (Optional)",
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
-                        color = Color(0xFFF5F3FF),
+                        color = NordicColors.TextPrimary,
                         maxLines = 1,
                         softWrap = false,
                         overflow = TextOverflow.Ellipsis
@@ -324,7 +326,7 @@ fun OnboardingScreen(
                         text = "Temporarily pauses website, keyword, and app filtering for 10 minutes. Accessibility Service and uninstall protection remain active.",
                         fontSize = 12.sp,
                         lineHeight = 16.sp,
-                        color = Color(0xFF9E94C4)
+                        color = NordicColors.TextSecondary
                     )
                 }
                 NordicSwitch(
@@ -381,13 +383,13 @@ fun OnboardingScreen(
                         modifier = Modifier
                             .size(36.dp)
                             .clip(RoundedCornerShape(10.dp))
-                            .background(Color(0xFF8B5CF6).copy(alpha = 0.2f)),
+                            .background(Color(0xFF26658C).copy(alpha = 0.24f)),
                         contentAlignment = Alignment.Center
                     ) {
                         Icon(
                             painter = painterResource(id = R.drawable.ic_shield_info),
                             contentDescription = null,
-                            tint = Color(0xFFC4B5FD),
+                            tint = Color(0xFFA7EBF2),
                             modifier = Modifier.size(20.dp)
                         )
                     }
@@ -396,12 +398,12 @@ fun OnboardingScreen(
                             text = "Privacy & Permission Guide",
                             fontSize = 18.sp,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFFF5F3FF)
+                            color = NordicColors.TextPrimary
                         )
                         Text(
                             text = "Every permission is strictly on-device and transparent",
                             fontSize = 12.sp,
-                            color = Color(0xFFA59BC8)
+                            color = NordicColors.TextSecondary
                         )
                     }
                 }
@@ -483,8 +485,8 @@ private fun PermissionGuideItemCard(
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(14.dp),
-        color = Color(0xFF151029),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.08f))
+        color = ClayColors.WellBody,
+        border = BorderStroke(1.dp, NordicColors.HairlineBorder)
     ) {
         Column(
             modifier = Modifier.fillMaxWidth().padding(13.dp),
@@ -497,27 +499,27 @@ private fun PermissionGuideItemCard(
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    tint = Color(0xFFA78BFA),
+                    tint = Color(0xFF54ACBF),
                     modifier = Modifier.size(18.dp)
                 )
                 Text(
                     text = title,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    color = Color(0xFFF5F3FF)
+                    color = NordicColors.TextPrimary
                 )
             }
             Text(
                 text = "Why it's needed: $whyNeeded",
                 fontSize = 12.sp,
                 lineHeight = 16.5.sp,
-                color = Color(0xFFD4CEF0)
+                color = NordicColors.TextSecondary
             )
             Text(
                 text = "Privacy guarantee: $privacyGuarantee",
                 fontSize = 11.5.sp,
                 lineHeight = 16.sp,
-                color = Color(0xFF34D399)
+                color = NordicColors.SuccessMuted
             )
         }
     }
@@ -548,12 +550,12 @@ fun PermissionSetupCard(
             com.blocker.ui.components.ClayIconBadge(
                 size = 44.dp,
                 cornerRadius = 14.dp,
-                accentTint = if (isGranted) Color(0xFF10B981) else Color(0xFF8B5CF6)
+                accentTint = if (isGranted) Color(0xFF10B981) else Color(0xFF26658C)
             ) {
                 Icon(
                     iconVector,
                     contentDescription = null,
-                    tint = if (isGranted) Color(0xFF34D399) else Color(0xFFA78BFA),
+                    tint = if (isGranted) NordicColors.SuccessMuted else Color(0xFF54ACBF),
                     modifier = Modifier.size(21.dp)
                 )
             }
@@ -567,7 +569,7 @@ fun PermissionSetupCard(
                     text = title,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = Color(0xFFF5F3FF),
+                    color = NordicColors.TextPrimary,
                     maxLines = 1,
                     softWrap = false,
                     overflow = TextOverflow.Ellipsis
@@ -576,7 +578,7 @@ fun PermissionSetupCard(
                     text = description,
                     fontSize = 12.sp,
                     lineHeight = 16.sp,
-                    color = Color(0xFF9E94C4),
+                    color = NordicColors.TextSecondary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )

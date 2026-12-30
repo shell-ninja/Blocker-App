@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.sp
 import com.blocker.R
 import com.blocker.ui.components.AccentGlassColors
 import com.blocker.ui.components.BackgroundPatternCache
+import com.blocker.ui.components.ClayColors
 import com.blocker.ui.components.CyberIcons
 import com.blocker.ui.theme.NordicColors
 
@@ -42,46 +43,15 @@ fun ProtectionBriefingScreen(
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
-    val bgBitmap = remember(context) { BackgroundPatternCache.get(context) }
     var understoodChecked by remember { mutableStateOf(false) }
-
-    val backdropGradient = remember {
-        Brush.verticalGradient(
-            colors = listOf(Color(0xFF0C0718), Color(0xFF140B29), Color(0xFF0D081B))
-        )
-    }
-    val cardFillGradient = remember {
-        Brush.linearGradient(
-            colors = listOf(Color(0xBA221047), Color(0xC9160A30), Color(0xD60D061E))
-        )
-    }
-    val cardRimGradient = remember {
-        Brush.linearGradient(
-            colors = listOf(Color(0x4DB89BFF), Color(0x337A4CE0), Color(0x1AFFFFFF))
-        )
-    }
 
     BackHandler {
         onBack()
     }
 
-    Box(
+    com.blocker.ui.components.RoyalObsidianBackground(
         modifier = modifier
             .fillMaxSize()
-            .drawWithCache {
-                val dstSize = IntSize(size.width.toInt(), size.height.toInt())
-                onDrawBehind {
-                    drawRect(brush = backdropGradient)
-                    if (bgBitmap != null && dstSize.width > 0 && dstSize.height > 0) {
-                        drawImage(
-                            image = bgBitmap,
-                            dstSize = dstSize,
-                            alpha = 0.16f
-                        )
-                    }
-                    drawRect(color = Color(0x550C0718))
-                }
-            }
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -102,8 +72,8 @@ fun ProtectionBriefingScreen(
                     modifier = Modifier
                         .size(40.dp)
                         .clip(RoundedCornerShape(12.dp))
-                        .background(Color(0x26A882FF))
-                        .border(1.dp, Color(0x3DB89BFF), RoundedCornerShape(12.dp))
+                        .background(ClayColors.CardBody)
+                        .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(12.dp))
                         .clickable { onBack() },
                     contentAlignment = Alignment.Center
                 ) {
@@ -154,7 +124,7 @@ fun ProtectionBriefingScreen(
                                 Icon(
                                     painter = painterResource(id = R.drawable.ic_shield_cyber),
                                     contentDescription = null,
-                                    tint = Color(0xFFF8F6FF),
+                                    tint = Color.White,
                                     modifier = Modifier.size(23.dp)
                                 )
                             }
@@ -173,7 +143,7 @@ fun ProtectionBriefingScreen(
                             }
                         }
 
-                        Divider(color = Color(0xFF33265A), thickness = 0.8.dp)
+                        Divider(color = NordicColors.HairlineBorder, thickness = 0.8.dp)
 
                         BriefingDetailRow(
                             drawableRes = R.drawable.ic_shield_cyber,
@@ -240,7 +210,7 @@ fun ProtectionBriefingScreen(
                             onCheckedChange = { understoodChecked = it },
                             colors = CheckboxDefaults.colors(
                                 checkedColor = NordicColors.AccentPrimary,
-                                uncheckedColor = Color(0xFF8C80B8),
+                                uncheckedColor = Color(0xFF8DB8CC),
                                 checkmarkColor = Color.White
                             )
                         )
@@ -290,17 +260,18 @@ private fun BriefingDetailRow(
             size = 40.dp,
             cornerRadius = 13.dp
         ) {
+            val iconTint = if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478)
             when {
                 drawableRes != null -> Icon(
                     painter = painterResource(id = drawableRes),
                     contentDescription = null,
-                    tint = Color(0xFFD0C4FF),
+                    tint = iconTint,
                     modifier = Modifier.size(18.dp)
                 )
                 imageVector != null -> Icon(
                     imageVector = imageVector,
                     contentDescription = null,
-                    tint = Color(0xFFD0C4FF),
+                    tint = iconTint,
                     modifier = Modifier.size(18.dp)
                 )
             }

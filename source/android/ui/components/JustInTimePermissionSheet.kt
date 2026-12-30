@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.blocker.ui.theme.NordicColors
 
 @Composable
 fun JustInTimePermissionSheet(
@@ -32,6 +33,7 @@ fun JustInTimePermissionSheet(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            val isDark = com.blocker.ui.theme.BlockerThemeState.isDark
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -40,7 +42,7 @@ fun JustInTimePermissionSheet(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = Color(0xFFF5F3FF),
+                        tint = if (isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478),
                         modifier = Modifier.size(22.dp)
                     )
                 }
@@ -49,12 +51,12 @@ fun JustInTimePermissionSheet(
                         text = title,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.Bold,
-                        color = Color(0xFFF5F3FF)
+                        color = NordicColors.TextPrimary
                     )
                     Text(
                         text = "Needed for $featureName",
                         fontSize = 12.sp,
-                        color = Color(0xFFA78BFA),
+                        color = NordicColors.AccentSecondary,
                         fontWeight = FontWeight.Medium
                     )
                 }
@@ -64,7 +66,7 @@ fun JustInTimePermissionSheet(
                 text = reason,
                 fontSize = 13.5.sp,
                 lineHeight = 19.sp,
-                color = Color(0xFFD4CEF0)
+                color = NordicColors.TextBody
             )
 
             Surface(

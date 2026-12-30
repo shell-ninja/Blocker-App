@@ -169,7 +169,7 @@ fun AppBlockerScreen(
                     focusedTextColor = NordicColors.TextPrimary,
                     unfocusedTextColor = NordicColors.TextPrimary,
                     focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
+                    unfocusedBorderColor = NordicColors.HairlineBorder
                 )
             )
 
@@ -229,7 +229,7 @@ fun AppBlockerScreen(
                     focusedTextColor = NordicColors.TextPrimary,
                     unfocusedTextColor = NordicColors.TextPrimary,
                     focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
+                    unfocusedBorderColor = NordicColors.HairlineBorder
                 )
             )
 
@@ -277,7 +277,7 @@ fun AppBlockerScreen(
                                     modifier = Modifier
                                         .size(38.dp)
                                         .clip(RoundedCornerShape(10.dp))
-                                        .background(Color(0xFF1F1938))
+                                        .background(ClayColors.WellBody)
                                 )
                                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                                     Box(
@@ -285,14 +285,14 @@ fun AppBlockerScreen(
                                             .width(120.dp)
                                             .height(12.dp)
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(0xFF231C40))
+                                            .background(NordicColors.CardSurfaceSecondary)
                                     )
                                     Box(
                                         modifier = Modifier
                                             .width(80.dp)
                                             .height(9.dp)
                                             .clip(RoundedCornerShape(4.dp))
-                                            .background(Color(0xFF1A1432))
+                                            .background(ClayColors.WellBody)
                                     )
                                 }
                             }
@@ -400,10 +400,10 @@ fun AppBlockerScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (isCurrent) Color(0xFF7C4DFF).copy(alpha = 0.25f) else Color.White.copy(alpha = 0.05f))
+                        .background(if (isCurrent) Color(0xFF26658C).copy(alpha = 0.28f) else NordicColors.HairlineBorder.copy(alpha = 0.25f))
                         .border(
                             1.dp,
-                            if (isCurrent) Color(0xFF9F6BFF).copy(alpha = 0.6f) else Color.Transparent,
+                            if (isCurrent) Color(0xFF54ACBF).copy(alpha = 0.65f) else Color.Transparent,
                             RoundedCornerShape(10.dp)
                         )
                         .clickable {
@@ -424,7 +424,7 @@ fun AppBlockerScreen(
                         Icon(
                             imageVector = CyberIcons.Check,
                             contentDescription = null,
-                            tint = Color(0xFFC4B5FD),
+                            tint = if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -507,8 +507,8 @@ private fun AppRow(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (app.limitMinutes > 0) NordicColors.AccentPrimary.copy(alpha = 0.25f) else Color(0xFF1E153D))
-                        .border(1.dp, if (app.limitMinutes > 0) NordicColors.AccentPrimary else Color(0xFF2B224D), RoundedCornerShape(8.dp))
+                        .background(if (app.limitMinutes > 0) NordicColors.AccentPrimary.copy(alpha = 0.25f) else ClayColors.WellBody)
+                        .border(1.dp, if (app.limitMinutes > 0) NordicColors.AccentPrimary else NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
                         .clickable(onClick = onLimitClick)
                         .padding(horizontal = 9.dp, vertical = 6.dp)
                 ) {
@@ -545,7 +545,7 @@ private fun AppRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .clip(RoundedCornerShape(10.dp))
-                        .background(Color(0xFF1A1033))
+                        .background(ClayColors.WellBody)
                         .border(0.8.dp, NordicColors.AccentPrimary.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -568,7 +568,7 @@ private fun AppRow(
                     )
                     Text(
                         text = "Cancel",
-                        color = Color(0xFFFF6B8A),
+                        color = NordicColors.AlertDanger,
                         fontSize = 11.5.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
@@ -588,8 +588,8 @@ private fun AppRow(
                         .fillMaxWidth()
                         .height(4.dp)
                         .clip(RoundedCornerShape(2.dp))
-                        .background(Color(0xFF080512))
-                        .border(0.6.dp, Color(0xFF1E153D), RoundedCornerShape(2.dp))
+                        .background(ClayColors.WellBody)
+                        .border(0.6.dp, NordicColors.HairlineBorder, RoundedCornerShape(2.dp))
                 ) {
                     Box(
                         modifier = Modifier

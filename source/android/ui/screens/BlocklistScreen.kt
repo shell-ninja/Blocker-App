@@ -250,7 +250,7 @@ fun BlocklistScreen(
 
             Recessed3DWell(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
+                shape = RoundedCornerShape(18.dp),
                 contentPadding = PaddingValues(4.dp)
             ) {
                 Row(
@@ -260,7 +260,7 @@ fun BlocklistScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .then(
                                 if (rulesTab == 0) {
                                     Modifier
@@ -274,7 +274,7 @@ fun BlocklistScreen(
                                             shadowColor = ClayColors.PrimaryInnerShadow,
                                             topSpreadDp = 8.dp,
                                             bottomSpreadDp = 10.dp,
-                                            cornerRadiusDp = 12.dp,
+                                            cornerRadiusDp = 14.dp,
                                             microRimAlpha = 0.14f
                                         )
                                 } else {
@@ -298,7 +298,7 @@ fun BlocklistScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .clip(RoundedCornerShape(12.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .then(
                                 if (rulesTab == 1) {
                                     Modifier
@@ -312,7 +312,7 @@ fun BlocklistScreen(
                                             shadowColor = ClayColors.PrimaryInnerShadow,
                                             topSpreadDp = 8.dp,
                                             bottomSpreadDp = 10.dp,
-                                            cornerRadiusDp = 12.dp,
+                                            cornerRadiusDp = 14.dp,
                                             microRimAlpha = 0.14f
                                         )
                                 } else {
@@ -337,82 +337,56 @@ fun BlocklistScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            // Recessed Input Well
-            Recessed3DWell(
+            // Recessed Inward Input Field + Rounded Pill Add Button
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(8.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = ruleInput,
-                        onValueChange = { ruleInput = it },
-                        placeholder = {
-                            Text(
-                                if (rulesTab == 0) "e.g. reddit.com or badsite.org" else "e.g. adult term or phrase",
-                                color = NordicColors.TextSecondary,
-                                fontSize = 12.5.sp,
-                                maxLines = 1,
-                                softWrap = false,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        },
-                        singleLine = true,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .weight(1f)
-                            .bringIntoViewRequester(rulesBringIntoView)
-                            .onFocusEvent { focusState ->
-                                if (focusState.isFocused) {
-                                    coroutineScope.launch {
-                                        delay(200L)
-                                        rulesBringIntoView.bringIntoView()
-                                    }
+                RecessedClayTextField(
+                    value = ruleInput,
+                    onValueChange = { ruleInput = it },
+                    placeholder = if (rulesTab == 0) "e.g. reddit.com or badsite.org" else "e.g. adult term or phrase",
+                    modifier = Modifier.weight(1f),
+                    inputModifier = Modifier
+                        .bringIntoViewRequester(rulesBringIntoView)
+                        .onFocusEvent { focusState ->
+                            if (focusState.isFocused) {
+                                coroutineScope.launch {
+                                    delay(200L)
+                                    rulesBringIntoView.bringIntoView()
                                 }
-                            },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = ClayColors.WellBody,
-                            unfocusedContainerColor = ClayColors.WellBody,
-                            focusedTextColor = NordicColors.TextPrimary,
-                            unfocusedTextColor = NordicColors.TextPrimary,
-                            focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
-                        )
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Tactile3DButton(
-                        onClick = {
-                            if (ruleInput.isNotBlank()) {
-                                if (rulesTab == 0) {
-                                    repo.addDomain(ruleInput.trim())
-                                } else {
-                                    repo.addKeyword(ruleInput.trim())
-                                }
-                                ruleInput = ""
                             }
-                        },
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Icon(
-                            imageVector = CyberIcons.Add,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(16.dp)
-                        )
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(
-                            text = "Add",
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                        }
+                )
+                Tactile3DButton(
+                    onClick = {
+                        if (ruleInput.isNotBlank()) {
+                            if (rulesTab == 0) {
+                                repo.addDomain(ruleInput.trim())
+                            } else {
+                                repo.addKeyword(ruleInput.trim())
+                            }
+                            ruleInput = ""
+                        }
+                    },
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Icon(
+                        imageVector = CyberIcons.Add,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = "Add",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
 
@@ -428,49 +402,40 @@ fun BlocklistScreen(
                     modifier = Modifier.padding(vertical = 6.dp)
                 )
             } else {
-                LaunchedEffect(siteUsageLimits) {
-        val hasPendingDelete = siteUsageLimits.any { it.isPendingDelete }
-        while (hasPendingDelete) {
-            val now = System.currentTimeMillis()
-            nowEpochTickMs = now
-            if (siteUsageLimits.any { val d = it.pendingDeleteAtMillis; d != null && now >= d }) {
-                repo.refreshSiteUsageLimits()
-            }
-            delay(1_000L)
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     activeList.forEach { item ->
-                        Row(
+                        ClayWell(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF160F30))
-                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(8.dp))
-                                .padding(horizontal = 12.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(14.dp)),
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 10.dp)
                         ) {
-                            Text(
-                                text = item,
-                                color = NordicColors.TextPrimary,
-                                fontSize = 13.sp,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f).padding(end = 8.dp)
-                            )
-                            Icon(
-                                imageVector = CyberIcons.Delete,
-                                contentDescription = "Delete",
-                                tint = if (isLocked) NordicColors.TextSecondary.copy(alpha = 0.35f) else NordicColors.AlertMuted,
-                                modifier = Modifier
-                                    .size(18.dp)
-                                    .clickable(enabled = !isLocked) {
-                                        if (rulesTab == 0) repo.removeDomain(item)
-                                        else repo.removeKeyword(item)
-                                    }
-                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = item,
+                                    color = NordicColors.TextPrimary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
+                                )
+                                Icon(
+                                    imageVector = CyberIcons.Delete,
+                                    contentDescription = "Delete",
+                                    tint = if (isLocked) NordicColors.TextSecondary.copy(alpha = 0.35f) else NordicColors.AlertMuted,
+                                    modifier = Modifier
+                                        .size(18.dp)
+                                        .clickable(enabled = !isLocked) {
+                                            if (rulesTab == 0) repo.removeDomain(item)
+                                            else repo.removeKeyword(item)
+                                        }
+                                )
+                            }
                         }
                     }
                 }
@@ -511,30 +476,14 @@ fun BlocklistScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            OutlinedTextField(
+            RecessedClayTextField(
                 value = limitUrlInput,
                 onValueChange = {
                     limitUrlInput = it
                     limitError = null
                 },
-                placeholder = {
-                    Text(
-                        "e.g. forum.example.com or reddit.com/r/linux",
-                        color = NordicColors.TextSecondary.copy(alpha = 0.6f),
-                        fontSize = 12.sp
-                    )
-                },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = ClayColors.WellBody,
-                    unfocusedContainerColor = ClayColors.WellBody,
-                    focusedTextColor = NordicColors.TextPrimary,
-                    unfocusedTextColor = NordicColors.TextPrimary,
-                    focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
-                    unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
-                )
+                placeholder = "e.g. forum.example.com or reddit.com/r/linux",
+                modifier = Modifier.fillMaxWidth()
             )
 
             Spacer(modifier = Modifier.height(8.dp))
@@ -544,25 +493,16 @@ fun BlocklistScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedTextField(
+                RecessedClayTextField(
                     value = limitMinutesInput,
                     onValueChange = { next ->
                         limitMinutesInput = next.filter { it.isDigit() }.take(4)
                         limitError = null
                     },
-                    label = { Text("Min/day", fontSize = 11.sp) },
-                    singleLine = true,
+                    placeholder = "30",
+                    label = "Min/day",
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    modifier = Modifier.width(104.dp),
-                    shape = RoundedCornerShape(12.dp),
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedContainerColor = ClayColors.WellBody,
-                        unfocusedContainerColor = ClayColors.WellBody,
-                        focusedTextColor = NordicColors.TextPrimary,
-                        unfocusedTextColor = NordicColors.TextPrimary,
-                        focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
-                        unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
-                    )
+                    modifier = Modifier.width(104.dp)
                 )
                 listOf(15 to "15m", 30 to "30m", 60 to "1h").forEach { (mins, label) ->
                     ClayPill(
@@ -617,7 +557,7 @@ fun BlocklistScreen(
                         }
                     }
                 },
-                shape = RoundedCornerShape(10.dp),
+                shape = RoundedCornerShape(50),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Icon(
@@ -645,139 +585,115 @@ fun BlocklistScreen(
                     modifier = Modifier.padding(vertical = 4.dp)
                 )
             } else {
-                LaunchedEffect(siteUsageLimits) {
-        val hasPendingDelete = siteUsageLimits.any { it.isPendingDelete }
-        while (hasPendingDelete) {
-            val now = System.currentTimeMillis()
-            nowEpochTickMs = now
-            if (siteUsageLimits.any { val d = it.pendingDeleteAtMillis; d != null && now >= d }) {
-                repo.refreshSiteUsageLimits()
-            }
-            delay(1_000L)
-        }
-    }
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     siteUsageLimits.forEach { limit ->
                         val usedMin = (limit.usedSecondsToday / 60L).toInt()
                         val progress = (limit.usedSecondsToday.toFloat() / limit.limitSeconds.toFloat()).coerceIn(0f, 1f)
-                        LaunchedEffect(siteUsageLimits) {
-        val hasPendingDelete = siteUsageLimits.any { it.isPendingDelete }
-        while (hasPendingDelete) {
-            val now = System.currentTimeMillis()
-            nowEpochTickMs = now
-            if (siteUsageLimits.any { val d = it.pendingDeleteAtMillis; d != null && now >= d }) {
-                repo.refreshSiteUsageLimits()
-            }
-            delay(1_000L)
-        }
-    }
-
-    Column(
+                        ClayWell(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(Color(0xFF160F30))
-                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(12.dp))
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(16.dp)),
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 13.dp, vertical = 11.dp)
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = limit.pattern,
-                                    color = NordicColors.TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f).padding(end = 8.dp)
-                                )
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (limit.isBlockedToday) Color(0xFF4A1D2D) else Color(0xFF18362D)
-                                        )
-                                        .padding(horizontal = 8.dp, vertical = 2.dp)
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = if (limit.isBlockedToday) "Blocked Today" else "Active",
-                                        color = if (limit.isBlockedToday) Color(0xFFFF7A96) else Color(0xFF5CE1B8),
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.Bold
+                                        text = limit.pattern,
+                                        color = NordicColors.TextPrimary,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f).padding(end = 8.dp)
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(50))
+                                            .background(
+                                                if (limit.isBlockedToday) ClayColors.CrimsonBody else ClayColors.EmeraldBody
+                                            )
+                                            .padding(horizontal = 9.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = if (limit.isBlockedToday) "Blocked Today" else "Active",
+                                            color = if (limit.isBlockedToday) ClayColors.CrimsonText else ClayColors.EmeraldText,
+                                            fontSize = 10.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
                                 }
-                            }
 
-                            LinearProgressIndicator(
-                                progress = progress,
-                                modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
-                                color = if (limit.isBlockedToday) Color(0xFFFF5C7C) else NordicColors.AccentPrimary,
-                                trackColor = Color.White.copy(alpha = 0.08f)
-                            )
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "${usedMin}m / ${limit.dailyLimitMinutes}m today",
-                                    color = NordicColors.TextSecondary,
-                                    fontSize = 11.5.sp
+                                LinearProgressIndicator(
+                                    progress = progress,
+                                    modifier = Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)),
+                                    color = if (limit.isBlockedToday) NordicColors.AlertDanger else NordicColors.AccentPrimary,
+                                    trackColor = NordicColors.HairlineBorder
                                 )
-                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                                    val deleteTarget = limit.pendingDeleteAtMillis
-                                    if (deleteTarget != null && deleteTarget > 0L) {
-                                        val remMs = (deleteTarget - nowEpochTickMs).coerceAtLeast(0L)
-                                        val totalMin = remMs / 60_000L
-                                        val hrs = totalMin / 60L
-                                        val mins = totalMin % 60L
-                                        val label = if (hrs > 0L) "Deletes in ${hrs}h ${mins}m" else "Deletes in ${mins}m"
-                                        Box(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .background(Color(0xFF3E2918))
-                                                .padding(horizontal = 8.dp, vertical = 2.dp)
-                                        ) {
+
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = "${usedMin}m / ${limit.dailyLimitMinutes}m today",
+                                        color = NordicColors.TextSecondary,
+                                        fontSize = 11.5.sp
+                                    )
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                        val deleteTarget = limit.pendingDeleteAtMillis
+                                        if (deleteTarget != null && deleteTarget > 0L) {
+                                            val remMs = (deleteTarget - nowEpochTickMs).coerceAtLeast(0L)
+                                            val totalMin = remMs / 60_000L
+                                            val hrs = totalMin / 60L
+                                            val mins = totalMin % 60L
+                                            val label = if (hrs > 0L) "Deletes in ${hrs}h ${mins}m" else "Deletes in ${mins}m"
+                                            Box(
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(50))
+                                                    .background(ClayColors.AmberBody)
+                                                    .padding(horizontal = 8.dp, vertical = 2.dp)
+                                            ) {
+                                                Text(
+                                                    text = label,
+                                                    color = ClayColors.AmberText,
+                                                    fontSize = 10.sp,
+                                                    fontWeight = FontWeight.SemiBold
+                                                )
+                                            }
+                                            ClayPill(
+                                                label = "Cancel",
+                                                tone = ClayPillTone.NEUTRAL,
+                                                small = true,
+                                                onClick = { repo.cancelDeleteSiteUsageLimit(limit.pattern) }
+                                            )
+                                        } else {
+                                            Icon(
+                                                imageVector = CyberIcons.Lock,
+                                                contentDescription = "Timer locked",
+                                                tint = NordicColors.TextSecondary.copy(alpha = 0.65f),
+                                                modifier = Modifier.size(14.dp)
+                                            )
                                             Text(
-                                                text = label,
-                                                color = Color(0xFFFFB86C),
-                                                fontSize = 10.sp,
+                                                text = "Locked",
+                                                color = NordicColors.TextSecondary.copy(alpha = 0.65f),
+                                                fontSize = 10.5.sp,
                                                 fontWeight = FontWeight.SemiBold
                                             )
+                                            Icon(
+                                                imageVector = CyberIcons.Delete,
+                                                contentDescription = "Schedule 24h delete",
+                                                tint = NordicColors.AlertMuted,
+                                                modifier = Modifier
+                                                    .size(17.dp)
+                                                    .clickable { pendingDeleteConfirmTarget = limit }
+                                            )
                                         }
-                                        ClayPill(
-                                            label = "Cancel",
-                                            tone = ClayPillTone.NEUTRAL,
-                                            small = true,
-                                            onClick = { repo.cancelDeleteSiteUsageLimit(limit.pattern) }
-                                        )
-                                    } else {
-                                        Icon(
-                                            imageVector = CyberIcons.Lock,
-                                            contentDescription = "Timer locked",
-                                            tint = NordicColors.TextSecondary.copy(alpha = 0.65f),
-                                            modifier = Modifier.size(14.dp)
-                                        )
-                                        Text(
-                                            text = "Locked",
-                                            color = NordicColors.TextSecondary.copy(alpha = 0.65f),
-                                            fontSize = 10.5.sp,
-                                            fontWeight = FontWeight.SemiBold
-                                        )
-                                        Icon(
-                                            imageVector = CyberIcons.Delete,
-                                            contentDescription = "Schedule 24h delete",
-                                            tint = NordicColors.AlertMuted,
-                                            modifier = Modifier
-                                                .size(17.dp)
-                                                .clickable { pendingDeleteConfirmTarget = limit }
-                                        )
                                     }
                                 }
                             }
@@ -789,27 +705,52 @@ fun BlocklistScreen(
 
         val confirmDel = pendingDeleteConfirmTarget
         if (confirmDel != null) {
-            AlertDialog(
-                onDismissRequest = { pendingDeleteConfirmTarget = null },
-                containerColor = Color(0xFF1A1728),
-                title = { Text("Delete Site Limit?", color = NordicColors.TextPrimary, fontSize = 15.sp, fontWeight = FontWeight.Bold) },
-                text = {
+            AccentGlassDialog(
+                onDismissRequest = { pendingDeleteConfirmTarget = null }
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(
+                        text = "DELETE SITE LIMIT",
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 1.1.sp,
+                        color = AccentGlassColors.Caption
+                    )
+                    Text(
+                        text = "Delete Site Limit?",
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = AccentGlassColors.Title
+                    )
                     Text(
                         text = "Deleting ${confirmDel.pattern} starts a 24-hour waiting period. The daily limit remains active and enforced until the countdown finishes.",
-                        color = NordicColors.TextSecondary,
-                        fontSize = 12.5.sp
+                        fontSize = 12.5.sp,
+                        lineHeight = 18.sp,
+                        color = AccentGlassColors.Body
                     )
-                },
-                confirmButton = {
-                    TextButton(onClick = {
-                        repo.requestDeleteSiteUsageLimit(confirmDel.pattern)
-                        pendingDeleteConfirmTarget = null
-                    }) { Text("Start 24h Delete", color = NordicColors.AlertMuted, fontWeight = FontWeight.Bold) }
-                },
-                dismissButton = {
-                    TextButton(onClick = { pendingDeleteConfirmTarget = null }) { Text("Cancel", color = NordicColors.TextSecondary) }
+                    ClayButton(
+                        onClick = {
+                            repo.requestDeleteSiteUsageLimit(confirmDel.pattern)
+                            pendingDeleteConfirmTarget = null
+                        },
+                        style = ClayButtonStyle.DESTRUCTIVE,
+                        shape = RoundedCornerShape(50),
+                        modifier = Modifier.fillMaxWidth().height(46.dp)
+                    ) {
+                        Text(
+                            text = "Start 24h Delete",
+                            color = Color.White,
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                    AccentGlassSecondaryButton(
+                        text = "Cancel",
+                        onClick = { pendingDeleteConfirmTarget = null },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-            )
+            }
         }
 
         Spacer(modifier = Modifier.height(14.dp))
@@ -846,64 +787,47 @@ fun BlocklistScreen(
 
             Spacer(modifier = Modifier.height(12.dp))
 
-            Recessed3DWell(
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(8.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = testInput,
-                        onValueChange = {
-                            testInput = it
-                            testResult = null
-                        },
-                        placeholder = { Text("https://example.com/page", color = NordicColors.TextSecondary, fontSize = 12.5.sp, maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis) },
-                        singleLine = true,
-                        maxLines = 1,
-                        modifier = Modifier
-                            .weight(1f)
-                            .bringIntoViewRequester(testBringIntoView)
-                            .onFocusEvent { focusState ->
-                                if (focusState.isFocused) {
-                                    coroutineScope.launch {
-                                        delay(200L)
-                                        testBringIntoView.bringIntoView()
-                                    }
+                RecessedClayTextField(
+                    value = testInput,
+                    onValueChange = {
+                        testInput = it
+                        testResult = null
+                    },
+                    placeholder = "https://example.com/page",
+                    modifier = Modifier.weight(1f),
+                    inputModifier = Modifier
+                        .bringIntoViewRequester(testBringIntoView)
+                        .onFocusEvent { focusState ->
+                            if (focusState.isFocused) {
+                                coroutineScope.launch {
+                                    delay(200L)
+                                    testBringIntoView.bringIntoView()
                                 }
-                            },
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedContainerColor = ClayColors.WellBody,
-                            unfocusedContainerColor = ClayColors.WellBody,
-                            focusedTextColor = NordicColors.TextPrimary,
-                            unfocusedTextColor = NordicColors.TextPrimary,
-                            focusedBorderColor = NordicColors.AccentPrimary.copy(alpha = 0.55f),
-                            unfocusedBorderColor = Color.White.copy(alpha = 0.06f)
-                        )
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Tactile3DButton(
-                        onClick = {
-                            if (testInput.isNotBlank()) {
-                                val isBlocked = repo.simulateBlockCheck(testInput.trim())
-                                testResult = if (isBlocked) "BLOCKED" else "ALLOWED"
                             }
-                        },
-                        shape = RoundedCornerShape(10.dp)
-                    ) {
-                        Text(
-                            text = "Test",
-                            color = Color.White,
-                            fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                    }
+                        }
+                )
+                Tactile3DButton(
+                    onClick = {
+                        if (testInput.isNotBlank()) {
+                            val isBlocked = repo.simulateBlockCheck(testInput.trim())
+                            testResult = if (isBlocked) "BLOCKED" else "ALLOWED"
+                        }
+                    },
+                    shape = RoundedCornerShape(50)
+                ) {
+                    Text(
+                        text = "Test",
+                        color = Color.White,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
 
@@ -913,12 +837,12 @@ fun BlocklistScreen(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(if (isBlk) Color(0xFF2A0D18) else Color(0xFF0F261C))
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(if (isBlk) ClayColors.CrimsonBody else ClayColors.EmeraldBody)
                         .border(
                             1.dp,
-                            if (isBlk) NordicColors.AlertMuted else NordicColors.SuccessMuted,
-                            RoundedCornerShape(10.dp)
+                            if (isBlk) ClayColors.CrimsonText.copy(alpha = 0.4f) else ClayColors.EmeraldText.copy(alpha = 0.4f),
+                            RoundedCornerShape(14.dp)
                         )
                         .padding(12.dp),
                     contentAlignment = Alignment.Center
@@ -927,13 +851,13 @@ fun BlocklistScreen(
                         Icon(
                             imageVector = if (isBlk) CyberIcons.Ban else CyberIcons.Check,
                             contentDescription = null,
-                            tint = if (isBlk) NordicColors.AlertMuted else NordicColors.SuccessMuted,
+                            tint = if (isBlk) ClayColors.CrimsonText else ClayColors.EmeraldText,
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = if (isBlk) "$testInput is BLOCKED" else "$testInput is ALLOWED",
-                            color = if (isBlk) NordicColors.AlertMuted else NordicColors.SuccessMuted,
+                            color = if (isBlk) ClayColors.CrimsonText else ClayColors.EmeraldText,
                             fontWeight = FontWeight.Bold,
                             fontSize = 13.sp
                         )
