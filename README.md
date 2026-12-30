@@ -26,19 +26,6 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 
 ---
 
-## Security & Scan Verification
-
-- **Scanned Artifact:** `Blocker-release-1.0.7.3.apk` (signed with dedicated release keystore)
-- **Current Release SHA-256 Checksum:** `c78c94781641bbe13dc61dc02de0c2b8836cd18f67b6b465e0d2283f8fb694b0`
-- **Prior Scan Summary:** **0 detections** on VirusTotal (checked `December 8, 2026` on earlier v1.0.7.2 build; non-APK file scanners excluded) — [View Prior VirusTotal Report](https://www.virustotal.com/gui/file/75cb14b51d76b647cd637573b1937add6bd7453be5bc3dbd2383a36e710e40d5?nocache=1)
-
-### How to Verify Locally
-1. Download `Blocker-release-1.0.7.3.apk` from the official GitHub Releases page.
-2. Compute its SHA-256 hash (`sha256sum Blocker-release-1.0.7.3.apk` on Linux/macOS or `CertUtil -hashfile Blocker-release-1.0.7.3.apk SHA256` on Windows) and confirm it matches the checksum above.
-3. Search that SHA-256 hash on VirusTotal to inspect the matching report.
-
----
-
 ## Release Notes
 
 For full release notes, changelogs, and version history, see [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
