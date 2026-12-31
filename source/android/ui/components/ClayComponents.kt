@@ -22,10 +22,12 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -494,6 +496,8 @@ fun ClayPrimaryButton(
     destructive: Boolean = false,
     enabled: Boolean = true,
     compact: Boolean = false,
+    fontSizeOverride: TextUnit? = null,
+    horizontalPaddingOverride: Dp? = null,
     shape: Shape = RoundedCornerShape(50)
 ) {
     val textColor = if (enabled) Color.White else NordicColors.TextSecondary
@@ -505,7 +509,7 @@ fun ClayPrimaryButton(
         enabled = enabled,
         shape = shape,
         contentPadding = PaddingValues(
-            horizontal = if (compact) 14.dp else 20.dp,
+            horizontal = horizontalPaddingOverride ?: if (compact) 14.dp else 20.dp,
             vertical = if (compact) 8.dp else 14.dp
         )
     ) {
@@ -521,7 +525,7 @@ fun ClayPrimaryButton(
         Text(
             text = text,
             color = textColor,
-            fontSize = if (compact) 12.5.sp else 14.5.sp,
+            fontSize = fontSizeOverride ?: if (compact) 12.5.sp else 14.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
@@ -539,6 +543,8 @@ fun ClaySecondaryButton(
     enabled: Boolean = true,
     compact: Boolean = false,
     ghost: Boolean = false,
+    fontSizeOverride: TextUnit? = null,
+    horizontalPaddingOverride: Dp? = null,
     shape: Shape = RoundedCornerShape(50)
 ) {
     val textColor = if (enabled) {
@@ -554,7 +560,7 @@ fun ClaySecondaryButton(
         enabled = enabled,
         shape = shape,
         contentPadding = PaddingValues(
-            horizontal = if (compact) 14.dp else 18.dp,
+            horizontal = horizontalPaddingOverride ?: if (compact) 14.dp else 18.dp,
             vertical = if (compact) 8.dp else 12.dp
         )
     ) {
@@ -570,7 +576,7 @@ fun ClaySecondaryButton(
         Text(
             text = text,
             color = textColor,
-            fontSize = if (compact) 12.5.sp else 14.sp,
+            fontSize = fontSizeOverride ?: if (compact) 12.5.sp else 14.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false,
@@ -1360,6 +1366,98 @@ fun ClayLockGlyph(
 }
 
 @Composable
+fun ClayCircleToggleButton(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: Dp = 36.dp
+) {
+    val haptics = LocalHapticFeedback.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val isDark = BlockerThemeState.isDark
+
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.93f else 1f,
+        animationSpec = spring(
+            dampingRatio = Spring.DampingRatioMediumBouncy,
+            stiffness = Spring.StiffnessMediumLow
+        ),
+        label = "clay_circle_scale"
+    )
+
+    val bgBrush = remember(selected, isDark) {
+        when {
+            selected && isDark -> Brush.linearGradient(
+                listOf(Color(0xFF54ACBF), Color(0xFF26658C))
+            )
+            selected -> Brush.linearGradient(
+                listOf(Color(0xFF26658C), Color(0xFF1B5478))
+            )
+            isDark -> Brush.linearGradient(
+                listOf(Color(0xFF073B60), Color(0xFF042E4D))
+            )
+            else -> Brush.linearGradient(
+                listOf(Color(0xFFF4FBFD), Color(0xFFDCEFF5))
+            )
+        }
+    }
+    val labelColor = if (selected) Color.White else if (isDark) NordicColors.TextPrimary else Color(0xFF023859)
+
+    Box(
+        modifier = modifier
+            .requiredSize(size)
+            .aspectRatio(1f)
+            .graphicsLayer {
+                scaleX = pressScale
+                scaleY = pressScale
+            }
+            .shadow(
+                elevation = if (selected) 7.dp else 5.dp,
+                shape = CircleShape,
+                clip = false,
+                ambientColor = if (selected) ClayColors.PrimaryShadowAmbient else ClayColors.OuterShadowAmbient,
+                spotColor = if (selected) ClayColors.PrimaryShadowSpot else ClayColors.OuterShadowSpot
+            )
+            .clip(CircleShape)
+            .background(bgBrush)
+            .matteClayCushion(
+                topAlpha = if (selected) 0.24f else if (isDark) 0.14f else 0.72f,
+                leftAlpha = if (selected) 0.12f else if (isDark) 0.08f else 0.35f,
+                bottomAlpha = if (selected) 0.44f else if (isDark) 0.42f else 0.16f,
+                rightAlpha = if (selected) 0.22f else if (isDark) 0.20f else 0.10f,
+                highlightColor = if (selected || !isDark) Color.White else ClayColors.CushionLight,
+                shadowColor = if (selected) ClayColors.PrimaryInnerShadow else ClayColors.CushionShadow,
+                topSpreadDp = 8.dp,
+                leftSpreadDp = 7.dp,
+                bottomSpreadDp = 9.dp,
+                rightSpreadDp = 7.dp,
+                cornerRadiusDp = size / 2f,
+                microRimAlpha = if (selected) 0.16f else if (isDark) 0.12f else 0.52f
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = {
+                    haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onClick()
+                }
+            ),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            color = labelColor,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
+
+@Composable
 fun InfoTooltipIcon(
     text: String,
     modifier: Modifier = Modifier
@@ -1368,10 +1466,16 @@ fun InfoTooltipIcon(
     val expanded = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     val isDark = BlockerThemeState.isDark
 
-    Box(modifier = modifier) {
+    Box(
+        modifier = modifier
+            .requiredSize(22.dp)
+            .aspectRatio(1f),
+        contentAlignment = Alignment.Center
+    ) {
         Box(
             modifier = Modifier
-                .size(20.dp)
+                .requiredSize(22.dp)
+                .aspectRatio(1f)
                 .clip(CircleShape)
                 .background(if (isDark) Color(0xFF02233E) else Color(0xFFD4EBF2))
                 .clickable { expanded.value = !expanded.value },
@@ -1381,7 +1485,7 @@ fun InfoTooltipIcon(
                 imageVector = CyberIcons.HelpOutline,
                 contentDescription = "Info",
                 tint = NordicColors.TextSecondary,
-                modifier = Modifier.size(13.dp)
+                modifier = Modifier.size(14.dp)
             )
         }
 

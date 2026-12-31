@@ -23,6 +23,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -202,7 +203,9 @@ fun AccentGlassPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     destructive: Boolean = false,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    fontSizeOverride: TextUnit? = null,
+    horizontalPaddingOverride: Dp? = null
 ) {
     ClayPrimaryButton(
         text = text,
@@ -210,6 +213,8 @@ fun AccentGlassPrimaryButton(
         modifier = modifier,
         destructive = destructive,
         enabled = enabled,
+        fontSizeOverride = fontSizeOverride,
+        horizontalPaddingOverride = horizontalPaddingOverride,
         shape = RoundedCornerShape(50)
     )
 }
@@ -218,12 +223,16 @@ fun AccentGlassPrimaryButton(
 fun AccentGlassSecondaryButton(
     text: String,
     onClick: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    fontSizeOverride: TextUnit? = null,
+    horizontalPaddingOverride: Dp? = null
 ) {
     ClaySecondaryButton(
         text = text,
         onClick = onClick,
         modifier = modifier,
+        fontSizeOverride = fontSizeOverride,
+        horizontalPaddingOverride = horizontalPaddingOverride,
         shape = RoundedCornerShape(50)
     )
 }

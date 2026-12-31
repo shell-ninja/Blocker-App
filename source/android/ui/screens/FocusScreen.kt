@@ -863,25 +863,28 @@ fun FocusScreen(
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                modifier = Modifier.weight(1f).padding(end = 10.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f).padding(end = 8.dp)
                             ) {
                                 Text(
                                     text = "DAILY SCHEDULES",
                                     color = NordicColors.TextPrimary,
-                                    fontSize = 15.sp,
+                                    fontSize = 14.sp,
                                     fontWeight = FontWeight.Bold,
-                                    letterSpacing = 0.5.sp,
+                                    letterSpacing = 0.35.sp,
                                     maxLines = 1,
                                     softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 InfoTooltipIcon(text = "Automate recurring focus windows with custom allowed apps")
                             }
-                            Btn(
-                                label = "New Schedule",
+                            ClayPrimaryButton(
+                                text = "New Schedule",
                                 icon = CyberIcons.Plus,
                                 compact = true,
+                                fontSizeOverride = 12.sp,
+                                horizontalPaddingOverride = 12.dp,
                                 onClick = {
                                     editingSchedule = null
                                     scheduleFormLabel = ""
@@ -890,8 +893,7 @@ fun FocusScreen(
                                     scheduleFormDays = setOf(1, 2, 3, 4, 5, 6, 7)
                                     scheduleFormAllowedApps = emptySet()
                                     showAddOrEditSchedule = true
-                                },
-                                kind = BtnKind.PRIMARY
+                                }
                             )
                         }
 
@@ -1289,60 +1291,36 @@ fun FocusScreen(
                             }
                         }
 
-                        // 3-Tab Filter Chips: User Apps | System Apps | All Apps
+                        // 3-Tab Filter Chips: User Apps | System Apps | All Apps (Shared 3D Clay Pills matching Apps screen)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             listOf("User Apps", "System Apps", "All Apps").forEachIndexed { idx, title ->
                                 val selected = appFilterTab == idx
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(if (selected) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                                        .border(
-                                            1.dp,
-                                            if (selected) NordicColors.AccentPrimary else NordicColors.HairlineBorder,
-                                            RoundedCornerShape(8.dp)
-                                        )
-                                        .clickable { appFilterTab = idx }
-                                        .padding(vertical = 7.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = title,
-                                        color = if (selected) Color.White else NordicColors.TextSecondary,
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
-                                    )
-                                }
+                                ClayPill(
+                                    label = title,
+                                    tone = if (selected) ClayPillTone.ACCENT else ClayPillTone.NEUTRAL,
+                                    small = true,
+                                    fontSizeOverride = 11.5.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
+                                    onClick = { appFilterTab = idx },
+                                    modifier = Modifier.weight(1f)
+                                )
                             }
                         }
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        // Search box
-                        Box(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(NordicColors.CanvasBg)
-                                .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 12.dp, vertical = 9.dp)
-                        ) {
-                            if (appSearchQuery.isEmpty()) {
-                                Text(text = "Search apps to whitelist...", color = NordicColors.TextSecondary, fontSize = 13.sp)
-                            }
-                            BasicTextField(
-                                value = appSearchQuery,
-                                onValueChange = { appSearchQuery = it },
-                                textStyle = TextStyle(color = NordicColors.TextPrimary, fontSize = 13.sp),
-                                cursorBrush = SolidColor(NordicColors.AccentPrimary),
-                                singleLine = true,
-                                modifier = Modifier.fillMaxWidth()
-                            )
-                        }
+                        // Search box (Shared RecessedClayTextField matching Apps & Web inputs)
+                        RecessedClayTextField(
+                            value = appSearchQuery,
+                            onValueChange = { appSearchQuery = it },
+                            placeholder = "Search apps to whitelist...",
+                            leadingIcon = CyberIcons.Search,
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
 
@@ -1900,103 +1878,90 @@ fun FocusScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Name Field
+                    // Name Field (Shared RecessedClayTextField matching Apps/Web/Focus)
                     Text(text = "Schedule Name", color = NordicColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(4.dp))
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(NordicColors.CanvasBg)
-                            .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                            .padding(horizontal = 12.dp, vertical = 9.dp)
-                    ) {
-                        if (scheduleFormLabel.isEmpty()) {
-                            Text(text = "e.g. Bedtime, Deep Work", color = NordicColors.TextSecondary.copy(alpha = 0.6f), fontSize = 13.sp)
-                        }
-                        BasicTextField(
-                            value = scheduleFormLabel,
-                            onValueChange = { scheduleFormLabel = it },
-                            textStyle = TextStyle(color = NordicColors.TextPrimary, fontSize = 13.sp),
-                            cursorBrush = SolidColor(NordicColors.AccentPrimary),
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    RecessedClayTextField(
+                        value = scheduleFormLabel,
+                        onValueChange = { scheduleFormLabel = it },
+                        placeholder = "e.g. Bedtime, Deep Work",
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Start & End Time Pickers (12:00 AM converts to 0)
+                    // Start & End Time Pickers (Shared RecessedClayContainer matching Prayer & Focus inputs)
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = "Starts", color = NordicColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(NordicColors.CanvasBg)
-                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        TimePickerDialog(
-                                            context,
-                                            { _, hourOfDay, minute ->
-                                                scheduleFormStartMin = hourOfDay * 60 + minute
-                                            },
-                                            scheduleFormStartMin / 60,
-                                            scheduleFormStartMin % 60,
-                                            false
-                                        ).show()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
+                            Spacer(modifier = Modifier.height(6.dp))
+                            RecessedClayContainer(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 15.dp,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
+                                onClick = {
+                                    TimePickerDialog(
+                                        context,
+                                        { _, hourOfDay, minute ->
+                                            scheduleFormStartMin = hourOfDay * 60 + minute
+                                        },
+                                        scheduleFormStartMin / 60,
+                                        scheduleFormStartMin % 60,
+                                        false
+                                    ).show()
+                                }
                             ) {
-                                Text(
-                                    text = clock12(scheduleFormStartMin),
-                                    color = NordicColors.TextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = clock12(scheduleFormStartMin),
+                                        color = NordicColors.TextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
 
                         Column(modifier = Modifier.weight(1f)) {
                             Text(text = "Ends", color = NordicColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                            Spacer(modifier = Modifier.height(4.dp))
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(NordicColors.CanvasBg)
-                                    .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(10.dp))
-                                    .clickable {
-                                        TimePickerDialog(
-                                            context,
-                                            { _, hourOfDay, minute ->
-                                                scheduleFormEndMin = hourOfDay * 60 + minute
-                                            },
-                                            scheduleFormEndMin / 60,
-                                            scheduleFormEndMin % 60,
-                                            false
-                                        ).show()
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 10.dp),
-                                contentAlignment = Alignment.Center
+                            Spacer(modifier = Modifier.height(6.dp))
+                            RecessedClayContainer(
+                                modifier = Modifier.fillMaxWidth(),
+                                cornerRadius = 15.dp,
+                                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp),
+                                onClick = {
+                                    TimePickerDialog(
+                                        context,
+                                        { _, hourOfDay, minute ->
+                                            scheduleFormEndMin = hourOfDay * 60 + minute
+                                        },
+                                        scheduleFormEndMin / 60,
+                                        scheduleFormEndMin % 60,
+                                        false
+                                    ).show()
+                                }
                             ) {
-                                Text(
-                                    text = clock12(scheduleFormEndMin),
-                                    color = NordicColors.TextPrimary,
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
+                                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                                    Text(
+                                        text = clock12(scheduleFormEndMin),
+                                        color = NordicColors.TextPrimary,
+                                        fontSize = 14.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        style = LocalTextStyle.current.copy(fontFeatureSettings = "tnum"),
+                                        maxLines = 1
+                                    )
+                                }
                             }
                         }
                     }
 
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
                         text = "Window: ${formatDuration(scheduleFormStartMin, scheduleFormEndMin)}",
                         color = NordicColors.AccentPrimary,
@@ -2006,37 +1971,27 @@ fun FocusScreen(
 
                     Spacer(modifier = Modifier.height(14.dp))
 
-                    // Days of Week
+                    // Days of Week (Strict 1:1 raised 3D Luna clay circle buttons)
                     Text(text = "Days of Week", color = NordicColors.TextSecondary, fontSize = 12.sp, fontWeight = FontWeight.Bold)
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         listOf(1 to "M", 2 to "T", 3 to "W", 4 to "T", 5 to "F", 6 to "S", 7 to "S").forEach { (dow, ch) ->
                             val isSel = scheduleFormDays.contains(dow)
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isSel) NordicColors.AccentPrimary else NordicColors.CardSurfaceHero)
-                                    .border(1.dp, if (isSel) NordicColors.AccentPrimary else NordicColors.HairlineBorder, CircleShape)
-                                    .clickable {
-                                        scheduleFormDays = if (isSel) {
-                                            if (scheduleFormDays.size > 1) scheduleFormDays - dow else scheduleFormDays
-                                        } else {
-                                            scheduleFormDays + dow
-                                        }
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = ch,
-                                    color = if (isSel) Color.White else NordicColors.TextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
+                            ClayCircleToggleButton(
+                                label = ch,
+                                selected = isSel,
+                                onClick = {
+                                    scheduleFormDays = if (isSel) {
+                                        if (scheduleFormDays.size > 1) scheduleFormDays - dow else scheduleFormDays
+                                    } else {
+                                        scheduleFormDays + dow
+                                    }
+                                }
+                            )
                         }
                     }
 
@@ -2056,15 +2011,20 @@ fun FocusScreen(
                     // Actions
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         AccentGlassSecondaryButton(
                             text = "Cancel",
+                            fontSizeOverride = 13.5.sp,
+                            horizontalPaddingOverride = 12.dp,
                             onClick = { showAddOrEditSchedule = false },
                             modifier = Modifier.weight(1f)
                         )
                         AccentGlassPrimaryButton(
                             text = "Save Schedule",
+                            fontSizeOverride = 13.5.sp,
+                            horizontalPaddingOverride = 12.dp,
                             onClick = {
                                 val label = scheduleFormLabel.ifBlank { "Focus Window" }
                                 if (editingSchedule != null) {
