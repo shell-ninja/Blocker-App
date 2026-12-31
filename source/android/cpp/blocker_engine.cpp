@@ -724,7 +724,7 @@ uint64_t engine_evaluate_screen(const uint8_t* buffer, size_t buffer_len) {
                     contains_ci(t, "blocker") || contains_ci(c, "blocker") ||
                     contains_ci(t, "prachir") || contains_ci(c, "prachir") ||
                     contains_ci(t, "com.blocker") || contains_ci(c, "com.blocker") ||
-                    contains_ci(t, "com.prachir.app") || contains_ci(c, "com.prachir.app") ||
+                    contains_ci(t, "com.prachir") || contains_ci(c, "com.prachir") ||
                     contains_ci(t, "প্রাচীর") || contains_ci(c, "প্রাচীর") ||
                     contains_ci(t, "ব্লকার") || contains_ci(c, "ব্লকার")) {
                     targets_self_in_settings = true;
@@ -1027,7 +1027,7 @@ uint64_t engine_evaluate_screen(const uint8_t* buffer, size_t buffer_len) {
 // Offline Binary Compiler (invoked by React Native NativeModule on list updates)
 // -----------------------------------------------------------------------------
 JNIEXPORT jboolean JNICALL
-Java_com_blocker_NativeBlockerBridge_compileBinary(
+Java_com_prachir_NativeBlockerBridge_compileBinary(
     JNIEnv* env, jclass,
     jobjectArray jdomains, jobjectArray jkeywords, jstring jout_path) {
 
@@ -1206,7 +1206,7 @@ Java_com_blocker_NativeBlockerBridge_compileBinary(
 // JNI Method Bindings
 // -----------------------------------------------------------------------------
 JNIEXPORT jboolean JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeInit(JNIEnv* env, jclass, jstring jpath) {
+Java_com_prachir_NativeBlockerBridge_nativeInit(JNIEnv* env, jclass, jstring jpath) {
     const char* path = env->GetStringUTFChars(jpath, nullptr);
     bool ok = engine_init(path);
     env->ReleaseStringUTFChars(jpath, path);
@@ -1214,17 +1214,17 @@ Java_com_blocker_NativeBlockerBridge_nativeInit(JNIEnv* env, jclass, jstring jpa
 }
 
 JNIEXPORT void JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeClose(JNIEnv*, jclass) {
+Java_com_prachir_NativeBlockerBridge_nativeClose(JNIEnv*, jclass) {
     engine_close();
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeIsLoaded(JNIEnv*, jclass) {
+Java_com_prachir_NativeBlockerBridge_nativeIsLoaded(JNIEnv*, jclass) {
     return engine_is_loaded() ? JNI_TRUE : JNI_FALSE;
 }
 
 JNIEXPORT jint JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeMatchUrl(JNIEnv* env, jclass, jcharArray jchars, jint len) {
+Java_com_prachir_NativeBlockerBridge_nativeMatchUrl(JNIEnv* env, jclass, jcharArray jchars, jint len) {
     if (len <= 0) return 0;
     jchar* chars = (jchar*)env->GetPrimitiveArrayCritical(jchars, nullptr);
     if (!chars) return 0;
@@ -1240,7 +1240,7 @@ Java_com_blocker_NativeBlockerBridge_nativeMatchUrl(JNIEnv* env, jclass, jcharAr
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeMatchUrlRule(JNIEnv* env, jclass, jcharArray jchars, jint len) {
+Java_com_prachir_NativeBlockerBridge_nativeMatchUrlRule(JNIEnv* env, jclass, jcharArray jchars, jint len) {
     if (len <= 0) return nullptr;
     jchar* chars = (jchar*)env->GetPrimitiveArrayCritical(jchars, nullptr);
     if (!chars) return nullptr;
@@ -1262,7 +1262,7 @@ Java_com_blocker_NativeBlockerBridge_nativeMatchUrlRule(JNIEnv* env, jclass, jch
 }
 
 JNIEXPORT jint JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeMatchText(JNIEnv* env, jclass, jcharArray jchars, jint len) {
+Java_com_prachir_NativeBlockerBridge_nativeMatchText(JNIEnv* env, jclass, jcharArray jchars, jint len) {
     if (len <= 0) return 0;
     jchar* chars = (jchar*)env->GetPrimitiveArrayCritical(jchars, nullptr);
     if (!chars) return 0;
@@ -1278,7 +1278,7 @@ Java_com_blocker_NativeBlockerBridge_nativeMatchText(JNIEnv* env, jclass, jcharA
 }
 
 JNIEXPORT jstring JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeMatchTextRule(JNIEnv* env, jclass, jcharArray jchars, jint len) {
+Java_com_prachir_NativeBlockerBridge_nativeMatchTextRule(JNIEnv* env, jclass, jcharArray jchars, jint len) {
     if (len <= 0) return nullptr;
     jchar* chars = (jchar*)env->GetPrimitiveArrayCritical(jchars, nullptr);
     if (!chars) return nullptr;
@@ -1300,7 +1300,7 @@ Java_com_blocker_NativeBlockerBridge_nativeMatchTextRule(JNIEnv* env, jclass, jc
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeHashChars(JNIEnv* env, jclass, jcharArray jchars, jint len) {
+Java_com_prachir_NativeBlockerBridge_nativeHashChars(JNIEnv* env, jclass, jcharArray jchars, jint len) {
     if (len <= 0) return 0L;
     jchar* chars = (jchar*)env->GetPrimitiveArrayCritical(jchars, nullptr);
     if (!chars) return 0L;
@@ -1315,7 +1315,7 @@ Java_com_blocker_NativeBlockerBridge_nativeHashChars(JNIEnv* env, jclass, jcharA
 }
 
 JNIEXPORT jlong JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeEvaluateScreen(
+Java_com_prachir_NativeBlockerBridge_nativeEvaluateScreen(
     JNIEnv* env, jclass, jobject jbuffer, jint len) {
     if (!jbuffer || len < (jint)sizeof(ScreenEvalHeader)) {
         return (jlong)pack_verdict(ACTION_ALLOW, REASON_NONE, 0xFFFF, 0, 0);
@@ -1328,7 +1328,7 @@ Java_com_blocker_NativeBlockerBridge_nativeEvaluateScreen(
 }
 
 JNIEXPORT jboolean JNICALL
-Java_com_blocker_NativeBlockerBridge_nativeCheckHudRateLimit(
+Java_com_prachir_NativeBlockerBridge_nativeCheckHudRateLimit(
     JNIEnv*, jclass, jint reason_id) {
     return engine_check_hud_rate_limit((uint8_t)reason_id) ? JNI_TRUE : JNI_FALSE;
 }
@@ -1504,7 +1504,7 @@ void dns_sinkhole_poll_loop(int tun_fd, const char* upstream_dns_ip, int stop_pi
 }
 
 JNIEXPORT void JNICALL
-Java_com_blocker_BlockerVpnService_nativeStartDnsSinkhole(
+Java_com_prachir_BlockerVpnService_nativeStartDnsSinkhole(
     JNIEnv* env, jclass, jint tun_fd, jstring j_upstream_dns, jint stop_pipe_fd) {
     const char* upstream_ip = env->GetStringUTFChars(j_upstream_dns, nullptr);
     dns_sinkhole_poll_loop(tun_fd, upstream_ip ? upstream_ip : "1.1.1.1", stop_pipe_fd);

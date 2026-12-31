@@ -1,4 +1,4 @@
-package com.blocker.data
+package com.prachir.data
 
 import android.app.Activity
 import android.app.AppOpsManager
@@ -18,14 +18,14 @@ import android.os.PowerManager
 import android.os.Process
 import android.os.SystemClock
 import android.provider.Settings
-import com.blocker.BlockerDeviceAdminReceiver
-import com.blocker.BlockerStore
-import com.blocker.DeviceOwnerHelper
-import com.blocker.FacebookReelsDetector
-import com.blocker.FocusSchedule
-import com.blocker.MainActivity
-import com.blocker.PrayerSlot
-import com.blocker.SecureTime
+import com.prachir.BlockerDeviceAdminReceiver
+import com.prachir.BlockerStore
+import com.prachir.DeviceOwnerHelper
+import com.prachir.FacebookReelsDetector
+import com.prachir.FocusSchedule
+import com.prachir.MainActivity
+import com.prachir.PrayerSlot
+import com.prachir.SecureTime
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,7 +61,7 @@ data class ProtectionState(
 data class DebuggingUnlockState(
     val isDeviceOwner: Boolean = false,
     val isWindowActive: Boolean = false,
-    val mode: com.blocker.DebuggingUnlockMode = com.blocker.DebuggingUnlockMode.NONE,
+    val mode: com.prachir.DebuggingUnlockMode = com.prachir.DebuggingUnlockMode.NONE,
     val remainingMs: Long = 0L,
     val requiresTypingChallenge: Boolean = false
 )
@@ -96,7 +96,7 @@ data class FocusState(
     val suppressNotificationsInFocus: Boolean = true,
     val hasNotificationAccess: Boolean = false,
     val pendingNotificationSuppressorUnlockUntil: Long = 0L,
-    val scheduleUnlockStatuses: Map<String, com.blocker.FocusScheduleLockController.ScheduleUnlockStatus> = emptyMap()
+    val scheduleUnlockStatuses: Map<String, com.prachir.FocusScheduleLockController.ScheduleUnlockStatus> = emptyMap()
 )
 
 data class StudyState(
@@ -206,11 +206,11 @@ class BlockerRepository(private val context: Context) {
     private val _blockedDomains = MutableStateFlow<Set<String>>(emptySet())
     val blockedDomains: StateFlow<Set<String>> = _blockedDomains.asStateFlow()
 
-    private val _siteUsageLimits = MutableStateFlow<List<com.blocker.SiteUsageLimit>>(emptyList())
-    val siteUsageLimits: StateFlow<List<com.blocker.SiteUsageLimit>> = _siteUsageLimits.asStateFlow()
+    private val _siteUsageLimits = MutableStateFlow<List<com.prachir.SiteUsageLimit>>(emptyList())
+    val siteUsageLimits: StateFlow<List<com.prachir.SiteUsageLimit>> = _siteUsageLimits.asStateFlow()
 
-    private val _weeklyInsights = MutableStateFlow(com.blocker.WeeklyInsightsStore.WeeklySummary())
-    val weeklyInsights: StateFlow<com.blocker.WeeklyInsightsStore.WeeklySummary> = _weeklyInsights.asStateFlow()
+    private val _weeklyInsights = MutableStateFlow(com.prachir.WeeklyInsightsStore.WeeklySummary())
+    val weeklyInsights: StateFlow<com.prachir.WeeklyInsightsStore.WeeklySummary> = _weeklyInsights.asStateFlow()
 
     private val _appThemeMode = MutableStateFlow(BlockerStore.appThemeMode(appContext))
     val appThemeMode: StateFlow<String> = _appThemeMode.asStateFlow()
@@ -233,8 +233,8 @@ class BlockerRepository(private val context: Context) {
 
     fun hasActiveTimer(): Boolean {
         if (_focusState.value.active || _studyState.value.active) return true
-        if (com.blocker.MonotonicClockGuard.hasAnyActiveUnlockCountdown(appContext)) return true
-        if (com.blocker.TamperGuardPolicy.isAdbSetupWindowActive(appContext)) return true
+        if (com.prachir.MonotonicClockGuard.hasAnyActiveUnlockCountdown(appContext)) return true
+        if (com.prachir.TamperGuardPolicy.isAdbSetupWindowActive(appContext)) return true
 
         val p = BlockerStore.prefs(appContext)
         val pendingProt = p.getLong("pending_protection", 0L)
@@ -243,12 +243,12 @@ class BlockerRepository(private val context: Context) {
         val pCooldownUntil = BlockerStore.powerOffCooldownUntil(appContext)
         if (pCooldownUntil > 0L && BlockerStore.getTimerRemainingMs(appContext, "pending_power_off_cooldown", pCooldownUntil) > 0L) return true
 
-        if (com.blocker.FocusStopController.isStopWaitPending(appContext)) return true
+        if (com.prachir.FocusStopController.isStopWaitPending(appContext)) return true
         val fUnlock = BlockerStore.pendingFocusUnlockUntil(appContext)
         if (fUnlock > 0L && BlockerStore.getTimerRemainingMs(appContext, "pending_focus_unlock", fUnlock) > 0L) return true
 
         if (_focusState.value.scheduleUnlockStatuses.values.any {
-                it.state == com.blocker.FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING
+                it.state == com.prachir.FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING
             } || _focusState.value.pendingPrayerUnlocks.isNotEmpty()
         ) return true
         if (_distractionShield.value.pendingUnlocks.isNotEmpty()) return true
@@ -326,17 +326,17 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun refreshDebuggingUnlockState() {
-        val isOwner = com.blocker.DeviceOwnerController.isDeviceOwner(appContext)
-        if (isOwner && com.blocker.ProtectionStateCache.isProtectionActiveNow(appContext)) {
-            com.blocker.TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(appContext)
-            if (!com.blocker.DeviceOwnerController.isActiveMaxLockdown(appContext)) {
-                com.blocker.DeviceOwnerController.applyMaxLockdown(appContext)
+        val isOwner = com.prachir.DeviceOwnerController.isDeviceOwner(appContext)
+        if (isOwner && com.prachir.ProtectionStateCache.isProtectionActiveNow(appContext)) {
+            com.prachir.TamperGuardPolicy.enforceDeviceOwnerTransitionLockdown(appContext)
+            if (!com.prachir.DeviceOwnerController.isActiveMaxLockdown(appContext)) {
+                com.prachir.DeviceOwnerController.applyMaxLockdown(appContext)
             }
         }
-        val remMs = com.blocker.TamperGuardPolicy.getAdbSetupRemainingMs(appContext)
-        val activeMode = if (remMs > 0L) com.blocker.TamperGuardPolicy.getAdbUnlockMode(appContext) else com.blocker.DebuggingUnlockMode.NONE
-        val isProtectionActive = com.blocker.ProtectionStateCache.isProtectionActiveNow(appContext)
-        val decision = com.blocker.DebuggingUnlockGate.evaluateBranch(
+        val remMs = com.prachir.TamperGuardPolicy.getAdbSetupRemainingMs(appContext)
+        val activeMode = if (remMs > 0L) com.prachir.TamperGuardPolicy.getAdbUnlockMode(appContext) else com.prachir.DebuggingUnlockMode.NONE
+        val isProtectionActive = com.prachir.ProtectionStateCache.isProtectionActiveNow(appContext)
+        val decision = com.prachir.DebuggingUnlockGate.evaluateBranch(
             isProtectionActive = isProtectionActive,
             isDeviceOwner = isOwner,
             activeMode = activeMode
@@ -351,7 +351,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun unlockDebuggingAfterChallenge() {
-        com.blocker.TamperGuardPolicy.startAdbSetupWindow(appContext)
+        com.prachir.TamperGuardPolicy.startAdbSetupWindow(appContext)
         refreshDebuggingUnlockState()
     }
 
@@ -360,7 +360,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun lockDebuggingNow() {
-        com.blocker.TamperGuardPolicy.clearAdbSetupWindow(appContext, reengage = true)
+        com.prachir.TamperGuardPolicy.clearAdbSetupWindow(appContext, reengage = true)
         refreshDebuggingUnlockState()
     }
 
@@ -443,7 +443,7 @@ class BlockerRepository(private val context: Context) {
         val battery = pm?.isIgnoringBatteryOptimizations(pkg) == true
 
         // Notification listener access
-        val notifAccess = com.blocker.BlockerNotificationListenerService.isGranted(appContext)
+        val notifAccess = com.prachir.BlockerNotificationListenerService.isGranted(appContext)
 
         // DND access
         val nm = appContext.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
@@ -461,16 +461,16 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun refreshFocusAndStudy() {
-        com.blocker.FocusScheduleLockController.clearLegacyGlobalLock(appContext)
+        com.prachir.FocusScheduleLockController.clearLegacyGlobalLock(appContext)
         BlockerStore.autoClampStuckTimers(appContext)
-        com.blocker.FocusStopController.reconcileIfExpired(appContext)
+        com.prachir.FocusStopController.reconcileIfExpired(appContext)
         val fActive = BlockerStore.focusActive(appContext)
         val fRem = BlockerStore.focusRemainingMs(appContext)
         val fUntil = if (fRem > 0L) System.currentTimeMillis() + fRem else 0L
         val scheds = BlockerStore.schedules(appContext)
         val allowed = BlockerStore.focusApps(appContext)
 
-        val fUnlockRem = com.blocker.FocusStopController.getStopWaitRemainingMs(appContext)
+        val fUnlockRem = com.prachir.FocusStopController.getStopWaitRemainingMs(appContext)
         val fUnlockUntil = if (fUnlockRem > 0L) System.currentTimeMillis() + fUnlockRem else 0L
 
         // Clear legacy auto-delete/disable schedule unlock keys so schedules only mutate on explicit confirmation
@@ -482,7 +482,7 @@ class BlockerRepository(private val context: Context) {
             BlockerStore.cancelScheduleUnlock(appContext, legacyId)
         }
         val schedStatuses = scheds.associate { s ->
-            s.id to com.blocker.FocusScheduleLockController.getScheduleStatus(appContext, s.id)
+            s.id to com.prachir.FocusScheduleLockController.getScheduleStatus(appContext, s.id)
         }
 
         val fAppsUnlockUntil = 0L
@@ -506,7 +506,7 @@ class BlockerRepository(private val context: Context) {
         }
         BlockerStore.syncPrayerAutoDnd(appContext)
         val dndAccess = hasDndAccess()
-        val notifAccess = com.blocker.BlockerNotificationListenerService.isGranted(appContext)
+        val notifAccess = com.prachir.BlockerNotificationListenerService.isGranted(appContext)
         val rawPendingNotifTarget = BlockerStore.settingUnlockTarget(appContext, "suppress_notifications_in_focus")
         if (rawPendingNotifTarget > 0L && BlockerStore.isTimerExpired(appContext, "pending_setting_suppress_notifications_in_focus", rawPendingNotifTarget)) {
             BlockerStore.cancelSettingUnlockTarget(appContext, "suppress_notifications_in_focus")
@@ -584,10 +584,10 @@ class BlockerRepository(private val context: Context) {
         if (EncryptedBlocklistLoader.checkInputOrText(trimmed, customDomains, customKeywords, whitelist, tlds) != null) {
             return true
         }
-        val safeSearchHit = com.blocker.SafeSearchGuard.inspectSearchUrl(
+        val safeSearchHit = com.prachir.SafeSearchGuard.inspectSearchUrl(
             rawUrl = trimmed,
             nativeMatcher = { q ->
-                val nativeHit = com.blocker.NativeBlockerBridge.matchTextRule(q.toCharArray(), minOf(q.length, 2048))
+                val nativeHit = com.prachir.NativeBlockerBridge.matchTextRule(q.toCharArray(), minOf(q.length, 2048))
                 val filteredNative = nativeHit?.takeUnless {
                     EncryptedBlocklistLoader.isExcludedKeyword(it) ||
                         EncryptedBlocklistLoader.isCoveredOnlyByExcludedDebuggingPhrases(q.lowercase(), it)
@@ -604,8 +604,8 @@ class BlockerRepository(private val context: Context) {
             }
         )
         if (safeSearchHit != null) return true
-        if (com.blocker.NativeBlockerBridge.isUrlBlocked(trimmed)) return true
-        val directNativeTextRule = com.blocker.NativeBlockerBridge.matchTextRule(trimmed.toCharArray(), minOf(trimmed.length, 2048))
+        if (com.prachir.NativeBlockerBridge.isUrlBlocked(trimmed)) return true
+        val directNativeTextRule = com.prachir.NativeBlockerBridge.matchTextRule(trimmed.toCharArray(), minOf(trimmed.length, 2048))
         if (directNativeTextRule != null &&
             !EncryptedBlocklistLoader.isExcludedKeyword(directNativeTextRule) &&
             !EncryptedBlocklistLoader.isMatchShieldedByWhitelist(trimmed.lowercase(), directNativeTextRule, whitelist) &&
@@ -613,8 +613,8 @@ class BlockerRepository(private val context: Context) {
         ) {
             return true
         }
-        return com.blocker.NativeBlockerBridge.matchTextRule(trimmed.toCharArray(), minOf(trimmed.length, 2048)) == null &&
-            com.blocker.NativeBlockerBridge.isTextBlocked(trimmed) &&
+        return com.prachir.NativeBlockerBridge.matchTextRule(trimmed.toCharArray(), minOf(trimmed.length, 2048)) == null &&
+            com.prachir.NativeBlockerBridge.isTextBlocked(trimmed) &&
             !EncryptedBlocklistLoader.isExcludedKeyword(trimmed) &&
             EncryptedBlocklistLoader.buildExcludedDebuggingRanges(trimmed.lowercase()).isEmpty()
     }
@@ -629,10 +629,10 @@ class BlockerRepository(private val context: Context) {
         )
     }
 
-    fun hasCompletedPermissions(): Boolean = com.blocker.ProtectionStateCache.hasCompletedPermissionsNow(appContext)
+    fun hasCompletedPermissions(): Boolean = com.prachir.ProtectionStateCache.hasCompletedPermissionsNow(appContext)
 
     fun setCompletedPermissions(completed: Boolean) {
-        com.blocker.ProtectionStateCache.setHasCompletedPermissions(appContext, completed)
+        com.prachir.ProtectionStateCache.setHasCompletedPermissions(appContext, completed)
     }
 
     fun isOnboardingCompleted(): Boolean = hasCompletedPermissions()
@@ -641,15 +641,15 @@ class BlockerRepository(private val context: Context) {
         setCompletedPermissions(completed)
     }
 
-    fun isInitialSetupActivated(): Boolean = com.blocker.ProtectionStateCache.isProtectionActiveNow(appContext)
+    fun isInitialSetupActivated(): Boolean = com.prachir.ProtectionStateCache.isProtectionActiveNow(appContext)
 
     fun setInitialSetupActivated(activated: Boolean) {
-        com.blocker.ProtectionStateCache.setProtectionActive(appContext, activated)
+        com.prachir.ProtectionStateCache.setProtectionActive(appContext, activated)
     }
 
     fun activateProtectionMode() {
-        com.blocker.ProtectionStateCache.setHasCompletedPermissions(appContext, true)
-        com.blocker.ProtectionStateCache.setProtectionActive(appContext, true)
+        com.prachir.ProtectionStateCache.setHasCompletedPermissions(appContext, true)
+        com.prachir.ProtectionStateCache.setProtectionActive(appContext, true)
         toggleProtection(true)
     }
 
@@ -709,9 +709,9 @@ class BlockerRepository(private val context: Context) {
     }
 
     private fun tickCountdowns() {
-        com.blocker.MonotonicClockGuard.checkpointAll(appContext)
-        com.blocker.TamperGuardPolicy.isAdbSetupWindowActive(appContext)
-        runCatching { com.blocker.FocusNotificationManager.onTick(appContext) }
+        com.prachir.MonotonicClockGuard.checkpointAll(appContext)
+        com.prachir.TamperGuardPolicy.isAdbSetupWindowActive(appContext)
+        runCatching { com.prachir.FocusNotificationManager.onTick(appContext) }
 
         // 1. Study Mode session
         if (_studyState.value.active) {
@@ -728,7 +728,7 @@ class BlockerRepository(private val context: Context) {
         val wasRunning = wasFocusRunningBeforeTick
         val nowRem = BlockerStore.focusRemainingMs(appContext)
         val isNowRunning = nowRem > 0L || _focusState.value.active
-        val manualStopped = com.blocker.FocusStopController.reconcileIfExpired(appContext)
+        val manualStopped = com.prachir.FocusStopController.reconcileIfExpired(appContext)
         if (manualStopped) {
             refreshFocusAndStudy()
         } else {
@@ -736,7 +736,7 @@ class BlockerRepository(private val context: Context) {
             if (fUnlockUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_focus_unlock", fUnlockUntil)) {
                 endQuickFocus()
             } else if (wasRunning && !isNowRunning) {
-                com.blocker.WeeklyInsightsStore.recordFocusSessionCompleted(appContext)
+                com.prachir.WeeklyInsightsStore.recordFocusSessionCompleted(appContext)
                 refreshWeeklyInsights()
             }
         }
@@ -746,15 +746,15 @@ class BlockerRepository(private val context: Context) {
         val schedStatuses = _focusState.value.scheduleUnlockStatuses
         var schedUnlockChanged = false
         for ((id, prevStatus) in schedStatuses) {
-            if (prevStatus.state == com.blocker.FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING) {
-                val liveStatus = com.blocker.FocusScheduleLockController.getScheduleStatus(appContext, id)
+            if (prevStatus.state == com.prachir.FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING) {
+                val liveStatus = com.prachir.FocusScheduleLockController.getScheduleStatus(appContext, id)
                 if (liveStatus.state != prevStatus.state) {
                     schedUnlockChanged = true
                 }
             }
         }
         val hasPendingSchedCooldown = schedStatuses.values.any {
-            it.state == com.blocker.FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING
+            it.state == com.prachir.FocusScheduleLockController.ScheduleLockState.UNLOCK_PENDING
         }
 
         // 3b. Prayer Time Pending Unlocks & Auto-DND Sync
@@ -863,7 +863,7 @@ class BlockerRepository(private val context: Context) {
         }
         val enforcePending = BlockerStore.getProjectedPendingWallTarget(appContext, "pending_setting_enforce_browser_whitelist")
 
-        val installed = com.blocker.BrowserRegistry.getInstalledBrowsers(appContext)
+        val installed = com.prachir.BrowserRegistry.getInstalledBrowsers(appContext)
         for (entry in installed) {
             val allowKey = "browser_allow_${entry.packageName}"
             val rawTarget = BlockerStore.settingUnlockTarget(appContext, allowKey)
@@ -881,7 +881,7 @@ class BlockerRepository(private val context: Context) {
                 packageName = entry.packageName,
                 label = entry.label,
                 isApproved = lowerPkg in approved,
-                isDefaultApproved = com.blocker.BrowserRegistry.isDefaultApprovedPackage(lowerPkg),
+                isDefaultApproved = com.prachir.BrowserRegistry.isDefaultApprovedPackage(lowerPkg),
                 pendingUnlockUntil = pendingUntil
             )
         }
@@ -959,12 +959,12 @@ class BlockerRepository(private val context: Context) {
     fun toggleProtection(enable: Boolean) {
         val p = BlockerStore.prefs(appContext)
         if (enable) {
-            com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
-            com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
-            com.blocker.ProtectionStateCache.setProtectionActive(appContext, true)
+            com.prachir.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
+            com.prachir.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
+            com.prachir.ProtectionStateCache.setProtectionActive(appContext, true)
             DeviceOwnerHelper.updateUninstallBlocked(appContext, true)
-            com.blocker.DeviceOwnerController.applyProtectionPolicies(appContext, _blockedApps.value)
-            com.blocker.BlockerForegroundService.start(appContext)
+            com.prachir.DeviceOwnerController.applyProtectionPolicies(appContext, _blockedApps.value)
+            com.prachir.BlockerForegroundService.start(appContext)
             runCatching {
                 val am = appContext.getSystemService(Context.ACTIVITY_SERVICE) as? android.app.ActivityManager
                 am?.appTasks?.forEach { it.setExcludeFromRecents(true) }
@@ -975,7 +975,7 @@ class BlockerRepository(private val context: Context) {
                 .remove("open_protection")
                 .commit()
             BlockerStore.updateIntegrityHmac(appContext)
-            com.blocker.DebuggingEnforcementController.enforceOnProtectionActivated(appContext)
+            com.prachir.DebuggingEnforcementController.enforceOnProtectionActivated(appContext)
             refreshProtection()
         } else {
             // Check if open window is active
@@ -987,7 +987,7 @@ class BlockerRepository(private val context: Context) {
                 if (currentPending == 0L || BlockerStore.isTimerExpired(appContext, "pending_protection", currentPending)) {
                     val delayMs = BlockerStore.delayMs(appContext)
                     val projected = BlockerStore.startMonotonicPendingTarget(appContext, "pending_protection", delayMs)
-                    com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
+                    com.prachir.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
                     p.edit()
                         .putLong("pending_protection", projected)
                         .remove("open_protection")
@@ -1000,8 +1000,8 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun cancelProtectionPending() {
-        com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
-        com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
+        com.prachir.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
+        com.prachir.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
         val p = BlockerStore.prefs(appContext)
         p.edit()
             .remove("pending_protection")
@@ -1018,21 +1018,21 @@ class BlockerRepository(private val context: Context) {
         val openOk = openUntil > 0L && BlockerStore.guardOpen(appContext, "protection")
         val pendingOk = pendingUntil > 0L && BlockerStore.isTimerExpired(appContext, "pending_protection", pendingUntil)
         if (openOk || pendingOk) {
-            com.blocker.DeviceOwnerController.releaseProtectionPolicies(appContext, _blockedApps.value)
+            com.prachir.DeviceOwnerController.releaseProtectionPolicies(appContext, _blockedApps.value)
             DeviceOwnerHelper.updateUninstallBlocked(appContext, false)
             DeviceOwnerHelper.clearDisallowSafeBoot(appContext)
             // Programmatically deactivate Device Admin so user can uninstall freely (unless Device Owner)
-            if (!com.blocker.DeviceOwnerController.isDeviceOwner(appContext)) {
+            if (!com.prachir.DeviceOwnerController.isDeviceOwner(appContext)) {
                 val dpm = appContext.getSystemService(Context.DEVICE_POLICY_SERVICE) as? DevicePolicyManager
                 if (dpm != null) {
                     val admin = ComponentName(appContext, BlockerDeviceAdminReceiver::class.java)
                     runCatching { dpm.removeActiveAdmin(admin) }
                 }
             }
-            com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
-            com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
-            com.blocker.FocusScheduleLockController.clearLegacyGlobalLock(appContext)
-            com.blocker.ProtectionStateCache.setProtectionActive(appContext, false)
+            com.prachir.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
+            com.prachir.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
+            com.prachir.FocusScheduleLockController.clearLegacyGlobalLock(appContext)
+            com.prachir.ProtectionStateCache.setProtectionActive(appContext, false)
             p.edit()
                 .putBoolean("active", false)
                 .remove("pending_protection")
@@ -1045,8 +1045,8 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun cancelProtectionRequest() {
-        com.blocker.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
-        com.blocker.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
+        com.prachir.MonotonicClockGuard.cancelTimer(appContext, "pending_protection")
+        com.prachir.MonotonicClockGuard.cancelTimer(appContext, "open_protection")
         val p = BlockerStore.prefs(appContext)
         p.edit()
             .remove("pending_protection")
@@ -1150,7 +1150,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun refreshWeeklyInsights() {
-        _weeklyInsights.value = com.blocker.WeeklyInsightsStore.getSummary(appContext)
+        _weeklyInsights.value = com.prachir.WeeklyInsightsStore.getSummary(appContext)
     }
 
     fun setAppThemeMode(mode: String) {
@@ -1213,18 +1213,18 @@ class BlockerRepository(private val context: Context) {
                 return
             }
             current.remove(pkg)
-            com.blocker.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
-            com.blocker.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = false)
+            com.prachir.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
+            com.prachir.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = false)
         } else {
             current.add(pkg)
-            com.blocker.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
+            com.prachir.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
             if (BlockerStore.active(appContext)) {
-                com.blocker.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = true)
+                com.prachir.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = true)
             }
         }
         BlockerStore.putSet(appContext, "apps", current)
         _blockedApps.value = current
-        _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
+        _pendingAppUnblocks.value = com.prachir.MonotonicClockGuard.getPendingAppUnblocks(appContext)
 
         // Update list
         _installedApps.value = _installedApps.value.map {
@@ -1238,24 +1238,24 @@ class BlockerRepository(private val context: Context) {
             current.remove(pkg)
             BlockerStore.putSet(appContext, "apps", current)
             _blockedApps.value = current
-            com.blocker.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = false)
+            com.prachir.DeviceOwnerController.syncBlockedPackages(appContext, setOf(pkg), suspend = false)
             _installedApps.value = _installedApps.value.map {
                 if (it.packageName == pkg) it.copy(isBlocked = false) else it
             }
             return
         }
         val durationMs = BlockerStore.resolveUnlockDelayDurationMs(appContext)
-        com.blocker.MonotonicClockGuard.startAppUnblockTimer(appContext, pkg, durationMs)
-        _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
+        com.prachir.MonotonicClockGuard.startAppUnblockTimer(appContext, pkg, durationMs)
+        _pendingAppUnblocks.value = com.prachir.MonotonicClockGuard.getPendingAppUnblocks(appContext)
     }
 
     fun cancelAppUnblock(pkg: String) {
-        com.blocker.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
-        _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
+        com.prachir.MonotonicClockGuard.cancelAppUnblockTimer(appContext, pkg)
+        _pendingAppUnblocks.value = com.prachir.MonotonicClockGuard.getPendingAppUnblocks(appContext)
     }
 
     fun tickPendingAppUnblocks() {
-        val completed = com.blocker.MonotonicClockGuard.checkAndCompletePendingAppUnblocks(appContext)
+        val completed = com.prachir.MonotonicClockGuard.checkAndCompletePendingAppUnblocks(appContext)
         if (completed.isNotEmpty()) {
             val current = _blockedApps.value.toMutableSet()
             var changed = false
@@ -1265,13 +1265,13 @@ class BlockerRepository(private val context: Context) {
             if (changed) {
                 BlockerStore.putSet(appContext, "apps", current)
                 _blockedApps.value = current
-                com.blocker.DeviceOwnerController.syncBlockedPackages(appContext, completed.toSet(), suspend = false)
+                com.prachir.DeviceOwnerController.syncBlockedPackages(appContext, completed.toSet(), suspend = false)
                 _installedApps.value = _installedApps.value.map {
                     if (it.packageName in completed) it.copy(isBlocked = false) else it
                 }
             }
         }
-        _pendingAppUnblocks.value = com.blocker.MonotonicClockGuard.getPendingAppUnblocks(appContext)
+        _pendingAppUnblocks.value = com.prachir.MonotonicClockGuard.getPendingAppUnblocks(appContext)
     }
 
     fun setAppLimit(pkg: String, limitMinutes: Int) {
@@ -1304,13 +1304,13 @@ class BlockerRepository(private val context: Context) {
         _siteUsageLimits.value = BlockerStore.getSiteUsageLimits(appContext)
     }
 
-    fun addSiteUsageLimit(pattern: String, dailyLimitMinutes: Int): com.blocker.SiteLimitMutationResult {
+    fun addSiteUsageLimit(pattern: String, dailyLimitMinutes: Int): com.prachir.SiteLimitMutationResult {
         val (result, updated) = BlockerStore.addSiteUsageLimit(appContext, pattern, dailyLimitMinutes)
         _siteUsageLimits.value = updated
         return result
     }
 
-    fun removeSiteUsageLimit(pattern: String): com.blocker.SiteLimitMutationResult {
+    fun removeSiteUsageLimit(pattern: String): com.prachir.SiteLimitMutationResult {
         val (result, updated) = BlockerStore.removeSiteUsageLimit(appContext, pattern)
         _siteUsageLimits.value = updated
         return result
@@ -1352,8 +1352,8 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun requestDndAccess(context: Context, returnRoute: String = "focus") {
-        com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.DND_ACCESS)
-        com.blocker.PermissionAutoReturnMonitor.startWatching(appContext, com.blocker.PermissionType.DND_ACCESS, returnRoute)
+        com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.DND_ACCESS)
+        com.prachir.PermissionAutoReturnMonitor.startWatching(appContext, com.prachir.PermissionType.DND_ACCESS, returnRoute)
         val act = context.findActivity() ?: (context as? Activity)
         val launchedDirect = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
@@ -1382,17 +1382,17 @@ class BlockerRepository(private val context: Context) {
             }.getOrDefault(false)
         }
         if (!launchedDirect && !launchedFallback) {
-            com.blocker.PermissionAutoReturnMonitor.cancel()
+            com.prachir.PermissionAutoReturnMonitor.cancel()
         }
     }
 
     fun requestNotificationAccess(context: Context, returnRoute: String = "focus") {
-        com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.NOTIFICATION_LISTENER)
-        com.blocker.PermissionAutoReturnMonitor.startWatching(appContext, com.blocker.PermissionType.NOTIFICATION_LISTENER, returnRoute)
+        com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.NOTIFICATION_LISTENER)
+        com.prachir.PermissionAutoReturnMonitor.startWatching(appContext, com.prachir.PermissionType.NOTIFICATION_LISTENER, returnRoute)
         val act = context.findActivity() ?: (context as? Activity)
         val listenerComponent = ComponentName(
             appContext,
-            com.blocker.BlockerNotificationListenerService::class.java
+            com.prachir.BlockerNotificationListenerService::class.java
         ).flattenToString()
         val launchedDetail = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             runCatching {
@@ -1417,7 +1417,7 @@ class BlockerRepository(private val context: Context) {
             }.getOrDefault(false)
         }
         if (!launchedDetail && !launchedFallback) {
-            com.blocker.PermissionAutoReturnMonitor.cancel()
+            com.prachir.PermissionAutoReturnMonitor.cancel()
         }
     }
 
@@ -1427,7 +1427,7 @@ class BlockerRepository(private val context: Context) {
             BlockerStore.cancelSettingUnlockTarget(appContext, key)
             BlockerStore.setSuppressNotificationsInFocus(appContext, true)
             refreshFocusAndStudy()
-            com.blocker.BlockerNotificationListenerService.sweepActiveNotificationsIfRunning()
+            com.prachir.BlockerNotificationListenerService.sweepActiveNotificationsIfRunning()
         } else {
             val protActive = BlockerStore.active(appContext)
             val fActive = BlockerStore.focusActive(appContext)
@@ -1484,7 +1484,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun openWifiSettings(context: Context) {
-        com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
+        com.prachir.PermissionFlowTracker.isLaunchingPermissionIntent = true
         MainActivity.isLaunchingExternal = true
         val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             Intent(Settings.Panel.ACTION_WIFI)
@@ -1496,7 +1496,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun openDataSettings(context: Context) {
-        com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
+        com.prachir.PermissionFlowTracker.isLaunchingPermissionIntent = true
         MainActivity.isLaunchingExternal = true
         val intent = Intent(Settings.ACTION_DATA_ROAMING_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
@@ -1525,11 +1525,11 @@ class BlockerRepository(private val context: Context) {
             BlockerStore.disableWifi(appContext)
         }
         refreshFocusAndStudy()
-        com.blocker.BlockerNotificationListenerService.sweepActiveNotificationsIfRunning()
+        com.prachir.BlockerNotificationListenerService.sweepActiveNotificationsIfRunning()
     }
 
     fun endStudySession() {
-        com.blocker.FocusNotificationManager.onSessionCancelled(appContext)
+        com.prachir.FocusNotificationManager.onSessionCancelled(appContext)
         BlockerStore.endStudySession(appContext)
         BlockerStore.restoreNotifications(appContext)
         BlockerStore.restoreWifi(appContext)
@@ -1546,28 +1546,28 @@ class BlockerRepository(private val context: Context) {
         BlockerStore.startQuickFocusTimer(appContext, minutes * 60_000L)
         BlockerStore.cancelPendingFocusUnlock(appContext)
         refreshFocusAndStudy()
-        com.blocker.BlockerNotificationListenerService.sweepActiveNotificationsIfRunning()
-        runCatching { com.blocker.FocusNotificationManager.onTick(appContext) }
+        com.prachir.BlockerNotificationListenerService.sweepActiveNotificationsIfRunning()
+        runCatching { com.prachir.FocusNotificationManager.onTick(appContext) }
     }
 
     fun endQuickFocus() {
-        com.blocker.FocusStopController.completeStopFocusNow(appContext)
+        com.prachir.FocusStopController.completeStopFocusNow(appContext)
         BlockerStore.clearQuickFocusTimer(appContext)
         BlockerStore.cancelPendingFocusUnlock(appContext)
         refreshFocusAndStudy()
     }
 
     fun requestEndQuickFocus() {
-        if (com.blocker.FocusStopController.reconcileIfExpired(appContext)) {
+        if (com.prachir.FocusStopController.reconcileIfExpired(appContext)) {
             refreshFocusAndStudy()
             return
         }
         val fActive = BlockerStore.focusActive(appContext)
         val protActive = BlockerStore.active(appContext)
         if (fActive || protActive) {
-            if (!com.blocker.FocusStopController.isStopWaitPending(appContext)) {
+            if (!com.prachir.FocusStopController.isStopWaitPending(appContext)) {
                 val delayMs = BlockerStore.delayMs(appContext)
-                com.blocker.FocusStopController.startStopWait(appContext, delayMs)
+                com.prachir.FocusStopController.startStopWait(appContext, delayMs)
                 refreshFocusAndStudy()
             }
         } else {
@@ -1576,7 +1576,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun cancelFocusUnlock() {
-        com.blocker.FocusStopController.cancelStopWait(appContext)
+        com.prachir.FocusStopController.cancelStopWait(appContext)
         BlockerStore.cancelPendingFocusUnlock(appContext)
         refreshFocusAndStudy()
     }
@@ -1621,7 +1621,7 @@ class BlockerRepository(private val context: Context) {
             BlockerStore.prefs(appContext).edit().putBoolean(canonicalKey, true).remove("block_facebook_reels").apply()
             refreshDistractionShield()
             if (canonicalKey == "enforce_safesearch_guard") {
-                com.blocker.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
+                com.prachir.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
             }
         } else {
             val protActive = BlockerStore.active(appContext)
@@ -1637,7 +1637,7 @@ class BlockerRepository(private val context: Context) {
                     }
                     refreshDistractionShield()
                     if (canonicalKey == "enforce_safesearch_guard") {
-                        com.blocker.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
+                        com.prachir.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
                     }
                 } else if (target == 0L) {
                     val delayMs = BlockerStore.delayMs(appContext)
@@ -1652,7 +1652,7 @@ class BlockerRepository(private val context: Context) {
                 }
                 refreshDistractionShield()
                 if (canonicalKey == "enforce_safesearch_guard") {
-                    com.blocker.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
+                    com.prachir.DeviceOwnerController.syncSafeSearchRestrictions(appContext)
                 }
             }
         }
@@ -1667,7 +1667,7 @@ class BlockerRepository(private val context: Context) {
 
     fun addSchedule(label: String, startMin: Int, endMin: Int, allowedApps: Set<String> = emptySet(), daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)) {
         val filteredAllowed = allowedApps.filterNotTo(LinkedHashSet()) {
-            com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, it)
+            com.prachir.SystemExemptions.isFocusLockedSettingsPackage(appContext, it)
         }
         val current = BlockerStore.schedules(appContext).toMutableList()
         val nowMs = System.currentTimeMillis()
@@ -1685,30 +1685,30 @@ class BlockerRepository(private val context: Context) {
     fun requestUnlockScheduleForChange(id: String) {
         val exists = BlockerStore.schedules(appContext).any { it.id == id }
         if (!exists) return
-        com.blocker.FocusScheduleLockController.requestUnlockIfProtected(appContext, id)
+        com.prachir.FocusScheduleLockController.requestUnlockIfProtected(appContext, id)
         refreshFocusAndStudy()
     }
 
     fun updateSchedule(id: String, label: String, startMin: Int, endMin: Int, enabled: Boolean, allowedApps: Set<String>, daysOfWeek: Set<Int> = setOf(1, 2, 3, 4, 5, 6, 7)) {
         val current = BlockerStore.schedules(appContext)
         val existing = current.find { it.id == id } ?: return
-        val outcome = com.blocker.FocusScheduleLockController.attemptMutation(
+        val outcome = com.prachir.FocusScheduleLockController.attemptMutation(
             context = appContext,
             scheduleId = id,
             isThisScheduleActiveNow = existing.isRunningAt()
         )
-        if (outcome != com.blocker.FocusScheduleLockController.MutationOutcome.ALLOWED) {
+        if (outcome != com.prachir.FocusScheduleLockController.MutationOutcome.ALLOWED) {
             refreshFocusAndStudy()
             return
         }
         val filteredAllowed = allowedApps.filterNotTo(LinkedHashSet()) {
-            com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, it)
+            com.prachir.SystemExemptions.isFocusLockedSettingsPackage(appContext, it)
         }
         val updated = current.map {
             if (it.id == id) it.copy(label = label.ifBlank { it.label }, startMin = startMin.coerceIn(0, 1439), endMin = endMin.coerceIn(0, 1439), enabled = enabled, allowedApps = filteredAllowed, allowedPackages = filteredAllowed, daysOfWeek = daysOfWeek) else it
         }
         BlockerStore.putSchedules(appContext, updated)
-        com.blocker.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
+        com.prachir.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
         refreshFocusAndStudy()
     }
 
@@ -1722,23 +1722,23 @@ class BlockerRepository(private val context: Context) {
         if (enabled) {
             val updated = current.map { if (it.id == id) it.copy(enabled = true) else it }
             BlockerStore.putSchedules(appContext, updated)
-            com.blocker.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
+            com.prachir.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
             BlockerStore.cancelScheduleUnlock(appContext, id)
             refreshFocusAndStudy()
             return
         }
-        val outcome = com.blocker.FocusScheduleLockController.attemptMutation(
+        val outcome = com.prachir.FocusScheduleLockController.attemptMutation(
             context = appContext,
             scheduleId = id,
             isThisScheduleActiveNow = existing.isRunningAt()
         )
-        if (outcome != com.blocker.FocusScheduleLockController.MutationOutcome.ALLOWED) {
+        if (outcome != com.prachir.FocusScheduleLockController.MutationOutcome.ALLOWED) {
             refreshFocusAndStudy()
             return
         }
         val updated = current.map { if (it.id == id) it.copy(enabled = false) else it }
         BlockerStore.putSchedules(appContext, updated)
-        com.blocker.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
+        com.prachir.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
         BlockerStore.cancelScheduleUnlock(appContext, id)
         refreshFocusAndStudy()
     }
@@ -1750,24 +1750,24 @@ class BlockerRepository(private val context: Context) {
     fun requestDeleteSchedule(id: String) {
         val current = BlockerStore.schedules(appContext)
         val existing = current.find { it.id == id } ?: return
-        val outcome = com.blocker.FocusScheduleLockController.attemptMutation(
+        val outcome = com.prachir.FocusScheduleLockController.attemptMutation(
             context = appContext,
             scheduleId = id,
             isThisScheduleActiveNow = existing.isRunningAt()
         )
-        if (outcome != com.blocker.FocusScheduleLockController.MutationOutcome.ALLOWED) {
+        if (outcome != com.prachir.FocusScheduleLockController.MutationOutcome.ALLOWED) {
             refreshFocusAndStudy()
             return
         }
         val remaining = current.filter { it.id != id }
         BlockerStore.putSchedules(appContext, remaining)
-        com.blocker.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
+        com.prachir.FocusScheduleLockController.clearAfterCompletedChange(appContext, id)
         BlockerStore.cancelScheduleUnlock(appContext, id)
         refreshFocusAndStudy()
     }
 
     fun cancelScheduleUnlock(id: String) {
-        com.blocker.FocusScheduleLockController.cancelUnlockRequest(appContext, id)
+        com.prachir.FocusScheduleLockController.cancelUnlockRequest(appContext, id)
         BlockerStore.cancelScheduleUnlock(appContext, id)
         refreshFocusAndStudy()
     }
@@ -1863,12 +1863,12 @@ class BlockerRepository(private val context: Context) {
                 changedUnlockedIds.add(existing.id)
                 continue
             }
-            val outcome = com.blocker.FocusScheduleLockController.attemptMutation(
+            val outcome = com.prachir.FocusScheduleLockController.attemptMutation(
                 context = appContext,
                 scheduleId = existing.id,
                 isThisScheduleActiveNow = existing.isRunningAt()
             )
-            if (outcome == com.blocker.FocusScheduleLockController.MutationOutcome.ALLOWED) {
+            if (outcome == com.prachir.FocusScheduleLockController.MutationOutcome.ALLOWED) {
                 if (proposed != null) sanitized.add(proposed)
                 changedUnlockedIds.add(existing.id)
             } else {
@@ -1882,12 +1882,12 @@ class BlockerRepository(private val context: Context) {
             }
         }
         BlockerStore.putSchedules(appContext, sanitized)
-        changedUnlockedIds.forEach { com.blocker.FocusScheduleLockController.clearAfterCompletedChange(appContext, it) }
+        changedUnlockedIds.forEach { com.prachir.FocusScheduleLockController.clearAfterCompletedChange(appContext, it) }
         refreshFocusAndStudy()
     }
 
     fun toggleAllowedFocusApp(pkg: String) {
-        if (com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, pkg)) {
+        if (com.prachir.SystemExemptions.isFocusLockedSettingsPackage(appContext, pkg)) {
             return
         }
         val current = BlockerStore.focusApps(appContext).toMutableSet()
@@ -1910,7 +1910,7 @@ class BlockerRepository(private val context: Context) {
         }
         BlockerStore.cancelSettingUnlockTarget(appContext, "focus_apps")
         BlockerStore.prefs(appContext).edit().putStringSet("focus_apps", current).commit()
-        com.blocker.data.RuleSnapshotHolder.syncFromStore(appContext)
+        com.prachir.data.RuleSnapshotHolder.syncFromStore(appContext)
         refreshFocusAndStudy()
     }
 
@@ -1938,7 +1938,7 @@ class BlockerRepository(private val context: Context) {
     }
 
     fun toggleScheduleAllowedApp(scheduleId: String, pkg: String) {
-        if (com.blocker.SystemExemptions.isFocusLockedSettingsPackage(appContext, pkg)) {
+        if (com.prachir.SystemExemptions.isFocusLockedSettingsPackage(appContext, pkg)) {
             return
         }
         val currentSchedules = BlockerStore.schedules(appContext)
@@ -1985,34 +1985,34 @@ class BlockerRepository(private val context: Context) {
     fun openPermissionSettings(context: Context, kind: String, returnRoute: String = "settings") {
         val pkg = appContext.packageName
         val permissionType = when (kind) {
-            "overlay" -> com.blocker.PermissionType.OVERLAY
-            "accessibility" -> com.blocker.PermissionType.ACCESSIBILITY
-            "usageAccess" -> com.blocker.PermissionType.USAGE_ACCESS
-            "notification" -> com.blocker.PermissionType.NOTIFICATION_LISTENER
-            "dnd" -> com.blocker.PermissionType.DND_ACCESS
-            "battery" -> com.blocker.PermissionType.BATTERY_UNRESTRICTED
-            "exactAlarm" -> com.blocker.PermissionType.EXACT_ALARM
-            "deviceAdmin" -> com.blocker.PermissionType.DEVICE_ADMIN
+            "overlay" -> com.prachir.PermissionType.OVERLAY
+            "accessibility" -> com.prachir.PermissionType.ACCESSIBILITY
+            "usageAccess" -> com.prachir.PermissionType.USAGE_ACCESS
+            "notification" -> com.prachir.PermissionType.NOTIFICATION_LISTENER
+            "dnd" -> com.prachir.PermissionType.DND_ACCESS
+            "battery" -> com.prachir.PermissionType.BATTERY_UNRESTRICTED
+            "exactAlarm" -> com.prachir.PermissionType.EXACT_ALARM
+            "deviceAdmin" -> com.prachir.PermissionType.DEVICE_ADMIN
             else -> null
         }
 
         when (kind) {
-            "overlay" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.OVERLAY)
-            "dnd" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.DND_ACCESS)
-            "notification" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.NOTIFICATION_LISTENER)
-            "usageAccess" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.USAGE_ACCESS)
-            "battery" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.BATTERY_UNRESTRICTED)
-            "exactAlarm" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.EXACT_ALARM)
-            "location" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.LOCATION)
-            "deviceAdmin" -> com.blocker.PermissionFlowTracker.beginFeatureGrant(com.blocker.AllowedGrantType.DEVICE_ADMIN)
+            "overlay" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.OVERLAY)
+            "dnd" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.DND_ACCESS)
+            "notification" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.NOTIFICATION_LISTENER)
+            "usageAccess" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.USAGE_ACCESS)
+            "battery" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.BATTERY_UNRESTRICTED)
+            "exactAlarm" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.EXACT_ALARM)
+            "location" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.LOCATION)
+            "deviceAdmin" -> com.prachir.PermissionFlowTracker.beginFeatureGrant(com.prachir.AllowedGrantType.DEVICE_ADMIN)
             else -> {
-                com.blocker.PermissionFlowTracker.isLaunchingPermissionIntent = true
+                com.prachir.PermissionFlowTracker.isLaunchingPermissionIntent = true
                 MainActivity.isLaunchingExternal = true
             }
         }
 
         if (permissionType != null) {
-            com.blocker.PermissionAutoReturnMonitor.startWatching(appContext, permissionType, returnRoute)
+            com.prachir.PermissionAutoReturnMonitor.startWatching(appContext, permissionType, returnRoute)
         }
 
         if (kind == "deviceAdmin") {
@@ -2046,7 +2046,7 @@ class BlockerRepository(private val context: Context) {
                     true
                 }.getOrDefault(false)
                 if (!fallbackOk) {
-                    com.blocker.PermissionAutoReturnMonitor.cancel()
+                    com.prachir.PermissionAutoReturnMonitor.cancel()
                 }
             }
             return
@@ -2054,7 +2054,7 @@ class BlockerRepository(private val context: Context) {
 
         val listenerComponent = ComponentName(
             appContext,
-            com.blocker.BlockerNotificationListenerService::class.java
+            com.prachir.BlockerNotificationListenerService::class.java
         ).flattenToString()
 
         val tries: List<Intent> = when (kind) {
@@ -2126,7 +2126,7 @@ class BlockerRepository(private val context: Context) {
             }
         }
         if (!launchedAny) {
-            com.blocker.PermissionAutoReturnMonitor.cancel()
+            com.prachir.PermissionAutoReturnMonitor.cancel()
         }
     }
 

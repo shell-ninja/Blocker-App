@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -368,11 +368,11 @@ object OemPackageResolver {
     fun isSettingsPackagePure(
         rawPkg: String?,
         dynamicSettingsLower: Set<String> = emptySet(),
-        ownPackage: String = "com.blocker"
+        ownPackage: String = "com.prachir"
     ): Boolean {
         val lower = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (lower.isEmpty()) return false
-        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.blocker" }
+        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.prachir" }
         if (lower == ownLower || lower == "android" || lower == "com.android.systemui") return false
         if (isLauncherPackagePure(lower)) return false
         if (lower.contains("installer") || lower.contains("xhide") || lower.contains("freezer")) return false
@@ -398,7 +398,7 @@ object OemPackageResolver {
 
     fun settingsProcessesToKill(
         liveSettingsPkg: String?,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         dynamicSettingsLower: Set<String> = emptySet()
     ): List<String> {
         val ownLower = ownPackage.trim().lowercase(Locale.ROOT)
@@ -570,18 +570,18 @@ object OemPackageResolver {
      *   1. Active/resolved Home launcher
      *   2. `com.android.systemui` and `android`
      *   3. Active emergency, Phone, Contacts, & Telecom allowlist
-     *   4. `com.blocker` itself
+     *   4. `com.prachir` itself
      */
     fun isStage4FocusExemptPackagePure(
         rawPkg: String?,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         dynamicLaunchersLower: Set<String> = emptySet(),
         dynamicEmergencyLower: Set<String> = emptySet(),
         isVoiceCallInProgress: Boolean = false
     ): Boolean {
         if (rawPkg.isNullOrBlank()) return true
         val pkg = rawPkg.trim().lowercase(Locale.ROOT)
-        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.blocker" }
+        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.prachir" }
         if (pkg == ownLower) return true
         if (pkg == "com.android.systemui" || pkg == "android") return true
         if (isLauncherPackagePure(pkg, dynamicLaunchersLower)) return true

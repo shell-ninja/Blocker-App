@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -27,12 +27,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.blocker.BlockerStore
-import com.blocker.SiteLimitMutationResult
-import com.blocker.SiteUsageLimit
-import com.blocker.data.BlockerRepository
-import com.blocker.ui.components.*
-import com.blocker.ui.theme.*
+import com.prachir.BlockerStore
+import com.prachir.SiteLimitMutationResult
+import com.prachir.SiteUsageLimit
+import com.prachir.data.BlockerRepository
+import com.prachir.ui.components.*
+import com.prachir.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -98,7 +98,7 @@ fun BlocklistScreen(
             .background(Color.Transparent)
             .imePadding()
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = com.blocker.ui.LocalBottomNavClearance.current)
+            .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = com.prachir.ui.LocalBottomNavClearance.current)
     ) {
         SectionHeader(
             title = "Web Security Studio",

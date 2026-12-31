@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.content.BroadcastReceiver
@@ -44,14 +44,14 @@ class BootReceiver : BroadcastReceiver() {
                     AccessibilityPenaltyController.reconcile(appCtx)
                     TamperGuardPolicy.scheduleAdbRelockAlarmIfNeeded(appCtx)
                     ProtectionWatchdogWorker.schedule(appCtx)
-                    com.blocker.data.EncryptedBlocklistLoader.initAsync(appCtx)
-                    com.blocker.data.AdultAppBlockEngine.initAsync(appCtx)
+                    com.prachir.data.EncryptedBlocklistLoader.initAsync(appCtx)
+                    com.prachir.data.AdultAppBlockEngine.initAsync(appCtx)
                     DirectBootState.syncFromCredentialProtected(appCtx)
 
-                    val pauseSnap = com.blocker.engine.tamper.AccessibilityPauseState.load(appCtx)
+                    val pauseSnap = com.prachir.engine.tamper.AccessibilityPauseState.load(appCtx)
                     if (pauseSnap.isGuardRequired()) {
                         try {
-                            com.blocker.engine.tamper.AccessibilityPauseGuardService.start(appCtx)
+                            com.prachir.engine.tamper.AccessibilityPauseGuardService.start(appCtx)
                         } catch (t: Throwable) {
                             if (Build.VERSION.SDK_INT >= 31 && t is ForegroundServiceStartNotAllowedException) {
                                 // Safe fallback when background FGS start is restricted by OS

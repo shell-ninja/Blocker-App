@@ -1,17 +1,17 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.SystemClock
 import android.provider.Settings
-import com.blocker.AccessibilityPenaltyController
-import com.blocker.BlockerAccessibilityService
-import com.blocker.MainActivity
-import com.blocker.PermissionFlowTracker
-import com.blocker.data.BlockerBackupManager
-import com.blocker.engine.tamper.AccessibilityPauseController
-import com.blocker.engine.tamper.AccessibilityPauseState
+import com.prachir.AccessibilityPenaltyController
+import com.prachir.BlockerAccessibilityService
+import com.prachir.MainActivity
+import com.prachir.PermissionFlowTracker
+import com.prachir.data.BlockerBackupManager
+import com.prachir.engine.tamper.AccessibilityPauseController
+import com.prachir.engine.tamper.AccessibilityPauseState
 import androidx.compose.ui.text.style.TextOverflow
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -19,7 +19,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import com.blocker.BackupRestoreFlowGuard
+import com.prachir.BackupRestoreFlowGuard
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -76,15 +76,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.blocker.BlockerStore
-import com.blocker.DebuggingUnlockGate
-import com.blocker.MonotonicClockGuard
-import com.blocker.R
-import com.blocker.TypingChallengeEngine
-import com.blocker.data.BlockerRepository
-import com.blocker.data.BrowserWhitelistState
-import com.blocker.ui.components.*
-import com.blocker.ui.theme.*
+import com.prachir.BlockerStore
+import com.prachir.DebuggingUnlockGate
+import com.prachir.MonotonicClockGuard
+import com.prachir.R
+import com.prachir.TypingChallengeEngine
+import com.prachir.data.BlockerRepository
+import com.prachir.data.BrowserWhitelistState
+import com.prachir.ui.components.*
+import com.prachir.ui.theme.*
 
 private fun formatCountdown(ms: Long): String {
     val totalSec = (ms / 1000).coerceAtLeast(0)
@@ -99,8 +99,8 @@ private object ContactMeHelper {
 
     fun openEmailSupport(context: Context) {
         MainActivity.isLaunchingExternal = true
-        val appVerName = com.blocker.BuildConfig.VERSION_NAME
-        val appVerCode = com.blocker.BuildConfig.VERSION_CODE
+        val appVerName = com.prachir.BuildConfig.VERSION_NAME
+        val appVerCode = com.prachir.BuildConfig.VERSION_CODE
         val subject = "Prachir App v$appVerName - Support"
         val body = buildString {
             appendLine("[Describe your issue or feedback here]")
@@ -291,14 +291,14 @@ fun SettingsScreen(
             .fillMaxSize()
             .background(Color.Transparent)
             .verticalScroll(scrollState)
-            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = com.blocker.ui.LocalBottomNavClearance.current)
+            .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = com.prachir.ui.LocalBottomNavClearance.current)
     ) {
         // 0. Compact Dismissible OEM Autostart & Unrestricted Battery Warning Banner
         val batteryUnrestricted = remember(permissions) {
-            com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
+            com.prachir.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
         }
         var batteryBannerDismissed by remember {
-            mutableStateOf(com.blocker.BlockerStore.isBatteryWarningDismissed(context))
+            mutableStateOf(com.prachir.BlockerStore.isBatteryWarningDismissed(context))
         }
         if (!batteryUnrestricted && !batteryBannerDismissed) {
             ClayCard(
@@ -339,12 +339,12 @@ fun SettingsScreen(
                                 .size(18.dp)
                                 .clickable {
                                     batteryBannerDismissed = true
-                                    com.blocker.BlockerStore.setBatteryWarningDismissed(context, true)
+                                    com.prachir.BlockerStore.setBatteryWarningDismissed(context, true)
                                 }
                         )
                     }
                     Text(
-                        text = com.blocker.BackgroundSurvivalHelper.getBrandGuidance().instruction,
+                        text = com.prachir.BackgroundSurvivalHelper.getBrandGuidance().instruction,
                         color = NordicColors.TextSecondary,
                         fontSize = 11.5.sp,
                         lineHeight = 16.sp
@@ -357,14 +357,14 @@ fun SettingsScreen(
                             label = "Unrestricted Battery",
                             tone = ClayPillTone.ACCENT,
                             small = true,
-                            onClick = { com.blocker.BackgroundSurvivalHelper.requestIgnoreBatteryOptimizations(context) },
+                            onClick = { com.prachir.BackgroundSurvivalHelper.requestIgnoreBatteryOptimizations(context) },
                             modifier = Modifier.weight(1f)
                         )
                         ClayPill(
                             label = "OEM Autostart",
                             tone = ClayPillTone.NEUTRAL,
                             small = true,
-                            onClick = { com.blocker.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context) },
+                            onClick = { com.prachir.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context) },
                             modifier = Modifier.weight(1f)
                         )
                     }
@@ -440,10 +440,10 @@ fun SettingsScreen(
 
         // 0b. Dedicated Permissions Status Card (wired strictly to existing permission checks)
         val batteryOkPerm = permissions.batteryOptimizationsIgnored || remember(permissions) {
-            com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
+            com.prachir.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context)
         }
         var autostartOk by remember {
-            mutableStateOf(com.blocker.BlockerStore.isAutostartConfigured(context))
+            mutableStateOf(com.prachir.BlockerStore.isAutostartConfigured(context))
         }
         val grantedPermsCount = listOf(
             permissions.accessibility,
@@ -622,9 +622,9 @@ fun SettingsScreen(
                 allowLabel = "Enable",
                 reopenOnGranted = true,
                 onAllow = {
-                    com.blocker.BlockerStore.setAutostartConfigured(context, true)
+                    com.prachir.BlockerStore.setAutostartConfigured(context, true)
                     autostartOk = true
-                    com.blocker.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context)
+                    com.prachir.BackgroundSurvivalHelper.openOemAutoStartOrProtectedApps(context)
                 }
             )
 
@@ -1408,7 +1408,7 @@ fun SettingsScreen(
                         Icon(
                             imageVector = CyberIcons.Refresh,
                             contentDescription = null,
-                            tint = if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF1B5478),
+                            tint = if (com.prachir.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF1B5478),
                             modifier = Modifier.size(16.dp)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
@@ -1516,12 +1516,12 @@ fun SettingsScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     Text(
-                        text = "Version ${com.blocker.BuildConfig.VERSION_NAME}",
+                        text = "Version ${com.prachir.BuildConfig.VERSION_NAME}",
                         color = NordicColors.TextPrimary,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold
                     )
-                    if (com.blocker.BuildConfig.DEBUG) {
+                    if (com.prachir.BuildConfig.DEBUG) {
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
@@ -1696,7 +1696,7 @@ fun SettingsScreen(
             tone = ClayTone.DARK,
             contentPadding = PaddingValues(18.dp)
         ) {
-            val isDarkSupport = com.blocker.ui.theme.BlockerThemeState.isDark
+            val isDarkSupport = com.prachir.ui.theme.BlockerThemeState.isDark
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -1872,12 +1872,12 @@ fun SettingsScreen(
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 Text(
-                    text = "Prachir • Version ${com.blocker.BuildConfig.VERSION_NAME}",
+                    text = "Prachir • Version ${com.prachir.BuildConfig.VERSION_NAME}",
                     color = NordicColors.TextSecondary,
                     fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium
                 )
-                if (com.blocker.BuildConfig.DEBUG) {
+                if (com.prachir.BuildConfig.DEBUG) {
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(5.dp))
@@ -2635,8 +2635,8 @@ private fun BrowserWhitelistCard(
 @Composable
 private fun BackgroundSurvivalCard() {
     val context = LocalContext.current
-    val guidance = remember { com.blocker.BackgroundSurvivalHelper.getBrandGuidance() }
-    val batteryOk = remember { com.blocker.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context) }
+    val guidance = remember { com.prachir.BackgroundSurvivalHelper.getBrandGuidance() }
+    val batteryOk = remember { com.prachir.BackgroundSurvivalHelper.isIgnoringBatteryOptimizations(context) }
 
     Elevated3DCard(modifier = Modifier.fillMaxWidth()) {
         Column(
@@ -2696,7 +2696,7 @@ private fun BackgroundSurvivalCard() {
             }
 
             Button(
-                onClick = { com.blocker.BackgroundSurvivalHelper.openBackgroundProtection(context) },
+                onClick = { com.prachir.BackgroundSurvivalHelper.openBackgroundProtection(context) },
                 shape = RoundedCornerShape(10.dp),
                 colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26658C)),
                 modifier = Modifier.fillMaxWidth().height(42.dp)
@@ -2764,8 +2764,8 @@ private fun DeviceOwnerSetupCard(
                 ) {
                     ClayVectorIcon(
                         imageVector = CyberIcons.Shield,
-                        topColor = if (isDeviceOwner) ClayColors.EmeraldText else if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF26658C),
-                        bottomColor = if (isDeviceOwner) Color(0xFF059669) else if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF023859),
+                        topColor = if (isDeviceOwner) ClayColors.EmeraldText else if (com.prachir.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF26658C),
+                        bottomColor = if (isDeviceOwner) Color(0xFF059669) else if (com.prachir.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF023859),
                         modifier = Modifier.size(21.dp)
                     )
                 }
@@ -2849,7 +2849,7 @@ private fun DeviceOwnerSetupCard(
                             lineHeight = 18.sp
                         )
 
-                        val adbCmd = remember { com.blocker.DeviceOwnerController.getAdbCommand(context) }
+                        val adbCmd = remember { com.prachir.DeviceOwnerController.getAdbCommand(context) }
                         ClayWell(
                             modifier = Modifier.fillMaxWidth(),
                             shape = RoundedCornerShape(14.dp),
@@ -2886,7 +2886,7 @@ private fun DeviceOwnerSetupCard(
                                 contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                             ) {
                                 Icon(
-                                    painter = painterResource(id = com.blocker.R.drawable.ic_copy),
+                                    painter = painterResource(id = com.prachir.R.drawable.ic_copy),
                                     contentDescription = null,
                                     tint = Color.White,
                                     modifier = Modifier.size(15.dp)
@@ -3095,7 +3095,7 @@ private fun DeviceOwnerSetupCard(
                     text = "Remove",
                     destructive = true,
                     onClick = {
-                        com.blocker.DeviceOwnerController.clearDeviceOwner(context)
+                        com.prachir.DeviceOwnerController.clearDeviceOwner(context)
                         repo.refreshDebuggingUnlockState()
                         showRemoveDialog = false
                     },
@@ -3321,7 +3321,7 @@ private fun DebuggingTypingChallengeDialog(
                             .border(1.dp, NordicColors.HairlineBorder, RoundedCornerShape(14.dp))
                             .padding(14.dp)
                     ) {
-                        val isDarkChallenge = com.blocker.ui.theme.BlockerThemeState.isDark
+                        val isDarkChallenge = com.prachir.ui.theme.BlockerThemeState.isDark
                         val completedAccent = if (isDarkChallenge) Color(0xFFA7EBF2).copy(alpha = 0.65f) else Color(0xFF1B5478)
                         val upcomingMuted = if (isDarkChallenge) Color.White.copy(alpha = 0.45f) else Color(0xFF3F6A7E)
                         val errorRed = NordicColors.AlertDanger

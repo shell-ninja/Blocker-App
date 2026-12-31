@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.Canvas

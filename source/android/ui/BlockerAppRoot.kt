@@ -1,4 +1,4 @@
-package com.blocker.ui
+package com.prachir.ui
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.DrawableRes
@@ -45,22 +45,22 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.blocker.ProtectionRoutes
-import com.blocker.R
-import com.blocker.data.BlockerRepository
-import com.blocker.ui.components.AccentGlassColors
-import com.blocker.ui.components.BrandTopBar
-import com.blocker.ui.components.ClayCard
-import com.blocker.ui.components.ClayColors
-import com.blocker.ui.components.ClayIconBadge
-import com.blocker.ui.components.ClayIconTile
-import com.blocker.ui.components.ClayTone
-import com.blocker.ui.components.ClayVectorIcon
-import com.blocker.ui.components.CyberIcons
-import com.blocker.ui.components.NordicTexturedScaffold
-import com.blocker.ui.components.matteClayCushion
-import com.blocker.ui.screens.*
-import com.blocker.ui.theme.NordicColors
+import com.prachir.ProtectionRoutes
+import com.prachir.R
+import com.prachir.data.BlockerRepository
+import com.prachir.ui.components.AccentGlassColors
+import com.prachir.ui.components.BrandTopBar
+import com.prachir.ui.components.ClayCard
+import com.prachir.ui.components.ClayColors
+import com.prachir.ui.components.ClayIconBadge
+import com.prachir.ui.components.ClayIconTile
+import com.prachir.ui.components.ClayTone
+import com.prachir.ui.components.ClayVectorIcon
+import com.prachir.ui.components.CyberIcons
+import com.prachir.ui.components.NordicTexturedScaffold
+import com.prachir.ui.components.matteClayCushion
+import com.prachir.ui.screens.*
+import com.prachir.ui.theme.NordicColors
 
 val LocalBottomNavClearance = compositionLocalOf<Dp> { 0.dp }
 
@@ -98,26 +98,26 @@ fun BlockerAppRoot(
         )
     }
 
-    LaunchedEffect(com.blocker.MainActivity.requestedTab) {
-        when (com.blocker.MainActivity.requestedTab) {
+    LaunchedEffect(com.prachir.MainActivity.requestedTab) {
+        when (com.prachir.MainActivity.requestedTab) {
             "focus" -> {
                 navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
                 currentTab = NavTab.FOCUS
-                com.blocker.MainActivity.requestedTab = null
+                com.prachir.MainActivity.requestedTab = null
             }
             "device_owner" -> {
                 navController.popBackStack(ProtectionRoutes.HOME, inclusive = false)
                 currentTab = NavTab.SETTINGS
                 openDeviceOwnerSetup = true
-                com.blocker.MainActivity.requestedTab = null
+                com.prachir.MainActivity.requestedTab = null
             }
         }
     }
     val permissionsDone = remember { repo.hasCompletedPermissions() }
     var showOnboarding by remember { mutableStateOf(!permissionsDone) }
 
-    val autoReturnRoute by com.blocker.PermissionAutoReturnMonitor.pendingReturnRoute.collectAsState()
-    val grantedFeedback by com.blocker.PermissionAutoReturnMonitor.grantedFeedback.collectAsState()
+    val autoReturnRoute by com.prachir.PermissionAutoReturnMonitor.pendingReturnRoute.collectAsState()
+    val grantedFeedback by com.prachir.PermissionAutoReturnMonitor.grantedFeedback.collectAsState()
 
     LaunchedEffect(autoReturnRoute) {
         val route = autoReturnRoute ?: return@LaunchedEffect
@@ -145,20 +145,20 @@ fun BlockerAppRoot(
             }
         }
         repo.refreshPermissions()
-        com.blocker.PermissionAutoReturnMonitor.consumePendingReturnRoute()
+        com.prachir.PermissionAutoReturnMonitor.consumePendingReturnRoute()
     }
 
     LaunchedEffect(grantedFeedback) {
         if (grantedFeedback != null) {
             kotlinx.coroutines.delay(2400L)
-            com.blocker.PermissionAutoReturnMonitor.clearGrantedFeedback()
+            com.prachir.PermissionAutoReturnMonitor.clearGrantedFeedback()
         }
     }
 
     DisposableEffect(showOnboarding) {
-        com.blocker.PermissionFlowTracker.isOnPermissionSetupScreen = showOnboarding
+        com.prachir.PermissionFlowTracker.isOnPermissionSetupScreen = showOnboarding
         onDispose {
-            com.blocker.PermissionFlowTracker.isOnPermissionSetupScreen = false
+            com.prachir.PermissionFlowTracker.isOnPermissionSetupScreen = false
         }
     }
     val isAppLocked = securityLock.isParentLockEnabled && !securityLock.isAppUnlocked
@@ -225,8 +225,8 @@ fun BlockerAppRoot(
                                                 .statusBarsPadding()
                                                 .imePadding()
                                         ) {
-                                            val isDarkTheme = com.blocker.ui.theme.BlockerThemeState.isDark
-                                            val themeReveal = com.blocker.LocalThemeRevealController.current
+                                            val isDarkTheme = com.prachir.ui.theme.BlockerThemeState.isDark
+                                            val themeReveal = com.prachir.LocalThemeRevealController.current
                                             BrandTopBar(
                                                 isProtected = protection.isActive,
                                                 isDarkTheme = isDarkTheme,
@@ -235,9 +235,9 @@ fun BlockerAppRoot(
                                                         themeReveal(center)
                                                     } else {
                                                         val next = if (isDarkTheme) {
-                                                            com.blocker.BlockerStore.THEME_LIGHT
+                                                            com.prachir.BlockerStore.THEME_LIGHT
                                                         } else {
-                                                            com.blocker.BlockerStore.THEME_DARK
+                                                            com.prachir.BlockerStore.THEME_DARK
                                                         }
                                                         repo.setAppThemeMode(next)
                                                     }
@@ -359,7 +359,7 @@ fun BlockerAppRoot(
                     cornerRadius = 22.dp,
                     tone = ClayTone.HERO,
                     active = true,
-                    onClick = { com.blocker.PermissionAutoReturnMonitor.clearGrantedFeedback() },
+                    onClick = { com.prachir.PermissionAutoReturnMonitor.clearGrantedFeedback() },
                     contentPadding = PaddingValues(horizontal = 14.dp, vertical = 10.dp)
                 ) {
                     Row(
@@ -411,7 +411,7 @@ fun CyberBottomNav(
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
     val density = LocalDensity.current
-    val isDarkTheme = com.blocker.ui.theme.BlockerThemeState.isDark
+    val isDarkTheme = com.prachir.ui.theme.BlockerThemeState.isDark
 
     // Strict Luna Palette (Light & Dark, zero purple, #AARRGGBB only)
     val pocketFillColor = if (isDarkTheme) Color(0xFF011C40) else Color(0xFFE4F2F6)

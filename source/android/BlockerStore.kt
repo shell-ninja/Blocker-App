@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.AppOpsManager
 import android.app.NotificationChannel

@@ -1,14 +1,14 @@
-package com.blocker.data
+package com.prachir.data
 
 import android.content.Context
 import android.net.Uri
 import android.os.SystemClock
-import com.blocker.AccessibilityPenaltyController
-import com.blocker.BlockerStore
-import com.blocker.FocusSchedule
-import com.blocker.FocusScheduleLockController
-import com.blocker.PrayerSlot
-import com.blocker.ProtectionStateCache
+import com.prachir.AccessibilityPenaltyController
+import com.prachir.BlockerStore
+import com.prachir.FocusSchedule
+import com.prachir.FocusScheduleLockController
+import com.prachir.PrayerSlot
+import com.prachir.ProtectionStateCache
 import java.io.ByteArrayOutputStream
 
 object BlockerBackupManager {

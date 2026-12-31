@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
@@ -262,7 +262,7 @@ object SafeSearchGuard {
         // 3(c) Search Query Parameter (q=, query=, p=, text=, etc.) Deep Inspection
         for ((k, rawVal) in parsed.params) {
             if (k !in SEARCH_QUERY_PARAM_KEYS) continue
-            val queryNormalized = com.blocker.data.EncryptedBlocklistLoader
+            val queryNormalized = com.prachir.data.EncryptedBlocklistLoader
                 .safeUrlDecode(rawVal, plusAsSpace = true)
                 .trim()
                 .lowercase()
@@ -662,6 +662,6 @@ object SafeSearchGuard {
     }
 
     private fun decodeComponent(raw: String): String {
-        return com.blocker.data.EncryptedBlocklistLoader.safeUrlDecode(raw, plusAsSpace = true)
+        return com.prachir.data.EncryptedBlocklistLoader.safeUrlDecode(raw, plusAsSpace = true)
     }
 }

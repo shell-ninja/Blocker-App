@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -176,7 +176,7 @@ class ClayUiAndBlockedPopupTest {
         assertFalse(a11yXml.contains("canTakeScreenshot"))
 
         // Verify BlockedFullPageOverlay declares zero interactive dismiss buttons in source
-        val blockedOverlayKt = resolveAppFile("src/main/java/com/blocker/BlockedFullPageOverlay.kt").readText()
+        val blockedOverlayKt = resolveAppFile("src/main/java/com/prachir/BlockedFullPageOverlay.kt").readText()
         assertFalse(blockedOverlayKt.contains("Button("))
         assertFalse(blockedOverlayKt.contains("\"Close\""))
         assertFalse(blockedOverlayKt.contains("\"Dismiss\""))

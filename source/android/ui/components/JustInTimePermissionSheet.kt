@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -14,7 +14,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.ui.theme.NordicColors
+import com.prachir.ui.theme.NordicColors
 
 @Composable
 fun JustInTimePermissionSheet(
@@ -33,7 +33,7 @@ fun JustInTimePermissionSheet(
             modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            val isDark = com.blocker.ui.theme.BlockerThemeState.isDark
+            val isDark = com.prachir.ui.theme.BlockerThemeState.isDark
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp)

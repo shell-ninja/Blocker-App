@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.BorderStroke
@@ -27,12 +27,12 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.R
-import com.blocker.ui.components.AccentGlassColors
-import com.blocker.ui.components.BackgroundPatternCache
-import com.blocker.ui.components.ClayColors
-import com.blocker.ui.components.CyberIcons
-import com.blocker.ui.theme.NordicColors
+import com.prachir.R
+import com.prachir.ui.components.AccentGlassColors
+import com.prachir.ui.components.BackgroundPatternCache
+import com.prachir.ui.components.ClayColors
+import com.prachir.ui.components.CyberIcons
+import com.prachir.ui.theme.NordicColors
 
 @Composable
 fun ProtectionBriefingScreen(
@@ -49,7 +49,7 @@ fun ProtectionBriefingScreen(
         onBack()
     }
 
-    com.blocker.ui.components.RoyalObsidianBackground(
+    com.prachir.ui.components.RoyalObsidianBackground(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
@@ -103,11 +103,11 @@ fun ProtectionBriefingScreen(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                com.blocker.ui.components.ClayCard(
+                com.prachir.ui.components.ClayCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 24.dp,
                     bevelHeight = 4.dp,
-                    tone = com.blocker.ui.components.ClayTone.HERO,
+                    tone = com.prachir.ui.components.ClayTone.HERO,
                     active = true,
                     contentPadding = PaddingValues(18.dp)
                 ) {
@@ -116,7 +116,7 @@ fun ProtectionBriefingScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            com.blocker.ui.components.ClayIconBadge(
+                            com.prachir.ui.components.ClayIconBadge(
                                 size = 46.dp,
                                 cornerRadius = 14.dp,
                                 filledAccent = true
@@ -169,11 +169,11 @@ fun ProtectionBriefingScreen(
                 }
 
                 // Optional Device Owner setup card
-                com.blocker.ui.components.ClayCard(
+                com.prachir.ui.components.ClayCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 20.dp,
                     bevelHeight = 3.5.dp,
-                    tone = com.blocker.ui.components.ClayTone.DARK,
+                    tone = com.prachir.ui.components.ClayTone.DARK,
                     contentPadding = PaddingValues(14.dp)
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -182,7 +182,7 @@ fun ProtectionBriefingScreen(
                             title = "Optional Kernel Lock (Tip)",
                             description = "USB Debugging is still unlocked right now if you want to set up optional ADB Device Owner first."
                         )
-                        com.blocker.ui.components.ClaySecondaryButton(
+                        com.prachir.ui.components.ClaySecondaryButton(
                             text = "Set Up Device Owner First",
                             icon = CyberIcons.ChevronRight,
                             onClick = onSetupDeviceOwnerFirst,
@@ -192,11 +192,11 @@ fun ProtectionBriefingScreen(
                 }
 
                 // Acknowledgment checkbox
-                com.blocker.ui.components.ClayCard(
+                com.prachir.ui.components.ClayCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 18.dp,
                     bevelHeight = 3.dp,
-                    tone = if (understoodChecked) com.blocker.ui.components.ClayTone.ACCENT else com.blocker.ui.components.ClayTone.DARK,
+                    tone = if (understoodChecked) com.prachir.ui.components.ClayTone.ACCENT else com.prachir.ui.components.ClayTone.DARK,
                     active = understoodChecked,
                     onClick = { understoodChecked = !understoodChecked },
                     contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
@@ -231,7 +231,7 @@ fun ProtectionBriefingScreen(
             Spacer(modifier = Modifier.height(12.dp))
 
             // Bottom primary Continue button (disabled until checkbox ticked)
-            com.blocker.ui.components.ClayPrimaryButton(
+            com.prachir.ui.components.ClayPrimaryButton(
                 text = "Continue",
                 onClick = {
                     haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -256,11 +256,11 @@ private fun BriefingDetailRow(
         verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        com.blocker.ui.components.ClayIconBadge(
+        com.prachir.ui.components.ClayIconBadge(
             size = 40.dp,
             cornerRadius = 13.dp
         ) {
-            val iconTint = if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478)
+            val iconTint = if (com.prachir.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478)
             when {
                 drawableRes != null -> Icon(
                     painter = painterResource(id = drawableRes),

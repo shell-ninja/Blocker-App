@@ -1,6 +1,6 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.SafeSearchGuard.SearchEngine
+import com.prachir.SafeSearchGuard.SearchEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -210,7 +210,7 @@ class ReleasePolishSafeSearchSettingsAndHygieneTest {
         assertFalse(a11yXml.contains("typeWindowsChanged"))
         assertFalse(a11yXml.contains("flagRetrieveInteractiveWindows"))
 
-        val serviceKt = resolveAppFile("src/main/java/com/blocker/AccessibilityService.kt").readText()
+        val serviceKt = resolveAppFile("src/main/java/com/prachir/AccessibilityService.kt").readText()
         assertFalse(serviceKt.contains("StatusBarManager"))
         assertFalse(serviceKt.contains("collapsePanels"))
         assertFalse(serviceKt.contains("ACTION_CLOSE_SYSTEM_DIALOGS"))
@@ -234,11 +234,11 @@ class ReleasePolishSafeSearchSettingsAndHygieneTest {
         assertTrue(buildGradle.contains("keystorePropsFile"))
 
         val proguard = resolveAppFile("proguard-rules.pro").readText()
-        assertTrue(proguard.contains("com.blocker.BlockerAccessibilityService"))
-        assertTrue(proguard.contains("com.blocker.BlockerDeviceAdminReceiver"))
-        assertTrue(proguard.contains("com.blocker.BlockerVpnService"))
-        assertTrue(proguard.contains("com.blocker.NativeBlockerBridge"))
-        assertTrue(proguard.contains("enum com.blocker.BlockCategory"))
+        assertTrue(proguard.contains("com.prachir.BlockerAccessibilityService"))
+        assertTrue(proguard.contains("com.prachir.BlockerDeviceAdminReceiver"))
+        assertTrue(proguard.contains("com.prachir.BlockerVpnService"))
+        assertTrue(proguard.contains("com.prachir.NativeBlockerBridge"))
+        assertTrue(proguard.contains("enum com.prachir.BlockCategory"))
     }
 
     @Test
@@ -259,7 +259,7 @@ class ReleasePolishSafeSearchSettingsAndHygieneTest {
                 IncognitoDetector.isActiveIncognitoSession(null, emptyList(), pkg, 2400)
             )
         }
-        val blocklistScreenSrc = resolveAppFile("src/main/java/com/blocker/ui/screens/BlocklistScreen.kt").readText()
+        val blocklistScreenSrc = resolveAppFile("src/main/java/com/prachir/ui/screens/BlocklistScreen.kt").readText()
         assertFalse(blocklistScreenSrc.contains("Incognito & Private Tab Blocker"))
     }
 
@@ -328,7 +328,7 @@ class ReleasePolishSafeSearchSettingsAndHygieneTest {
         // 5. Verify Vivaldi URL bar IDs and approved browser packages are configured
         assertTrue(BrowserRegistry.isDefaultApprovedPackage("com.vivaldi.browser"))
         assertTrue(BrowserRegistry.isDefaultApprovedPackage("com.vivaldi.browser.snapshot"))
-        val serviceSrc = resolveAppFile("src/main/java/com/blocker/AccessibilityService.kt").readText()
+        val serviceSrc = resolveAppFile("src/main/java/com/prachir/AccessibilityService.kt").readText()
         assertTrue(serviceSrc.contains("com.vivaldi.browser:id/url_bar"))
         assertTrue(serviceSrc.contains("com.vivaldi.browser.snapshot:id/url_bar"))
     }

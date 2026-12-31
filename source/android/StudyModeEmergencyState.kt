@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import java.util.Locale
 
@@ -45,14 +45,14 @@ object StudyModeEmergencyState {
 
     fun evaluateStudyForeground(
         rawPkg: String?,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         isSystemUiOrIme: Boolean = false,
         isEmergencyOrCallUi: Boolean = false,
         isDialerApp: Boolean = false,
         isVoiceCallInProgress: Boolean = false
     ): StudyForegroundDecision {
         val pkgLower = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
-        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.blocker" }
+        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.prachir" }
 
         if (pkgLower == ownLower) {
             if (!isVoiceCallInProgress) {

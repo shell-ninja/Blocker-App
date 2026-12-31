@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.*
@@ -46,7 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
-import com.blocker.ui.theme.NordicColors
+import com.prachir.ui.theme.NordicColors
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -825,7 +825,7 @@ fun NordicSwitch(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
-    val isDark = com.blocker.ui.theme.BlockerThemeState.isDark
+    val isDark = com.prachir.ui.theme.BlockerThemeState.isDark
     val haptics = LocalHapticFeedback.current
     val thumbOffset by animateDpAsState(
         targetValue = if (checked) 23.dp else 3.dp,

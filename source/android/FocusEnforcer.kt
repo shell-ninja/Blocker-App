@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.accessibilityservice.AccessibilityService
 import android.content.Context
@@ -10,7 +10,7 @@ import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityWindowInfo
 import android.view.inputmethod.InputMethodManager
-import com.blocker.data.RuleSnapshotHolder
+import com.prachir.data.RuleSnapshotHolder
 import java.time.LocalDateTime
 
 object FocusEnforcer {
@@ -131,7 +131,7 @@ object FocusEnforcer {
         isStrictPenaltyFocusActive: Boolean,
         isNormalFocusActive: Boolean,
         allowedUserPackages: Set<String>,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         launcherPackagesLower: Set<String> = SystemExemptions.KNOWN_LAUNCHERS,
         imePackagesLower: Set<String> = emptySet(),
         emergencyAndDialerLower: Set<String> = SystemExemptions.DIALER_PACKAGES,
@@ -245,7 +245,7 @@ object FocusEnforcer {
             val isFilteringPaused = if (isPenaltyFocusActive) {
                 false
             } else {
-                runCatching { com.blocker.engine.tamper.AccessibilityPauseState.isPausedNow(service) }.getOrDefault(false)
+                runCatching { com.prachir.engine.tamper.AccessibilityPauseState.isPausedNow(service) }.getOrDefault(false)
             }
             if (isFilteringPaused) {
                 false

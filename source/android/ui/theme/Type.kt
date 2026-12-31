@@ -1,4 +1,4 @@
-package com.blocker.ui.theme
+package com.prachir.ui.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color

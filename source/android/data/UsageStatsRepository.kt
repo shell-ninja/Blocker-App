@@ -1,4 +1,4 @@
-package com.blocker.data
+package com.prachir.data
 
 import android.app.AppOpsManager
 import android.app.usage.UsageEvents

@@ -259,8 +259,8 @@ over USB and run:
 
 ```bash
 source env.sh
-adb shell dpm remove-active-admin com.blocker/.BlockerDeviceAdminReceiver
-adb uninstall com.blocker
+adb shell dpm remove-active-admin com.prachir/.BlockerDeviceAdminReceiver
+adb uninstall com.prachir
 ```
 
 These are meant to work on debug builds only — **the release build has no back door.** That's the

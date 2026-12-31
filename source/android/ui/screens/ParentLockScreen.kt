@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.*
@@ -25,9 +25,9 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.data.BlockerRepository
-import com.blocker.ui.components.*
-import com.blocker.ui.theme.*
+import com.prachir.data.BlockerRepository
+import com.prachir.ui.components.*
+import com.prachir.ui.theme.*
 
 @Composable
 fun ParentLockScreen(

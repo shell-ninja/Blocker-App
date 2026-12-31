@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.admin.DevicePolicyManager
 import android.content.Context

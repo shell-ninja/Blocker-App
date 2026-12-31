@@ -1,7 +1,7 @@
-package com.blocker
+package com.prachir
 
 import android.app.Application
-import com.blocker.data.EncryptedBlocklistLoader
+import com.prachir.data.EncryptedBlocklistLoader
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,7 +24,7 @@ class MainApplication : Application() {
                 DeviceOwnerController.applyMaxLockdown(this@MainApplication)
                 BlockerStore.seedDefaultKeywordsMigration(this@MainApplication)
                 EncryptedBlocklistLoader.initAsync(this@MainApplication)
-                com.blocker.data.AdultAppBlockEngine.initAsync(this@MainApplication)
+                com.prachir.data.AdultAppBlockEngine.initAsync(this@MainApplication)
                 if (BlockerStore.set(this@MainApplication, "domains").isNotEmpty() ||
                     BlockerStore.set(this@MainApplication, "keywords").isNotEmpty()
                 ) {

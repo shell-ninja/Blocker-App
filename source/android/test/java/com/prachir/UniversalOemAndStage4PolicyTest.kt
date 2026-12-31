@@ -1,20 +1,20 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.AccessibilityPenaltyController.Engine
-import com.blocker.AccessibilityPenaltyController.InMemoryStateStore
-import com.blocker.AccessibilityPenaltyController.PenaltyOutcome
-import com.blocker.AccessibilityPenaltyController.Stage4RelockCoordinator
-import com.blocker.AccessibilityPenaltyController.Stage4RelockDecision
-import com.blocker.ScopedTamperGuard.EVENT_WINDOW_CONTENT_CHANGED
-import com.blocker.ScopedTamperGuard.EVENT_WINDOW_STATE_CHANGED
-import com.blocker.ScopedTamperGuard.TamperDecision
-import com.blocker.ScopedTamperGuard.TamperEvalInput
-import com.blocker.ScopedTamperGuard.TamperRule
-import com.blocker.TamperKickDispatcher.EVENT_VIEW_CLICKED
-import com.blocker.TamperKickDispatcher.HOME_KICK_COOLDOWN_MS
-import com.blocker.TamperKickDispatcher.KickCoordinator
-import com.blocker.TamperKickDispatcher.TopEventLockGateAction
-import com.blocker.TamperKickDispatcher.TopEventLockGateInput
+import com.prachir.AccessibilityPenaltyController.Engine
+import com.prachir.AccessibilityPenaltyController.InMemoryStateStore
+import com.prachir.AccessibilityPenaltyController.PenaltyOutcome
+import com.prachir.AccessibilityPenaltyController.Stage4RelockCoordinator
+import com.prachir.AccessibilityPenaltyController.Stage4RelockDecision
+import com.prachir.ScopedTamperGuard.EVENT_WINDOW_CONTENT_CHANGED
+import com.prachir.ScopedTamperGuard.EVENT_WINDOW_STATE_CHANGED
+import com.prachir.ScopedTamperGuard.TamperDecision
+import com.prachir.ScopedTamperGuard.TamperEvalInput
+import com.prachir.ScopedTamperGuard.TamperRule
+import com.prachir.TamperKickDispatcher.EVENT_VIEW_CLICKED
+import com.prachir.TamperKickDispatcher.HOME_KICK_COOLDOWN_MS
+import com.prachir.TamperKickDispatcher.KickCoordinator
+import com.prachir.TamperKickDispatcher.TopEventLockGateAction
+import com.prachir.TamperKickDispatcher.TopEventLockGateInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -324,7 +324,7 @@ class UniversalOemAndStage4PolicyTest {
         for (pkg in blockedInStage4) {
             val exempt = OemPackageResolver.isStage4FocusExemptPackagePure(
                 rawPkg = pkg,
-                ownPackage = "com.blocker",
+                ownPackage = "com.prachir",
                 isVoiceCallInProgress = false
             )
             assertFalse("$pkg must NOT be exempt during Stage 4 Total Focus", exempt)
@@ -342,7 +342,7 @@ class UniversalOemAndStage4PolicyTest {
 
         // Minimal non-crash & emergency plumbing MUST stay exempt
         val exemptInStage4 = listOf(
-            "com.blocker",
+            "com.prachir",
             "com.google.android.dialer",
             "com.android.contacts",
             "com.transsion.XOSLauncher",
@@ -359,7 +359,7 @@ class UniversalOemAndStage4PolicyTest {
         for (pkg in exemptInStage4) {
             val exempt = OemPackageResolver.isStage4FocusExemptPackagePure(
                 rawPkg = pkg,
-                ownPackage = "com.blocker",
+                ownPackage = "com.prachir",
                 dynamicEmergencyLower = setOf("com.oem.custom.emergencydialer"),
                 isVoiceCallInProgress = false
             )
@@ -380,7 +380,7 @@ class UniversalOemAndStage4PolicyTest {
         assertTrue(
             OemPackageResolver.isStage4FocusExemptPackagePure(
                 rawPkg = "com.google.android.dialer",
-                ownPackage = "com.blocker",
+                ownPackage = "com.prachir",
                 isVoiceCallInProgress = true
             )
         )

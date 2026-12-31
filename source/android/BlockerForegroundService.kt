@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.ActivityManager
 import android.app.AppOpsManager
@@ -326,7 +326,7 @@ class BlockerForegroundService : Service {
                 runCatching { FocusNotificationManager.onTick(this) }
                 runCatching { AccessibilityAutoRestoreWatchdog.checkAndHeal(this, elapsed) }
                 runCatching {
-                    val snap = com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+                    val snap = com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
                     val sessionNow = snap.isManualFocusRunningNow() ||
                         snap.isStudyModeRunningNow(this) ||
                         snap.getActiveScheduleNow() != null ||
@@ -394,7 +394,7 @@ class BlockerForegroundService : Service {
         val keyguardLocked = km?.isKeyguardLocked == true
         if (!interactive || keyguardLocked) return
 
-        val snapshot = com.blocker.data.RuleSnapshotHolder.getFreshSnapshot(this)
+        val snapshot = com.prachir.data.RuleSnapshotHolder.getFreshSnapshot(this)
         val isPenaltyFocus = AccessibilityPenaltyController.isStrictPenaltyFocusActive(this)
         val isNormalFocus = snapshot.isManualFocusRunningNow() ||
             snapshot.getActiveScheduleNow() != null ||
@@ -885,7 +885,7 @@ class BlockerForegroundService : Service {
 
     private fun runBackgroundUpdateCheck() {
         try {
-            val url = URL(com.blocker.data.UpdateManager.GITHUB_API_URL)
+            val url = URL(com.prachir.data.UpdateManager.GITHUB_API_URL)
             val conn = (url.openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 connectTimeout = 12000
@@ -903,7 +903,7 @@ class BlockerForegroundService : Service {
             } else {
                 conn.disconnect()
                 if (code == 403 || code == 429) {
-                    com.blocker.data.UpdateManager.resolveLatestTagViaWeb().orEmpty()
+                    com.prachir.data.UpdateManager.resolveLatestTagViaWeb().orEmpty()
                 } else {
                     ""
                 }

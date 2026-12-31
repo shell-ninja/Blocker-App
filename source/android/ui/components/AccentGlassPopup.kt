@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -29,8 +29,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
-import com.blocker.ui.theme.BlockerThemeState
-import com.blocker.ui.theme.NordicColors
+import com.prachir.ui.theme.BlockerThemeState
+import com.prachir.ui.theme.NordicColors
 
 /**
  * Lightweight zero-blur popup visibility counter preserving pop/push compatibility for modal hosts.

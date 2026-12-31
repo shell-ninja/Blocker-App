@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
@@ -36,16 +36,16 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.data.BlockerRepository
-import com.blocker.ui.components.ClayCard
-import com.blocker.ui.components.ClayColors
-import com.blocker.ui.components.ClayPill
-import com.blocker.ui.components.ClayPillTone
-import com.blocker.ui.components.ClayTone
-import com.blocker.ui.components.ClayWell
-import com.blocker.ui.components.CyberIcons
-import com.blocker.ui.theme.BlockerThemeState
-import com.blocker.ui.theme.NordicColors
+import com.prachir.data.BlockerRepository
+import com.prachir.ui.components.ClayCard
+import com.prachir.ui.components.ClayColors
+import com.prachir.ui.components.ClayPill
+import com.prachir.ui.components.ClayPillTone
+import com.prachir.ui.components.ClayTone
+import com.prachir.ui.components.ClayWell
+import com.prachir.ui.components.CyberIcons
+import com.prachir.ui.theme.BlockerThemeState
+import com.prachir.ui.theme.NordicColors
 import java.util.Locale
 import kotlin.math.roundToInt
 

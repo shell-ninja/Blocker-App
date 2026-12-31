@@ -1,7 +1,7 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.data.AdultAppBlockEngine
-import com.blocker.data.EncryptedBlocklistLoader
+import com.prachir.data.AdultAppBlockEngine
+import com.prachir.data.EncryptedBlocklistLoader
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue

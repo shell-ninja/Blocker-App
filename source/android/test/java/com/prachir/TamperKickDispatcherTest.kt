@@ -1,14 +1,14 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.TamperKickDispatcher.EVENT_VIEW_CLICKED
-import com.blocker.TamperKickDispatcher.EVENT_VIEW_FOCUSED
-import com.blocker.TamperKickDispatcher.EVENT_VIEW_SCROLLED
-import com.blocker.TamperKickDispatcher.EVENT_WINDOW_CONTENT_CHANGED
-import com.blocker.TamperKickDispatcher.EVENT_WINDOW_STATE_CHANGED
-import com.blocker.TamperKickDispatcher.HOME_KICK_COOLDOWN_MS
-import com.blocker.TamperKickDispatcher.KickCoordinator
-import com.blocker.TamperKickDispatcher.TopEventLockGateAction
-import com.blocker.TamperKickDispatcher.TopEventLockGateInput
+import com.prachir.TamperKickDispatcher.EVENT_VIEW_CLICKED
+import com.prachir.TamperKickDispatcher.EVENT_VIEW_FOCUSED
+import com.prachir.TamperKickDispatcher.EVENT_VIEW_SCROLLED
+import com.prachir.TamperKickDispatcher.EVENT_WINDOW_CONTENT_CHANGED
+import com.prachir.TamperKickDispatcher.EVENT_WINDOW_STATE_CHANGED
+import com.prachir.TamperKickDispatcher.HOME_KICK_COOLDOWN_MS
+import com.prachir.TamperKickDispatcher.KickCoordinator
+import com.prachir.TamperKickDispatcher.TopEventLockGateAction
+import com.prachir.TamperKickDispatcher.TopEventLockGateInput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -90,7 +90,7 @@ class TamperKickDispatcherTest {
         assertTrue(TamperKickDispatcher.shouldSkipKickForPackage("com.transsion.XOSLauncher"))
         assertTrue(TamperKickDispatcher.shouldSkipKickForPackage("com.android.systemui"))
         assertTrue(TamperKickDispatcher.shouldSkipKickForPackage("com.google.android.inputmethod.latin"))
-        assertTrue(TamperKickDispatcher.shouldSkipKickForPackage("com.blocker"))
+        assertTrue(TamperKickDispatcher.shouldSkipKickForPackage("com.prachir"))
         assertFalse(TamperKickDispatcher.shouldSkipKickForPackage("com.android.settings"))
         assertFalse(TamperKickDispatcher.shouldSkipKickForPackage("com.transsion.settings"))
 

@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
@@ -696,7 +696,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     // Strict 5s buttonless full-page overlay managed via BlockedFullPageOverlay
 
     // system UI and launchers are never scanned or blocked (blocking the launcher would trap the user)
-    private var neverBlock: Set<String> = setOf("com.android.systemui", "android", "com.blocker") + BANKING_PACKAGES
+    private var neverBlock: Set<String> = setOf("com.android.systemui", "android", "com.prachir") + BANKING_PACKAGES
     @Volatile private var cachedImePackages: Set<String> = emptySet()
     private var discoveredSettingsPkgs: Set<String> = emptySet()
     @Volatile private var viewingBlockerSettingsUntil: Long = 0L
@@ -1326,7 +1326,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (isDeviceAdminDetailScreen(root, cls, t)) {
             val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
             val isOurAppDetail = matchesSelfIdentity(t) || "blocker" in t || "prachir" in t ||
-                "com.blocker" in t || "com.prachir.app" in t || "ব্লকার" in t || "প্রাচীর" in t ||
+                "com.blocker" in t || "com.prachir" in t || "ব্লকার" in t || "প্রাচীর" in t ||
                 (nameLower.isNotEmpty() && nameLower in t)
             if (!isOurAppDetail) {
                 return // Another app's admin: ALLOW 100%
@@ -1357,7 +1357,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         // Blocker-specific: check if screen is Blocker's App Info, Storage, or Settings
         val nameLowerForPoll = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
         val isOurApp = matchesSelfIdentity(t) || "blocker" in t || "prachir" in t ||
-            packageName.lowercase() in t || "com.blocker" in t || "com.prachir.app" in t ||
+            packageName.lowercase() in t || "com.blocker" in t || "com.prachir" in t ||
             "ব্লকার" in t || "প্রাচীর" in t || (nameLowerForPoll.isNotEmpty() && nameLowerForPoll in t)
 
         // Blocker-specific: kick the instant ANY settings screen mentions our app with destructive actions,
@@ -1472,7 +1472,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         override fun run() {
             try {
                 val pkg = currentFgPkg
-                if (!com.blocker.engine.tamper.AccessibilityPauseState.isPausedNow(this@BlockerAccessibilityService) &&
+                if (!com.prachir.engine.tamper.AccessibilityPauseState.isPausedNow(this@BlockerAccessibilityService) &&
                     pkg != null && pkg != packageName && pkg !in neverBlock &&
                     !isSettingsPkg(pkg) && !isInstallerPkg(pkg) &&
                     !SystemExemptions.isNeverBlockPackage(this@BlockerAccessibilityService, pkg)
@@ -1499,7 +1499,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 }
 
                 if (BlockerStore.active(this@BlockerAccessibilityService) &&
-                    !com.blocker.engine.tamper.AccessibilityPauseState.isPausedNow(this@BlockerAccessibilityService)
+                    !com.prachir.engine.tamper.AccessibilityPauseState.isPausedNow(this@BlockerAccessibilityService)
                 ) {
                     val root = runCatching { rootInActiveWindow }.getOrNull()
                     val rootPkg = root?.packageName?.toString()
@@ -1573,7 +1573,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val changedPkg = intent?.data?.schemeSpecificPart?.trim()
-            com.blocker.data.AdultAppBlockEngine.invalidatePackage(changedPkg)
+            com.prachir.data.AdultAppBlockEngine.invalidatePackage(changedPkg)
             BrowserRegistry.invalidateCache()
             OemPackageResolver.invalidateCaches()
             main.post {
@@ -1586,7 +1586,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     !changedPkg.isNullOrEmpty() &&
                     ProtectionStateCache.isProtectionActiveNow(svc) &&
                     DeviceOwnerController.isDeviceOwner(svc) &&
-                    com.blocker.data.AdultAppBlockEngine.isPackageBlocked(svc, changedPkg)
+                    com.prachir.data.AdultAppBlockEngine.isPackageBlocked(svc, changedPkg)
                 ) {
                     DeviceOwnerController.syncBlockedPackages(svc, setOf(changedPkg), suspend = true)
                 }
@@ -1906,16 +1906,16 @@ class BlockerAccessibilityService : AccessibilityService() {
         runCatching {
             val pendingA11yReturn = PermissionAutoReturnMonitor.consumeIfWaitingFor(PermissionType.ACCESSIBILITY)
             MonotonicClockGuard.onBootCompleted(this)
-            com.blocker.data.EncryptedBlocklistLoader.initAsync(this)
-            com.blocker.data.AdultAppBlockEngine.initAsync(this)
-            com.blocker.engine.tamper.AccessibilityPauseController.cancelExpiryAlarm(this)
-            val snap = com.blocker.engine.tamper.AccessibilityPauseState.load(this)
+            com.prachir.data.EncryptedBlocklistLoader.initAsync(this)
+            com.prachir.data.AdultAppBlockEngine.initAsync(this)
+            com.prachir.engine.tamper.AccessibilityPauseController.cancelExpiryAlarm(this)
+            val snap = com.prachir.engine.tamper.AccessibilityPauseState.load(this)
             if (!snap.isPausedNow()) {
-                com.blocker.engine.tamper.AccessibilityPauseState.clearAllOnAccessibilityReconnected(this)
+                com.prachir.engine.tamper.AccessibilityPauseState.clearAllOnAccessibilityReconnected(this)
             }
             ProtectionStateCache.ensureLoaded(this)
             isProtectionActive = ProtectionStateCache.isProtectionActiveNow(this)
-            com.blocker.engine.tamper.AccessibilityPauseGuardService.stop(this)
+            com.prachir.engine.tamper.AccessibilityPauseGuardService.stop(this)
             SystemExemptions.init(this)
             DirectBootState.syncFromCredentialProtected(this)
 
@@ -1981,7 +1981,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 registerReceiver(packageChangeReceiver, pkgFilter)
             }
             BrowserRegistry.refresh(this)
-            com.blocker.data.MappedBlocklistEngine.load(this)
+            com.prachir.data.MappedBlocklistEngine.load(this)
         }.onFailure { t ->
             Log.e(TAG, "Error in loadUnlockedProtectionEnginesAsync", t)
         }
@@ -2252,7 +2252,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
         val t = sb.toString().lowercase()
         return matchesSelfIdentity(t) || "blocker" in t || "prachir" in t ||
-            "com.blocker" in t || "com.prachir.app" in t || "ব্লকার" in t || "প্রাচীর" in t ||
+            "com.blocker" in t || "com.prachir" in t || "ব্লকার" in t || "প্রাচীর" in t ||
             (nameLower.isNotEmpty() && nameLower in t)
     }
 
@@ -2278,7 +2278,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (!isDndPermissionScreen(packageName, className, allScreenText)) return false
         val t = allScreenText.lowercase()
         val hasBlocker = t.contains("blocker") || t.contains("prachir") ||
-            t.contains("com.blocker") || t.contains("com.prachir.app")
+            t.contains("com.blocker") || t.contains("com.prachir")
         val isDetailAction = t.contains("allow do not disturb") ||
             t.contains("read, reply & control") ||
             t.contains("allow notification policy")
@@ -2406,7 +2406,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         if (!isNotificationAccessScreen(packageName, className, allScreenText)) return false
         val t = allScreenText.lowercase()
         val hasBlocker = matchesSelfIdentity(t) || t.contains("blocker") || t.contains("prachir") ||
-            t.contains("com.blocker") || t.contains("com.prachir.app") ||
+            t.contains("com.blocker") || t.contains("com.prachir") ||
             t.contains("ব্লকার") || t.contains("প্রাচীর")
         val isDetailAction = t.contains("allow notification access") ||
             t.contains("turn off") ||
@@ -2459,7 +2459,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             val rowText = (ev.text.joinToString(" ") + " " + (ev.contentDescription ?: "")).trim().lowercase()
             val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
             val clickedSelf = matchesSelfIdentity(rowText) || "blocker" in rowText || "prachir" in rowText ||
-                "com.blocker" in rowText || "com.prachir.app" in rowText ||
+                "com.blocker" in rowText || "com.prachir" in rowText ||
                 "ব্লকার" in rowText || "প্রাচীর" in rowText ||
                 (nameLower.isNotEmpty() && nameLower in rowText)
             if (clickedSelf) {
@@ -3427,28 +3427,28 @@ class BlockerAccessibilityService : AccessibilityService() {
                     FacebookReelsDetector.pendingFacebookReelCheckUntilMs = 0L
                     FacebookReelsDetector.pendingFacebookVideoCheckUntilMs = 0L
                 }
-                com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+                com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
             }
             "block_insta_reels" -> {
                 blockInstaReels = BlockerStore.granularToggle(this, "block_insta_reels")
-                com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+                com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
             }
             "block_insta_search" -> {
                 blockInstaSearch = BlockerStore.granularToggle(this, "block_insta_search")
-                com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+                com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
             }
             "block_yt_shorts" -> {
                 blockYtShorts = BlockerStore.granularToggle(this, "block_yt_shorts")
-                com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+                com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
             }
             "block_incognito_mode" -> {
                 blockIncognitoMode = false
             }
             "enforce_safesearch_guard" -> {
                 enforceSafeSearchGuard = BlockerStore.enforceSafeSearchGuard(this)
-                com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+                com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
             }
-            "suppress_notifications_in_focus" -> com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+            "suppress_notifications_in_focus" -> com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
             "enforce_browser_whitelist", "approved_browsers" -> {
                 BrowserRegistry.refresh(this)
                 updateMonitoredPackages()
@@ -3456,7 +3456,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             "app_limits" -> appLimits = BlockerStore.appLimits(this)
             "active", "initial_setup_activated" -> {
                 isProtectionActive = ProtectionStateCache.isProtectionActiveNow(this)
-                com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+                com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
             }
             "shield", "admin_disable_requested" -> { /* state flags don't invalidate package sets */ }
             else -> {
@@ -3489,7 +3489,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         enforceSafeSearchGuard = BlockerStore.enforceSafeSearchGuard(this)
         appLimits = BlockerStore.appLimits(this)
         isProtectionActive = BlockerStore.active(this)
-        com.blocker.data.RuleSnapshotHolder.syncFromStore(this)
+        com.prachir.data.RuleSnapshotHolder.syncFromStore(this)
         enforceAdbOff(notify = false)
         updateMonitoredPackages()
     }
@@ -3618,7 +3618,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             lastNativeEvalTime = now
         }
 
-        val snapshot = com.blocker.data.RuleSnapshotHolder.snapshot
+        val snapshot = com.prachir.data.RuleSnapshotHolder.snapshot
         if (pkg == "com.facebook.katana" || pkg == "com.facebook.lite") {
             if (!snapshot.blockFacebookReels) {
                 FacebookReelsDetector.pendingFacebookReelCheckUntilMs = 0L
@@ -3937,7 +3937,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                             val dm = resources.displayMetrics
                             val sW = dm.widthPixels.coerceAtLeast(1)
                             val sH = dm.heightPixels.coerceAtLeast(1)
-                            val currentSnapshot = com.blocker.data.RuleSnapshotHolder.snapshot
+                            val currentSnapshot = com.prachir.data.RuleSnapshotHolder.snapshot
                             if (currentSnapshot.blockFacebookReels) {
                                 val postVerdict = FacebookReelsDetector.evaluateFacebook(checkRoot, null, sW, sH, currentSnapshot)
                                 postVerdict.pauseNode?.safeRecycle()
@@ -4663,7 +4663,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     isProtectionActive = ProtectionStateCache.isProtectionActiveNow(this),
                     isDeviceOwnerLocked = isDeviceOwner && DeviceOwnerController.isActiveMaxLockdown(this),
                     isDeviceAdminActive = adminActive,
-                    isFilteringPaused = com.blocker.engine.tamper.AccessibilityPauseState.isPausedNow(this),
+                    isFilteringPaused = com.prachir.engine.tamper.AccessibilityPauseState.isPausedNow(this),
                     isAdbSetupWindowActive = TamperGuardPolicy.isAdbSetupWindowActive(this),
                     isGrantWindowAllowed = grantAllowed,
                     eventPackage = evPkg,
@@ -5380,7 +5380,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
 
             val isFilteringPaused = runCatching {
-                com.blocker.engine.tamper.AccessibilityPauseState.isPausedNow(this)
+                com.prachir.engine.tamper.AccessibilityPauseState.isPausedNow(this)
             }.getOrDefault(false)
 
             // --- CRITICAL ZERO-LAG FOCUS MODE ENFORCEMENT ON EVERY EVENT ---
@@ -5522,7 +5522,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             // INSTANT PRIORITY INTERCEPT: Blocked apps, adult APKs/clones/PWAs & Unapproved Browsers (paused during 10-min filtering pause)
             val protectionActiveNow = isProtectionActiveNow()
             if (!isFilteringPaused && protectionActiveNow &&
-                (pkg in apps || com.blocker.data.AdultAppBlockEngine.isPackageBlocked(this, pkg))
+                (pkg in apps || com.prachir.data.AdultAppBlockEngine.isPackageBlocked(this, pkg))
             ) {
                 hit(
                     "apps",
@@ -5804,7 +5804,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         }
 
         when {
-            !isFilteringPaused && (pkg in apps || com.blocker.data.AdultAppBlockEngine.isPackageBlocked(this, pkg)) -> {
+            !isFilteringPaused && (pkg in apps || com.prachir.data.AdultAppBlockEngine.isPackageBlocked(this, pkg)) -> {
                 hit(
                     "apps",
                     getFearAllahHeading(),
@@ -6156,14 +6156,14 @@ class BlockerAccessibilityService : AccessibilityService() {
             }
             NativeBlockerBridge.matchTextRule(buf, len)?.let { rule ->
                 val lower = query.lowercase()
-                if (!com.blocker.data.EncryptedBlocklistLoader.isExcludedKeyword(rule) &&
+                if (!com.prachir.data.EncryptedBlocklistLoader.isExcludedKeyword(rule) &&
                     !isMatchShieldedByWhitelist(lower, rule)
                 ) {
                     return rule
                 }
             }
         }
-        return com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+        return com.prachir.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
             textLower = query.lowercase(),
             customKeywords = keywords,
             whitelist = whitelist
@@ -6211,7 +6211,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             return true
         }
 
-        com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
+        com.prachir.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
 
         // 0. Instant event-text check (captures TYPE_VIEW_TEXT_CHANGED / announcement directly at 0ms)
         val isTextEditEvent = ev.eventType == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED ||
@@ -6571,7 +6571,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     }
                 }
 
-                val kw = com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+                val kw = com.prachir.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
                     textLower = lower,
                     customKeywords = keywords,
                     whitelist = whitelist
@@ -6692,7 +6692,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (matchedRule != null) {
                 val lowerRule = matchedRule.lowercase()
                 val isKw = keywords.contains(lowerRule) ||
-                    com.blocker.data.EncryptedBlocklistLoader.current.keywordSet.contains(lowerRule)
+                    com.prachir.data.EncryptedBlocklistLoader.current.keywordSet.contains(lowerRule)
                 if (!isKw || !isMatchShieldedByWhitelist(str.lowercase(), matchedRule)) {
                     isDomain = !isKw
                     exactTrigger = if (isDomain) (h ?: matchedRule) else matchedRule
@@ -6741,28 +6741,28 @@ class BlockerAccessibilityService : AccessibilityService() {
         val trimmed = raw.trim()
         if (trimmed.isEmpty()) return null
         val t = trimmed.lowercase()
-        com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
-        val hosts = com.blocker.data.EncryptedBlocklistLoader.extractCandidateHosts(t)
+        com.prachir.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
+        val hosts = com.prachir.data.EncryptedBlocklistLoader.extractCandidateHosts(t)
         for (host in hosts) {
-            com.blocker.data.EncryptedBlocklistLoader.findMatchingDomain(host, domains)?.let {
+            com.prachir.data.EncryptedBlocklistLoader.findMatchingDomain(host, domains)?.let {
                 return Pair(it, true)
             }
             if (tlds.any { tld -> tld.isNotEmpty() && host.endsWith(tld.lowercase()) }) {
                 return Pair(host, true)
             }
-            com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInHost(host, keywords, whitelist)?.let {
+            com.prachir.data.EncryptedBlocklistLoader.findBlockedKeywordInHost(host, keywords, whitelist)?.let {
                 return Pair(it, false)
             }
         }
-        val decodedQueries = com.blocker.data.EncryptedBlocklistLoader.extractDecodedSearchQueries(trimmed)
+        val decodedQueries = com.prachir.data.EncryptedBlocklistLoader.extractDecodedSearchQueries(trimmed)
         for (q in decodedQueries) {
             val qLower = q.lowercase()
             wholeWordHit(qLower)?.let { return Pair(it, false) }
-            com.blocker.data.EncryptedBlocklistLoader.findBlockedDomainInInput(qLower, domains)?.let {
+            com.prachir.data.EncryptedBlocklistLoader.findBlockedDomainInInput(qLower, domains)?.let {
                 return Pair(it, true)
             }
         }
-        val decodedFullLower = com.blocker.data.EncryptedBlocklistLoader
+        val decodedFullLower = com.prachir.data.EncryptedBlocklistLoader
             .safeUrlDecode(trimmed, plusAsSpace = true)
             .lowercase()
         wholeWordHit(decodedFullLower)?.let { return Pair(it, false) }
@@ -6770,7 +6770,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun hostOf(t: String): String? =
-        com.blocker.data.EncryptedBlocklistLoader.normalizeHost(t)
+        com.prachir.data.EncryptedBlocklistLoader.normalizeHost(t)
 
     // ---------- Screen content monitor ----------
 
@@ -6825,13 +6825,13 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun isMatchShieldedByWhitelist(fullText: String, matchedRule: String): Boolean =
-        com.blocker.data.EncryptedBlocklistLoader.isExcludedKeyword(matchedRule) ||
-            com.blocker.data.EncryptedBlocklistLoader.isMatchShieldedByWhitelist(fullText, matchedRule, whitelist) ||
-            com.blocker.data.EncryptedBlocklistLoader.isCoveredOnlyByExcludedDebuggingPhrases(fullText, matchedRule)
+        com.prachir.data.EncryptedBlocklistLoader.isExcludedKeyword(matchedRule) ||
+            com.prachir.data.EncryptedBlocklistLoader.isMatchShieldedByWhitelist(fullText, matchedRule, whitelist) ||
+            com.prachir.data.EncryptedBlocklistLoader.isCoveredOnlyByExcludedDebuggingPhrases(fullText, matchedRule)
 
     private fun wholeWordHit(t: String): String? {
-        com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
-        return com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(t, keywords, whitelist)
+        com.prachir.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
+        return com.prachir.data.EncryptedBlocklistLoader.findBlockedKeywordInText(t, keywords, whitelist)
     }
 
     private fun screenHit(pkg: String, kw: String) {
@@ -7718,7 +7718,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         // Check if the screen identity belongs to Blocker/Prachir:
         val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
         val isTargetSelf = matchesSelfIdentity(t) || isSelfMentioned(ev) ||
-            "blocker" in t || "prachir" in t || "com.blocker" in t || "com.prachir.app" in t ||
+            "blocker" in t || "prachir" in t || "com.blocker" in t || "com.prachir" in t ||
             "প্রাচীর" in t || "ব্লকার" in t || (nameLower.isNotEmpty() && nameLower in t)
 
         if (!isTargetSelf) return false
@@ -7971,7 +7971,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
                 // Check if user is clicking "Blocker" in Settings -> Apps -> All apps list
                 val isSelfRowClick = matchesSelfIdentity(rowText) || "blocker" in rowText || "prachir" in rowText ||
-                    "com.blocker" in rowText || "com.prachir.app" in rowText || "ব্লকার" in rowText || "প্রাচীর" in rowText ||
+                    "com.blocker" in rowText || "com.prachir" in rowText || "ব্লকার" in rowText || "প্রাচীর" in rowText ||
                     (nameLower.isNotEmpty() && nameLower in rowText)
 
                 val rootForClick = runCatching { rootInActiveWindow ?: ev.source }.getOrNull()
@@ -8098,7 +8098,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                     val nameLower = if (appLabel.isNotBlank()) appLabel.lowercase() else "blocker"
                     val targetIsSelf = isSelfMentioned(ev) ||
                         matchesSelfIdentity(dialogText) || "blocker" in dialogText || "prachir" in dialogText ||
-                        "com.blocker" in dialogText || "com.prachir.app" in dialogText || "ব্লকার" in dialogText || "প্রাচীর" in dialogText ||
+                        "com.blocker" in dialogText || "com.prachir" in dialogText || "ব্লকার" in dialogText || "প্রাচীর" in dialogText ||
                         (nameLower.isNotEmpty() && nameLower in dialogText)
 
                     if (targetIsSelf) {
@@ -8799,7 +8799,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             if (s.contains(".apk", ignoreCase = true)) return false
             val lower = s.lowercase()
             if (lower == nameLower || lower == "blocker" || lower == "prachir" || lower == "ব্লকার" || lower == "প্রাচীর") return true
-            if ("blocker" in lower || "prachir" in lower || "com.blocker" in lower || "com.prachir.app" in lower ||
+            if ("blocker" in lower || "prachir" in lower || "com.blocker" in lower || "com.prachir" in lower ||
                 "ব্লকার" in lower || "প্রাচীর" in lower || (nameLower.isNotEmpty() && nameLower in lower)) return true
             return false
         }
@@ -9224,7 +9224,7 @@ class BlockerAccessibilityService : AccessibilityService() {
         val ver = appVersionName      // only used to recognise "Name  version" shown inside a single node
 
         val isOurApp = name.lowercase() in t || "blocker" in t || "prachir" in t ||
-            packageName.lowercase() in t || "com.blocker" in t || "com.prachir.app" in t ||
+            packageName.lowercase() in t || "com.blocker" in t || "com.prachir" in t ||
             "ব্লকার" in t || "প্রাচীর" in t
         if (!isOurApp) return false
 
@@ -9428,7 +9428,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     //     if USB or Wireless debugging is ever found switched on, Blocker opens Developer options itself, finds the
     //     "USB debugging" or "Wireless debugging" row, taps it off, and returns Home (a few seconds; at most 3 attempts per 10 minutes).
     //  2. Optional instant lock: one adb command, run once from any computer while USB debugging is on:
-    //         adb shell pm grant com.blocker android.permission.WRITE_SECURE_SETTINGS
+    //         adb shell pm grant com.prachir android.permission.WRITE_SECURE_SETTINGS
     //     After that USB and Wireless debugging are switched back off the instant anything turns them on.
     //
     // Both stand down while the shield is off or its confirmation window is open, so a confirmed shield change
@@ -10280,7 +10280,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             val evCls = ev.className?.toString().orEmpty().lowercase()
             val rootCls = root.className?.toString().orEmpty().lowercase()
 
-            val snapshot = com.blocker.data.RuleSnapshotHolder.snapshot
+            val snapshot = com.prachir.data.RuleSnapshotHolder.snapshot
             when (pkg) {
                 "com.google.android.youtube" -> {
                     if (!snapshot.blockYoutubeShorts) return false
@@ -10572,12 +10572,12 @@ class BlockerAccessibilityService : AccessibilityService() {
 
     private fun matchInstagramSearchKeyword(rawText: String): String? {
         if (rawText.isBlank()) return null
-        com.blocker.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
+        com.prachir.data.EncryptedBlocklistLoader.ensureLoadedBlocking(this)
         val norm = rawText.trim().lowercase(java.util.Locale.ROOT)
         nativeMatchTextForSearch(rawText)?.let { kw ->
             if (!isMatchShieldedByWhitelist(norm, kw)) return kw
         }
-        return com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+        return com.prachir.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
             textLower = norm,
             customKeywords = keywords,
             whitelist = whitelist
@@ -10758,7 +10758,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 val r = runCatching { rootInActiveWindow }.getOrNull()
                 if (r != null) {
                     try {
-                        val snapshot = com.blocker.data.RuleSnapshotHolder.snapshot
+                        val snapshot = com.prachir.data.RuleSnapshotHolder.snapshot
                         val stillInSubFeature = when (pkg) {
                             "com.facebook.katana", "com.facebook.lite" -> {
                                 snapshot.blockFacebookReels && isDedicatedFullScreenReelsOrVideoViewer(r, null)
@@ -10787,7 +10787,7 @@ class BlockerAccessibilityService : AccessibilityService() {
                 val r = runCatching { rootInActiveWindow }.getOrNull()
                 if (r != null) {
                     try {
-                        val snapshot = com.blocker.data.RuleSnapshotHolder.snapshot
+                        val snapshot = com.prachir.data.RuleSnapshotHolder.snapshot
                         val stillInSubFeature = when (pkg) {
                             "com.facebook.katana", "com.facebook.lite" -> {
                                 snapshot.blockFacebookReels && isDedicatedFullScreenReelsOrVideoViewer(r, null)
@@ -10986,7 +10986,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun isFacebookVideoOrReelClick(ev: AccessibilityEvent): Boolean {
-        val snapshot = com.blocker.data.RuleSnapshotHolder.snapshot
+        val snapshot = com.prachir.data.RuleSnapshotHolder.snapshot
         if (!snapshot.blockFacebookReels) {
             FacebookReelsDetector.pendingFacebookReelCheckUntilMs = 0L
             FacebookReelsDetector.pendingFacebookVideoCheckUntilMs = 0L
@@ -11271,7 +11271,7 @@ class BlockerAccessibilityService : AccessibilityService() {
     }
 
     private fun isFacebookVideoOrReels(root: AccessibilityNodeInfo, ev: AccessibilityEvent?): Boolean {
-        val snapshot = com.blocker.data.RuleSnapshotHolder.snapshot
+        val snapshot = com.prachir.data.RuleSnapshotHolder.snapshot
         if (!snapshot.blockFacebookReels) {
             FacebookReelsDetector.pendingFacebookReelCheckUntilMs = 0L
             FacebookReelsDetector.pendingFacebookVideoCheckUntilMs = 0L
@@ -11725,7 +11725,7 @@ class BlockerAccessibilityService : AccessibilityService() {
             "contains adult content" in t || "nsfw subreddit" in t ||
             ("mature (18+)" in t && ("continue" in t || "go back" in t)))
 
-        val hasBlockedContent = (com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+        val hasBlockedContent = (com.prachir.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
             t, keywords, whitelist
         )?.length ?: 0) >= 4
 
@@ -11761,7 +11761,7 @@ class BlockerAccessibilityService : AccessibilityService() {
 
             val combinedClick = "$evCd $evText $srcCd $srcText"
             val isBlockedClick = isNsfwClick ||
-                (com.blocker.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
+                (com.prachir.data.EncryptedBlocklistLoader.findBlockedKeywordInText(
                     combinedClick, keywords, whitelist
                 )?.length ?: 0) >= 4
 

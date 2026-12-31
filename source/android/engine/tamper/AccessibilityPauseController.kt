@@ -1,4 +1,4 @@
-package com.blocker.engine.tamper
+package com.prachir.engine.tamper
 
 import android.Manifest
 import android.app.AlarmManager
@@ -12,7 +12,7 @@ import android.os.Build
 import android.os.SystemClock
 import android.provider.Settings
 import androidx.core.content.ContextCompat
-import com.blocker.PermissionFlowTracker
+import com.prachir.PermissionFlowTracker
 
 object AccessibilityPauseController {
     private const val ALARM_REQUEST_CODE = 9410

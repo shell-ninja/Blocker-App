@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.Notification
 import android.content.ComponentName
@@ -8,7 +8,7 @@ import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
-import com.blocker.data.RuleSnapshotHolder
+import com.prachir.data.RuleSnapshotHolder
 
 /**
  * Suppresses distracting notifications from blocked or non-whitelisted apps during

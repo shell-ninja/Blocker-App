@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.accessibilityservice.AccessibilityService
 import android.app.NotificationChannel
@@ -172,9 +172,9 @@ open class BlockerDeviceAdminReceiver : DeviceAdminReceiver() {
 
     // Shown in the system's deactivation confirmation dialog. Android does not allow vetoing here.
     override fun onDisableRequested(context: Context, intent: Intent): CharSequence {
-        val snap = com.blocker.engine.tamper.AccessibilityPauseState.load(context)
+        val snap = com.prachir.engine.tamper.AccessibilityPauseState.load(context)
         if (snap.isGuardRequired()) {
-            com.blocker.engine.tamper.AccessibilityPauseGuardService.start(context, forceLockdownNow = true)
+            com.prachir.engine.tamper.AccessibilityPauseGuardService.start(context, forceLockdownNow = true)
             val home = Intent(Intent.ACTION_MAIN).apply {
                 addCategory(Intent.CATEGORY_HOME)
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP

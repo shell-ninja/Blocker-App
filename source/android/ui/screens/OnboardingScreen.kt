@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -10,10 +10,10 @@ import android.os.SystemClock
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import com.blocker.AllowedGrantType
-import com.blocker.BlockerDeviceAdminReceiver
-import com.blocker.PermissionAutoReturnMonitor
-import com.blocker.PermissionType
+import com.prachir.AllowedGrantType
+import com.prachir.BlockerDeviceAdminReceiver
+import com.prachir.PermissionAutoReturnMonitor
+import com.prachir.PermissionType
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -39,16 +39,16 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.blocker.ui.components.ClayColors
-import com.blocker.ui.theme.NordicColors
-import com.blocker.MainActivity
-import com.blocker.PermissionFlowTracker
-import com.blocker.R
-import com.blocker.data.BlockerRepository
-import com.blocker.engine.tamper.AccessibilityPauseState
-import com.blocker.ui.components.CyberIcons
-import com.blocker.ui.components.Elevated3DCard
-import com.blocker.ui.components.NordicSwitch
+import com.prachir.ui.components.ClayColors
+import com.prachir.ui.theme.NordicColors
+import com.prachir.MainActivity
+import com.prachir.PermissionFlowTracker
+import com.prachir.R
+import com.prachir.data.BlockerRepository
+import com.prachir.engine.tamper.AccessibilityPauseState
+import com.prachir.ui.components.CyberIcons
+import com.prachir.ui.components.Elevated3DCard
+import com.prachir.ui.components.NordicSwitch
 
 @Composable
 fun OnboardingScreen(
@@ -341,7 +341,7 @@ fun OnboardingScreen(
         val coreGranted = perms.accessibility && perms.deviceAdmin && perms.overlay && effectiveBatteryGranted
 
         if (coreGranted) {
-            com.blocker.ui.components.ClayPrimaryButton(
+            com.prachir.ui.components.ClayPrimaryButton(
                 text = "Continue to Dashboard",
                 onClick = {
                     AccessibilityPauseState.finalizeOptInDecision(
@@ -349,13 +349,13 @@ fun OnboardingScreen(
                         AccessibilityPauseState.load(context).allowTempPauseOptIn
                     )
                     repo.setCompletedPermissions(true)
-                    com.blocker.PermissionFlowTracker.isOnPermissionSetupScreen = false
+                    com.prachir.PermissionFlowTracker.isOnPermissionSetupScreen = false
                     onComplete()
                 },
                 modifier = Modifier.fillMaxWidth()
             )
         } else {
-            com.blocker.ui.components.ClayPrimaryButton(
+            com.prachir.ui.components.ClayPrimaryButton(
                 text = "Enable Required Permissions Above ($grantedCount/$totalCount)",
                 onClick = { },
                 enabled = false,
@@ -365,7 +365,7 @@ fun OnboardingScreen(
     }
 
     if (showPermissionGuideSheet) {
-        com.blocker.ui.components.GlassModalBottomSheet(
+        com.prachir.ui.components.GlassModalBottomSheet(
             onDismissRequest = { showPermissionGuideSheet = false }
         ) {
             Column(
@@ -463,7 +463,7 @@ fun OnboardingScreen(
                     }
                 }
 
-                com.blocker.ui.components.AccentGlassPrimaryButton(
+                com.prachir.ui.components.AccentGlassPrimaryButton(
                     text = "Got It",
                     onClick = { showPermissionGuideSheet = false },
                     modifier = Modifier.fillMaxWidth()
@@ -533,11 +533,11 @@ fun PermissionSetupCard(
     isGranted: Boolean,
     onGrantClick: () -> Unit
 ) {
-    com.blocker.ui.components.ClayCard(
+    com.prachir.ui.components.ClayCard(
         modifier = Modifier.fillMaxWidth(),
         cornerRadius = 22.dp,
         bevelHeight = 3.5.dp,
-        tone = if (isGranted) com.blocker.ui.components.ClayTone.SUCCESS else com.blocker.ui.components.ClayTone.DARK,
+        tone = if (isGranted) com.prachir.ui.components.ClayTone.SUCCESS else com.prachir.ui.components.ClayTone.DARK,
         active = false,
         contentPadding = PaddingValues(14.dp)
     ) {
@@ -547,7 +547,7 @@ fun PermissionSetupCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             // 1. Left Clay Icon Tile (44.dp, 14.dp squircle)
-            com.blocker.ui.components.ClayIconBadge(
+            com.prachir.ui.components.ClayIconBadge(
                 size = 44.dp,
                 cornerRadius = 14.dp,
                 accentTint = if (isGranted) Color(0xFF10B981) else Color(0xFF26658C)
@@ -586,14 +586,14 @@ fun PermissionSetupCard(
 
             // 3. Right Action Button or Granted Matte Clay Pill
             if (isGranted) {
-                com.blocker.ui.components.ClayPill(
+                com.prachir.ui.components.ClayPill(
                     label = "Granted",
-                    tone = com.blocker.ui.components.ClayPillTone.EMERALD,
+                    tone = com.prachir.ui.components.ClayPillTone.EMERALD,
                     icon = CyberIcons.Check,
                     small = true
                 )
             } else {
-                com.blocker.ui.components.ClayPrimaryButton(
+                com.prachir.ui.components.ClayPrimaryButton(
                     text = "Enable",
                     onClick = onGrantClick,
                     compact = true,

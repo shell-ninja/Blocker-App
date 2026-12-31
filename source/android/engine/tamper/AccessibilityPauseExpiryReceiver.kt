@@ -1,9 +1,9 @@
-package com.blocker.engine.tamper
+package com.prachir.engine.tamper
 
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
-import com.blocker.BlockerAccessibilityService
+import com.prachir.BlockerAccessibilityService
 
 class AccessibilityPauseExpiryReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {

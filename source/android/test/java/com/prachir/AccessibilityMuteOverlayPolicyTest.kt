@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -23,9 +23,9 @@ class AccessibilityMuteOverlayPolicyTest {
         assertFalse(
             AccessibilityMuteOverlayPolicy.shouldDismissAtEventEntry(
                 isScreenInteractive = true,
-                eventPackage = "com.blocker",
+                eventPackage = "com.prachir",
                 activeRootPackage = "com.android.settings",
-                appPackage = "com.blocker"
+                appPackage = "com.prachir"
             )
         )
     }
@@ -72,9 +72,9 @@ class AccessibilityMuteOverlayPolicyTest {
         assertTrue(
             AccessibilityMuteOverlayPolicy.shouldDismissAtEventEntry(
                 isScreenInteractive = true,
-                eventPackage = "com.blocker",
-                activeRootPackage = "com.blocker",
-                appPackage = "com.blocker"
+                eventPackage = "com.prachir",
+                activeRootPackage = "com.prachir",
+                appPackage = "com.prachir"
             )
         )
         assertTrue(

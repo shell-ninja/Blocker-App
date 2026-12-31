@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -9,7 +9,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.app.NotificationCompat
-import com.blocker.data.RuleSnapshotHolder
+import com.prachir.data.RuleSnapshotHolder
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale

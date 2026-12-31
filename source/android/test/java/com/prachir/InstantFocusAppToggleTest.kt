@@ -1,6 +1,6 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.data.BlockerRepository
+import com.prachir.data.BlockerRepository
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test

@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -25,7 +25,7 @@ class FocusPlayStoreAndFastPathTest {
                 "Store $store must NEVER be system-exempt in Focus Mode",
                 SystemExemptions.isNeverBlockPackagePure(
                     rawPkg = store,
-                    ownPackage = "com.blocker",
+                    ownPackage = "com.prachir",
                     launcherPackagesLower = SystemExemptions.KNOWN_LAUNCHERS,
                     imePackagesLower = setOf("com.google.android.inputmethod.latin"),
                     emergencyAndDialerLower = SystemExemptions.DIALER_PACKAGES
@@ -70,7 +70,7 @@ class FocusPlayStoreAndFastPathTest {
     @Test
     fun essentialRuntimePackages_remainExemptDuringNormalFocusMode() {
         val essential = listOf(
-            "com.blocker",
+            "com.prachir",
             "com.android.systemui",
             "com.android.launcher3",
             "com.transsion.xoslauncher",
@@ -85,7 +85,7 @@ class FocusPlayStoreAndFastPathTest {
                 "Essential runtime $pkg must remain exempt in normal Focus Mode",
                 SystemExemptions.isNeverBlockPackagePure(
                     rawPkg = pkg,
-                    ownPackage = "com.blocker",
+                    ownPackage = "com.prachir",
                     launcherPackagesLower = SystemExemptions.KNOWN_LAUNCHERS,
                     imePackagesLower = setOf("com.google.android.inputmethod.latin"),
                     emergencyAndDialerLower = SystemExemptions.DIALER_PACKAGES

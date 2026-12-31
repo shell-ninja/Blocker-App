@@ -1,4 +1,4 @@
-package com.blocker.ui.theme
+package com.prachir.ui.theme
 
 import android.app.Activity
 import androidx.compose.foundation.isSystemInDarkTheme

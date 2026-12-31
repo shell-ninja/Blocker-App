@@ -1,4 +1,4 @@
-package com.blocker.data
+package com.prachir.data
 
 import android.content.Context
 import android.content.Intent
@@ -8,8 +8,8 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
-import com.blocker.BlockerStore
-import com.blocker.MainActivity
+import com.prachir.BlockerStore
+import com.prachir.MainActivity
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow

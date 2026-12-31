@@ -1,7 +1,7 @@
-package com.blocker.engine.tamper
+package com.prachir.engine.tamper
 
-import com.blocker.BlockerAccessibilityService
-import com.blocker.ClayAndroidDrawable
+import com.prachir.BlockerAccessibilityService
+import com.prachir.ClayAndroidDrawable
 
 import android.app.Notification
 import android.app.NotificationChannel

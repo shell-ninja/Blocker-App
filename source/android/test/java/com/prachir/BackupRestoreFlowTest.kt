@@ -1,6 +1,6 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.data.BlockerBackupManager
+import com.prachir.data.BlockerBackupManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

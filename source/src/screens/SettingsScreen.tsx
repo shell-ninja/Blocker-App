@@ -244,7 +244,7 @@ export default function SettingsScreen() {
         <Sub>
           {p.perms?.isDeviceOwner
             ? 'Hardware-level device ownership is active and tamper-proof.'
-            : 'For advanced hardware-level anti-tamper protection, set Device Owner via ADB: adb shell dpm set-device-owner com.blocker/.BlockerDeviceAdminReceiver'}
+            : 'For advanced hardware-level anti-tamper protection, set Device Owner via ADB: adb shell dpm set-device-owner com.prachir/.BlockerDeviceAdminReceiver'}
         </Sub>
         <LockBar lockKey="device_owner" />
 
@@ -260,7 +260,7 @@ export default function SettingsScreen() {
           {p.perms?.secureSettings
             ? 'USB and Wireless debugging are switched off the moment anything turns them on.'
             : 'Developer options are blocked, and if USB or Wireless debugging is ever found on, Blocker switches it off through Settings by itself. ' +
-              'Optional instant lock (needs a computer once): adb shell pm grant com.blocker android.permission.WRITE_SECURE_SETTINGS'}
+              'Optional instant lock (needs a computer once): adb shell pm grant com.prachir android.permission.WRITE_SECURE_SETTINGS'}
         </Sub>
         <LockBar lockKey="shield" />
 

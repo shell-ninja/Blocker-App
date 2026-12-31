@@ -1,11 +1,11 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.ScopedTamperGuard.EVENT_VIEW_CLICKED
-import com.blocker.ScopedTamperGuard.EVENT_WINDOW_CONTENT_CHANGED
-import com.blocker.ScopedTamperGuard.EVENT_WINDOW_STATE_CHANGED
-import com.blocker.ScopedTamperGuard.TamperDecision
-import com.blocker.ScopedTamperGuard.TamperEvalInput
-import com.blocker.ScopedTamperGuard.TamperRule
+import com.prachir.ScopedTamperGuard.EVENT_VIEW_CLICKED
+import com.prachir.ScopedTamperGuard.EVENT_WINDOW_CONTENT_CHANGED
+import com.prachir.ScopedTamperGuard.EVENT_WINDOW_STATE_CHANGED
+import com.prachir.ScopedTamperGuard.TamperDecision
+import com.prachir.ScopedTamperGuard.TamperEvalInput
+import com.prachir.ScopedTamperGuard.TamperRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

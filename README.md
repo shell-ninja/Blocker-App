@@ -202,7 +202,7 @@ If you do not have the Android SDK command-line tools yet, place `commandlinetoo
 
 > [!NOTE]
 > **One-Time Clean Install When Upgrading to Release-Signed `v1.0.7.2`+**  
-> Starting with release-signed `v1.0.7.2`, builds use a dedicated release signing certificate. Users upgrading from older debug-signed builds (or switching between Debug and Release APKs) must uninstall the previous `com.blocker` once after completing the unlock cooldown before installing `Prachir-release-1.0.8.0.apk`. All future release updates signed with the same release key will update in-place normally.
+> Starting with release-signed `v1.0.7.2`, builds use a dedicated release signing certificate. Users upgrading from older debug-signed builds (or switching between Debug and Release APKs) must back up settings, disable protection/Device Admin, and uninstall the previous `com.blocker` app before installing `Prachir-release-1.0.8.0.apk` (`com.prachir`). All future release updates signed with the same release key will update in-place normally.
 
 #### Direct APK Sideloading (Phone):
 1. Copy or download the compiled APK to your Android device.
@@ -255,7 +255,7 @@ Once installed on a physical device, Blocker requires the following permissions 
 3. **Usage Access (Package Usage Stats):** Required to calculate daily per-app usage time and enforce daily app limits.
 4. **Device Administrator:** Prevents immediate uninstallation while Protection Mode is active.
 5. *(Optional)* **Do Not Disturb (Notification Policy Access):** Allows Pomodoro Study Mode to automatically suppress all notifications, alerts, and ringtones during focus sessions.
-6. *(Optional)* **Write Secure Settings:** Allows Blocker to automatically and instantly turn off USB & Wireless debugging if enabled (`adb shell pm grant com.blocker android.permission.WRITE_SECURE_SETTINGS`).
+6. *(Optional)* **Write Secure Settings:** Allows Blocker to automatically and instantly turn off USB & Wireless debugging if enabled (`adb shell pm grant com.prachir android.permission.WRITE_SECURE_SETTINGS`).
 
 ---
 

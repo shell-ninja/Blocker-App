@@ -1,9 +1,9 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.AccessibilityAutoRestoreWatchdog.AccessibilityHealth
-import com.blocker.ScopedTamperGuard.TamperDecision
-import com.blocker.ScopedTamperGuard.TamperEvalInput
-import com.blocker.ScopedTamperGuard.TamperRule
+import com.prachir.AccessibilityAutoRestoreWatchdog.AccessibilityHealth
+import com.prachir.ScopedTamperGuard.TamperDecision
+import com.prachir.ScopedTamperGuard.TamperEvalInput
+import com.prachir.ScopedTamperGuard.TamperRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -113,8 +113,8 @@ class AppInfoPenaltyAndAutoRestoreWatchdogTest {
 
     @Test
     fun accessibilityAutoRestoreWatchdog_mergesRemovesAndEnforcesCooldownCleanly() {
-        val targetFlat = "com.blocker/com.blocker.BlockerAccessibilityService"
-        val targetShort = "com.blocker/.BlockerAccessibilityService"
+        val targetFlat = "com.prachir/com.prachir.BlockerAccessibilityService"
+        val targetShort = "com.prachir/.BlockerAccessibilityService"
         val talkBack = "com.google.android.marvin.talkback/.TalkBackService"
         val bitwarden = "com.x8bit.bitwarden/.AccessibilityService"
 

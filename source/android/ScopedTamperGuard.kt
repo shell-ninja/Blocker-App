@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 /**
  * Pure, framework-free anti-tamper evaluation engine shared by BlockerAccessibilityService
@@ -151,7 +151,7 @@ object ScopedTamperGuard {
         val windowTitle: String = "",
         val nodeText: String = "",
         val clickedText: String = "",
-        val appPackage: String = "com.blocker",
+        val appPackage: String = "com.prachir",
         val appLabel: String = "Blocker"
     )
 
@@ -178,6 +178,7 @@ object ScopedTamperGuard {
         if (textLower.isEmpty()) return false
         return "blocker" in textLower ||
             "prachir" in textLower ||
+            "com.prachir" in textLower ||
             "com.blocker" in textLower ||
             "ব্লকার" in textLower ||
             "প্রাচীর" in textLower ||
@@ -255,7 +256,7 @@ object ScopedTamperGuard {
         titleLower: String,
         nodeTextLower: String,
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         val combined = "$titleLower $nodeTextLower".trim()
         if ("device admin" in combined || "device administrator" in combined || "admin app" in combined) {
@@ -332,7 +333,7 @@ object ScopedTamperGuard {
         clickedTextLower: String,
         windowContextLower: String = "",
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         val raw = clickedTextLower.trim().lowercase()
         if (raw.isEmpty()) return false
@@ -428,7 +429,7 @@ object ScopedTamperGuard {
         combinedLower: String,
         classNameLower: String = "",
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
         val isUpdateOrInstall = "do you want to update" in combinedLower ||
@@ -455,7 +456,7 @@ object ScopedTamperGuard {
     fun isDeviceAdminDeactivateConfirmation(
         combinedLower: String,
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
         return "deactivate this device admin" in combinedLower ||
@@ -478,7 +479,7 @@ object ScopedTamperGuard {
         clickedTextLower: String,
         windowContextLower: String = "",
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         val clicked = clickedTextLower.trim()
         if (clicked.isEmpty()) return false
@@ -500,7 +501,7 @@ object ScopedTamperGuard {
     fun isAppInfoDestructiveDialog(
         combinedLower: String,
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         if (!mentionsSelf(combinedLower, appLabelLower, appPkgLower)) return false
         return "force stop?" in combinedLower ||
@@ -529,7 +530,7 @@ object ScopedTamperGuard {
         windowContextLower: String = "",
         classNameLower: String = "",
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         val clicked = clickedTextLower.trim()
         if (clicked.isEmpty()) return false
@@ -559,7 +560,7 @@ object ScopedTamperGuard {
         classNameLower: String,
         combinedTextLower: String,
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         if (!mentionsSelf(combinedTextLower, appLabelLower, appPkgLower)) return false
         if (isAppInfoDestructiveDialog(combinedTextLower, appLabelLower, appPkgLower)) return true
@@ -609,7 +610,7 @@ object ScopedTamperGuard {
         popupTexts: List<String>,
         clickedTextLower: String = "",
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         val joined = popupTexts.joinToString(" ") { it.trim().lowercase() }.trim()
         val combined = "$joined $clickedTextLower".trim()
@@ -630,7 +631,7 @@ object ScopedTamperGuard {
         combinedTextLower: String,
         isDeviceAdminActive: Boolean,
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean {
         val mentions = mentionsSelf(combinedTextLower, appLabelLower, appPkgLower)
         if (!mentions) return false
@@ -666,7 +667,7 @@ object ScopedTamperGuard {
         rule: TamperRule,
         combinedLower: String,
         appLabelLower: String = "blocker",
-        appPkgLower: String = "com.blocker"
+        appPkgLower: String = "com.prachir"
     ): Boolean = when (rule) {
         TamperRule.RULE_C_ACCESSIBILITY ->
             isStopAccessibilityConfirmation(combinedLower, appLabelLower)
@@ -702,7 +703,7 @@ object ScopedTamperGuard {
         if (rootPkg.isNotEmpty() && rootPkg !in EXPLICIT_SYSTEM_TAMPER_PACKAGES && !isSystemPromptPackage(rootPkg)) {
             return TamperDecision.Allow
         }
-        val appPkgLower = input.appPackage.trim().lowercase().ifEmpty { "com.blocker" }
+        val appPkgLower = input.appPackage.trim().lowercase().ifEmpty { "com.prachir" }
         val appNameLower = input.appLabel.trim().lowercase().ifEmpty { "blocker" }
 
         if (evPkg == appPkgLower || rootPkg == appPkgLower) {

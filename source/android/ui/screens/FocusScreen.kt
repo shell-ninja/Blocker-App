@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import android.app.TimePickerDialog
 import android.content.Context
@@ -53,17 +53,17 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.blocker.BlockerStore
-import com.blocker.FocusSchedule
-import com.blocker.FocusScheduleLockController
-import com.blocker.OemPackageResolver
-import com.blocker.PrayerSlot
-import com.blocker.StudyModeEmergencyState
-import com.blocker.data.AppItem
-import com.blocker.data.BlockerRepository
-import com.blocker.data.FocusState
-import com.blocker.ui.components.*
-import com.blocker.ui.theme.*
+import com.prachir.BlockerStore
+import com.prachir.FocusSchedule
+import com.prachir.FocusScheduleLockController
+import com.prachir.OemPackageResolver
+import com.prachir.PrayerSlot
+import com.prachir.StudyModeEmergencyState
+import com.prachir.data.AppItem
+import com.prachir.data.BlockerRepository
+import com.prachir.data.FocusState
+import com.prachir.ui.components.*
+import com.prachir.ui.theme.*
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
@@ -314,7 +314,7 @@ fun FocusScreen(
             .background(Color.Transparent)
     ) {
         // 3D Recessed Segmented Switcher (Focus Mode vs Study Mode vs Prayer)
-        val clayButtonBrush = remember(com.blocker.ui.theme.BlockerThemeState.isDark) {
+        val clayButtonBrush = remember(com.prachir.ui.theme.BlockerThemeState.isDark) {
             Brush.linearGradient(listOf(ClayColors.PrimaryTopLeft, ClayColors.PrimaryMid, ClayColors.PrimaryBottomRight))
         }
 
@@ -519,7 +519,7 @@ fun FocusScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .imePadding(),
-                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = maxOf(com.blocker.ui.LocalBottomNavClearance.current, 16.dp)),
+                contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = maxOf(com.prachir.ui.LocalBottomNavClearance.current, 16.dp)),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 // Top Notification Access prompt ONLY when not granted (right below Focus/Study/Prayer selector)
@@ -1338,7 +1338,7 @@ fun FocusScreen(
                     }
                 } else {
                     items(filteredApps.take(40), key = { it.packageName }, contentType = { "app_row" }) { app ->
-                        val isSettingsLocked = com.blocker.SystemExemptions.isFocusLockedSettingsPackagePure(app.packageName)
+                        val isSettingsLocked = com.prachir.SystemExemptions.isFocusLockedSettingsPackagePure(app.packageName)
                         val isAllowed = !isSettingsLocked && focus.allowedApps.contains(app.packageName)
                         NordicMicroGridCard(modifier = Modifier.fillMaxWidth()) {
                             Row(
@@ -1407,7 +1407,7 @@ fun FocusScreen(
                 modifier = Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = maxOf(com.blocker.ui.LocalBottomNavClearance.current, 24.dp)),
+                    .padding(start = 16.dp, top = 12.dp, end = 16.dp, bottom = maxOf(com.prachir.ui.LocalBottomNavClearance.current, 24.dp)),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 if (study.active) {
@@ -2296,7 +2296,7 @@ fun ScheduleAppPickerDialog(
                     verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     items(filtered, key = { it.packageName }, contentType = { "app_row" }) { app ->
-                        val isSettingsLocked = com.blocker.SystemExemptions.isFocusLockedSettingsPackagePure(app.packageName)
+                        val isSettingsLocked = com.prachir.SystemExemptions.isFocusLockedSettingsPackagePure(app.packageName)
                         val isAllowed = !isSettingsLocked && initialAllowed.contains(app.packageName)
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -2484,27 +2484,27 @@ private fun FocusStatusHeroCard(
     val context = LocalContext.current
     val focusEndTimeMillis = remember(focus.focusUntil, activeSchedule, activePrayer, isManualActive) {
         when {
-            isManualActive -> com.blocker.BlockerStore.normalizeEpochMillis(focus.focusUntil)
+            isManualActive -> com.prachir.BlockerStore.normalizeEpochMillis(focus.focusUntil)
                 .takeIf { it > System.currentTimeMillis() }
-                ?: com.blocker.BlockerStore.getAuthoritativeFocusEndTimeMillis(context)
+                ?: com.prachir.BlockerStore.getAuthoritativeFocusEndTimeMillis(context)
             activeSchedule != null -> System.currentTimeMillis() + activeSchedule.getRemainingMillisNow()
             else -> System.currentTimeMillis() + (activePrayer?.getRemainingMillisNow(LocalDateTime.now(), jumuahEnabled) ?: 0L)
         }
     }
     var remainingFocusMs by remember(focusEndTimeMillis) {
-        mutableLongStateOf(com.blocker.BlockerStore.computeRemainingMs(focusEndTimeMillis))
+        mutableLongStateOf(com.prachir.BlockerStore.computeRemainingMs(focusEndTimeMillis))
     }
     var pendingUnlockRemMs by remember(focus.pendingUnlockUntil) {
         mutableLongStateOf(
-            if (focus.pendingUnlockUntil > 0L) com.blocker.FocusStopController.getStopWaitRemainingMs(context)
+            if (focus.pendingUnlockUntil > 0L) com.prachir.FocusStopController.getStopWaitRemainingMs(context)
             else 0L
         )
     }
     LaunchedEffect(focusEndTimeMillis, focus.pendingUnlockUntil) {
         while (isActive) {
-            remainingFocusMs = com.blocker.BlockerStore.computeRemainingMs(focusEndTimeMillis)
+            remainingFocusMs = com.prachir.BlockerStore.computeRemainingMs(focusEndTimeMillis)
             if (focus.pendingUnlockUntil > 0L) {
-                val rem = com.blocker.FocusStopController.getStopWaitRemainingMs(context)
+                val rem = com.prachir.FocusStopController.getStopWaitRemainingMs(context)
                 pendingUnlockRemMs = rem
                 if (rem <= 0L) {
                     onStopWaitExpired()

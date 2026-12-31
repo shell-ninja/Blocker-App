@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -33,9 +33,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.R
-import com.blocker.BlockerStore
-import com.blocker.ui.theme.NordicColors
+import com.prachir.R
+import com.prachir.BlockerStore
+import com.prachir.ui.theme.NordicColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 
@@ -428,40 +428,40 @@ fun LockBar(
 
     val context = androidx.compose.ui.platform.LocalContext.current
     val initialPendingRemMs = remember(pendingUntil) {
-        if (com.blocker.MonotonicClockGuard.hasTimer(context, "pending_protection")) {
-            com.blocker.MonotonicClockGuard.getRemainingMs(context, "pending_protection")
+        if (com.prachir.MonotonicClockGuard.hasTimer(context, "pending_protection")) {
+            com.prachir.MonotonicClockGuard.getRemainingMs(context, "pending_protection")
         } else {
             (pendingUntil - System.currentTimeMillis()).coerceAtLeast(0L)
         }
     }
     val initialGuardRemMs = remember(guardOpenUntil) {
-        if (com.blocker.MonotonicClockGuard.hasTimer(context, "open_protection")) {
-            com.blocker.MonotonicClockGuard.getRemainingMs(context, "open_protection")
+        if (com.prachir.MonotonicClockGuard.hasTimer(context, "open_protection")) {
+            com.prachir.MonotonicClockGuard.getRemainingMs(context, "open_protection")
         } else {
             (guardOpenUntil - System.currentTimeMillis()).coerceAtLeast(0L)
         }
     }
     val anchorElapsedMs = remember(pendingUntil, guardOpenUntil) { android.os.SystemClock.elapsedRealtime() }
     var elapsedNowMs by remember(pendingUntil, guardOpenUntil) { mutableStateOf(anchorElapsedMs) }
-    var autoTimeDisabled by remember { mutableStateOf(com.blocker.MonotonicClockGuard.isAutoTimeDisabled(context)) }
+    var autoTimeDisabled by remember { mutableStateOf(com.prachir.MonotonicClockGuard.isAutoTimeDisabled(context)) }
 
     LaunchedEffect(pendingUntil, guardOpenUntil) {
         while (isActive) {
             elapsedNowMs = android.os.SystemClock.elapsedRealtime()
-            autoTimeDisabled = com.blocker.MonotonicClockGuard.isAutoTimeDisabled(context)
+            autoTimeDisabled = com.prachir.MonotonicClockGuard.isAutoTimeDisabled(context)
             delay(500L)
         }
     }
 
     val deltaSinceAnchor = (elapsedNowMs - anchorElapsedMs).coerceAtLeast(0L)
-    val liveGuardRemMs = if (com.blocker.MonotonicClockGuard.hasTimer(context, "open_protection")) {
-        com.blocker.MonotonicClockGuard.getRemainingMs(context, "open_protection")
+    val liveGuardRemMs = if (com.prachir.MonotonicClockGuard.hasTimer(context, "open_protection")) {
+        com.prachir.MonotonicClockGuard.getRemainingMs(context, "open_protection")
     } else if (guardOpenUntil > 0L) {
         (initialGuardRemMs - deltaSinceAnchor).coerceAtLeast(0L)
     } else 0L
 
-    val livePendingRemMs = if (com.blocker.MonotonicClockGuard.hasTimer(context, "pending_protection")) {
-        com.blocker.MonotonicClockGuard.getRemainingMs(context, "pending_protection")
+    val livePendingRemMs = if (com.prachir.MonotonicClockGuard.hasTimer(context, "pending_protection")) {
+        com.prachir.MonotonicClockGuard.getRemainingMs(context, "pending_protection")
     } else if (pendingUntil > 0L) {
         (initialPendingRemMs - deltaSinceAnchor).coerceAtLeast(0L)
     } else 0L
@@ -747,8 +747,8 @@ fun PreventPowerOffCard(
                     ) {
                         ClayVectorIcon(
                             imageVector = CyberIcons.Power,
-                            topColor = if (hasPowerCooldown) Color(0xFFFCA5A5) else if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF26658C),
-                            bottomColor = if (hasPowerCooldown) ClayColors.CrimsonText else if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF023859),
+                            topColor = if (hasPowerCooldown) Color(0xFFFCA5A5) else if (com.prachir.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF26658C),
+                            bottomColor = if (hasPowerCooldown) ClayColors.CrimsonText else if (com.prachir.ui.theme.BlockerThemeState.isDark) Color(0xFF54ACBF) else Color(0xFF023859),
                             modifier = Modifier.size(21.dp)
                         )
                     }

@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 /**
  * Pure, unit-testable lifecycle policy for [AccessibilityToggleMuteOverlay].
@@ -15,12 +15,12 @@ object AccessibilityMuteOverlayPolicy {
         isScreenInteractive: Boolean,
         eventPackage: String?,
         activeRootPackage: String?,
-        appPackage: String = "com.blocker"
+        appPackage: String = "com.prachir"
     ): Boolean {
         if (!isScreenInteractive) return true
         val evPkg = eventPackage?.trim()?.lowercase().orEmpty()
         val rootPkg = activeRootPackage?.trim()?.lowercase().orEmpty()
-        val selfPkg = appPackage.trim().lowercase().ifEmpty { "com.blocker" }
+        val selfPkg = appPackage.trim().lowercase().ifEmpty { "com.prachir" }
 
         // Ignore events originating from our own Accessibility overlay ONLY while the active root
         // window underneath is still a verified System Settings package.
@@ -53,7 +53,7 @@ object AccessibilityMuteOverlayPolicy {
         activeRootPackage: String?,
         rootTextLower: String,
         appLabelLower: String = "blocker",
-        appPackageLower: String = "com.blocker",
+        appPackageLower: String = "com.prachir",
         isToggleVisibleOnScreen: Boolean
     ): Boolean {
         if (!isProtectionActive || !isDeviceOwner || !isScreenInteractive || !hasActiveRoot) {
@@ -68,7 +68,7 @@ object AccessibilityMuteOverlayPolicy {
         }
 
         val nameLower = appLabelLower.trim().lowercase().ifEmpty { "blocker" }
-        val pkgLower = appPackageLower.trim().lowercase().ifEmpty { "com.blocker" }
+        val pkgLower = appPackageLower.trim().lowercase().ifEmpty { "com.prachir" }
 
         val mentionsSelf = "blocker" in rootTextLower ||
             "prachir" in rootTextLower ||

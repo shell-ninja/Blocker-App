@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.graphics.Rect
 import android.view.accessibility.AccessibilityNodeInfo

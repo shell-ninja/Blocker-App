@@ -9,7 +9,7 @@ INPUT="${1:-debug}"
 FLAG="${2:-}"
 APK=""
 APK_DIR="$HERE/apk"
-RECEIVER_COMPONENT="com.blocker/com.blocker.BlockerDeviceAdminReceiver"
+RECEIVER_COMPONENT="com.prachir/com.prachir.BlockerDeviceAdminReceiver"
 
 # Colors when interactive TTY supports them
 if [ -t 1 ]; then
@@ -230,34 +230,34 @@ if [ "$INSTALL_RC" -ne 0 ]; then
      [[ "$INSTALL_LOWER" == *"signatures do not match"* ]]; then
     echo
     printf '%bPackage conflict detected while installing %s.%b\n' "$C_YELLOW" "$(basename "$APK")" "$C_RESET"
-    echo "The currently installed com.blocker package on $SERIAL uses a different signing key"
+    echo "The currently installed com.prachir package on $SERIAL uses a different signing key"
     echo "(older debug.keystore build vs. new dedicated release keystore, or Debug vs. Release APK)"
     echo "or has a higher versionCode."
     echo
 
-    if adb -s "$SERIAL" shell dumpsys device_policy 2>/dev/null | grep -q "com.blocker"; then
+    if adb -s "$SERIAL" shell dumpsys device_policy 2>/dev/null | grep -q "com.prachir"; then
       printf '%bPrachir is currently active as Device Owner on %s.%b\n' "$C_RED" "$SERIAL" "$C_RESET"
       echo "Please complete Prachir's unlock cooldown and disable Protection Mode / Device Owner first before uninstalling, then re-run this installer."
       exit 1
     fi
 
     CLEAN_REPLY=""
-    if ! read -r -p "Uninstall the old conflicting com.blocker package and perform a clean install now? [y/N]: " CLEAN_REPLY; then
+    if ! read -r -p "Uninstall the old conflicting com.prachir package and perform a clean install now? [y/N]: " CLEAN_REPLY; then
       CLEAN_REPLY=""
     fi
 
     if [[ ! "$CLEAN_REPLY" =~ ^[Yy]$ ]]; then
-      echo "Clean install cancelled. Existing com.blocker was left untouched."
+      echo "Clean install cancelled. Existing com.prachir was left untouched."
       exit 1
     fi
 
-    echo "Removing conflicting com.blocker package..."
-    adb -s "$SERIAL" uninstall com.blocker || true
-    adb -s "$SERIAL" shell pm uninstall --user 0 com.blocker >/dev/null 2>&1 || true
+    echo "Removing conflicting com.prachir package..."
+    adb -s "$SERIAL" uninstall com.prachir || true
+    adb -s "$SERIAL" shell pm uninstall --user 0 com.prachir >/dev/null 2>&1 || true
 
-    REMAINING_PKG="$(adb -s "$SERIAL" shell pm list packages -u com.blocker 2>/dev/null | tr -d '\r' || true)"
+    REMAINING_PKG="$(adb -s "$SERIAL" shell pm list packages -u com.prachir 2>/dev/null | tr -d '\r' || true)"
     if [ -n "$REMAINING_PKG" ]; then
-      printf '%bCould not fully remove existing com.blocker (%s).%b\n' "$C_RED" "$REMAINING_PKG" "$C_RESET"
+      printf '%bCould not fully remove existing com.prachir (%s).%b\n' "$C_RED" "$REMAINING_PKG" "$C_RESET"
       echo "Please deactivate Prachir in Settings -> Device admin apps (and choose 'Uninstall for all users' if Dual Apps / Work Profile is enabled), then retry."
       exit 1
     fi
@@ -273,13 +273,13 @@ if [ "$INSTALL_RC" -ne 0 ]; then
   fi
 fi
 
-if ! adb -s "$SERIAL" shell pm path com.blocker 2>/dev/null | tr -d '\r' | grep -q "package:"; then
-  printf '%bError: Could not verify com.blocker package after installation on %s.%b\n' "$C_RED" "$SERIAL" "$C_RESET"
+if ! adb -s "$SERIAL" shell pm path com.prachir 2>/dev/null | tr -d '\r' | grep -q "package:"; then
+  printf '%bError: Could not verify com.prachir package after installation on %s.%b\n' "$C_RED" "$SERIAL" "$C_RESET"
   exit 1
 fi
 
-printf '%bVerified: com.blocker installed cleanly on %s.%b\n' "$C_GREEN" "$SERIAL" "$C_RESET"
-adb -s "$SERIAL" shell pm grant com.blocker android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1 || true
+printf '%bVerified: com.prachir installed cleanly on %s.%b\n' "$C_GREEN" "$SERIAL" "$C_RESET"
+adb -s "$SERIAL" shell pm grant com.prachir android.permission.WRITE_SECURE_SETTINGS >/dev/null 2>&1 || true
 
 # ---------- 3. Interactive Device Owner Prompt ----------
 echo

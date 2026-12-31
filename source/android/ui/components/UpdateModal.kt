@@ -1,8 +1,8 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import android.content.Intent
 import android.net.Uri
-import com.blocker.MainActivity
+import com.prachir.MainActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -24,10 +24,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.blocker.BlockerStore
-import com.blocker.data.UpdateManager
-import com.blocker.data.UpdateState
-import com.blocker.ui.theme.*
+import com.prachir.BlockerStore
+import com.prachir.data.UpdateManager
+import com.prachir.data.UpdateState
+import com.prachir.ui.theme.*
 
 @Composable
 fun UpdateModal(

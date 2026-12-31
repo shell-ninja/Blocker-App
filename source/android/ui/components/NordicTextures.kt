@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -29,8 +29,8 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
-import com.blocker.ui.theme.BlockerThemeState
-import com.blocker.ui.theme.NordicColors
+import com.prachir.ui.theme.BlockerThemeState
+import com.prachir.ui.theme.NordicColors
 
 object BackgroundPatternCache {
     @Volatile

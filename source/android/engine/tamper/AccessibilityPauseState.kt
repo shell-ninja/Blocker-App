@@ -1,9 +1,9 @@
-package com.blocker.engine.tamper
+package com.prachir.engine.tamper
 
 import android.content.Context
 import android.os.SystemClock
-import com.blocker.MonotonicClockGuard
-import com.blocker.ProtectionStateCache
+import com.prachir.MonotonicClockGuard
+import com.prachir.ProtectionStateCache
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow

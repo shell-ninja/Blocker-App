@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 enum class BlockCategory {
     DOMAIN_URL,

@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import androidx.compose.animation.*
 import androidx.compose.animation.core.*
@@ -33,11 +33,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.painterResource
-import com.blocker.R
-import com.blocker.data.BlockerRepository
-import com.blocker.engine.tamper.AccessibilityPauseState
-import com.blocker.ui.components.*
-import com.blocker.ui.theme.NordicColors
+import com.prachir.R
+import com.prachir.data.BlockerRepository
+import com.prachir.engine.tamper.AccessibilityPauseState
+import com.prachir.ui.components.*
+import com.prachir.ui.theme.NordicColors
 
 @Composable
 fun HomeScreen(
@@ -84,7 +84,7 @@ fun HomeScreen(
         builtinCounts.first + builtinCounts.second + blockedAppsCount + domains.size + keywords.size + shieldCount
     }
 
-    val bottomClearance = com.blocker.ui.LocalBottomNavClearance.current
+    val bottomClearance = com.prachir.ui.LocalBottomNavClearance.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -154,9 +154,9 @@ fun HomeScreen(
         LaunchedEffect(protection.isActive) {
             while (true) {
                 val nowEl = android.os.SystemClock.elapsedRealtime()
-                settingsLockRemMs = com.blocker.AccessibilityPenaltyController.getSettingsLockRemainingMs(context, nowEl)
-                phoneLockRemMs = com.blocker.AccessibilityPenaltyController.getPhoneLockRemainingMs(context, nowEl)
-                penaltyFocusRemMs = com.blocker.AccessibilityPenaltyController.getPenaltyFocusRemainingMs(context, nowEl)
+                settingsLockRemMs = com.prachir.AccessibilityPenaltyController.getSettingsLockRemainingMs(context, nowEl)
+                phoneLockRemMs = com.prachir.AccessibilityPenaltyController.getPhoneLockRemainingMs(context, nowEl)
+                penaltyFocusRemMs = com.prachir.AccessibilityPenaltyController.getPenaltyFocusRemainingMs(context, nowEl)
                 if (settingsLockRemMs <= 0L && phoneLockRemMs <= 0L && penaltyFocusRemMs <= 0L) {
                     kotlinx.coroutines.delay(3000L)
                 } else {
@@ -167,15 +167,15 @@ fun HomeScreen(
         if (phoneLockRemMs > 0L || penaltyFocusRemMs > 0L || settingsLockRemMs > 0L) {
             val statusText = when {
                 phoneLockRemMs > 0L -> {
-                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(phoneLockRemMs)
+                    val compact = com.prachir.AccessibilityPenaltyController.formatRemainingMinutesCompact(phoneLockRemMs)
                     "Stage 4 Phone Lockout Active: $compact left"
                 }
                 penaltyFocusRemMs > 0L -> {
-                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(penaltyFocusRemMs)
+                    val compact = com.prachir.AccessibilityPenaltyController.formatRemainingMinutesCompact(penaltyFocusRemMs)
                     "Stage 4 Total Focus Active: $compact left (All apps & system apps blocked)"
                 }
                 else -> {
-                    val compact = com.blocker.AccessibilityPenaltyController.formatRemainingMinutesCompact(settingsLockRemMs)
+                    val compact = com.prachir.AccessibilityPenaltyController.formatRemainingMinutesCompact(settingsLockRemMs)
                     "Settings Lock Active: $compact left"
                 }
             }
@@ -478,7 +478,7 @@ private fun QuickShieldRow(
 
 @Composable
 fun DailyBlockedActivityGraph(
-    history: List<com.blocker.BlockerStore.DailyBlockPoint>,
+    history: List<com.prachir.BlockerStore.DailyBlockPoint>,
     modifier: Modifier = Modifier
 ) {
     if (history.isEmpty()) return

@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import android.graphics.Bitmap
 import android.graphics.drawable.Drawable
@@ -22,10 +22,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.data.AppItem
-import com.blocker.data.BlockerRepository
-import com.blocker.ui.components.*
-import com.blocker.ui.theme.*
+import com.prachir.data.AppItem
+import com.prachir.data.BlockerRepository
+import com.prachir.ui.components.*
+import com.prachir.ui.theme.*
 
 @Composable
 fun AppBlockerScreen(
@@ -69,7 +69,7 @@ fun AppBlockerScreen(
         }
     }
 
-    val bottomClearance = com.blocker.ui.LocalBottomNavClearance.current
+    val bottomClearance = com.prachir.ui.LocalBottomNavClearance.current
     Column(
         modifier = modifier
             .fillMaxSize()
@@ -279,8 +279,8 @@ fun AppBlockerScreen(
                             app = app,
                             pendingUnblockMs = pendingAppUnblocks[app.packageName] ?: 0L,
                             onToggle = {
-                                val isProtected = com.blocker.BlockerStore.active(context) ||
-                                    com.blocker.BlockerStore.focusActive(context)
+                                val isProtected = com.prachir.BlockerStore.active(context) ||
+                                    com.prachir.BlockerStore.focusActive(context)
                                 if (app.isBlocked && isProtected) {
                                     pendingUnblockConfirmApp = app
                                 } else {
@@ -300,7 +300,7 @@ fun AppBlockerScreen(
     // Unblock Waiting Period Confirmation Bottom Sheet
     if (pendingUnblockConfirmApp != null) {
         val targetApp = pendingUnblockConfirmApp!!
-        val waitText = if (com.blocker.BlockerStore.isTimerDebug()) "3 seconds" else "24 hours"
+        val waitText = if (com.prachir.BlockerStore.isTimerDebug()) "3 seconds" else "24 hours"
         GlassModalBottomSheet(
             onDismissRequest = { pendingUnblockConfirmApp = null }
         ) {
@@ -394,7 +394,7 @@ fun AppBlockerScreen(
                         Icon(
                             imageVector = CyberIcons.Check,
                             contentDescription = null,
-                            tint = if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478),
+                            tint = if (com.prachir.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -602,7 +602,7 @@ fun AppIconView(
 
     val bitmap = remember(drawable, packageName) {
         if (packageName != null) {
-            com.blocker.ui.components.AppIconCache.getOrCreate(packageName, drawable)
+            com.prachir.ui.components.AppIconCache.getOrCreate(packageName, drawable)
         } else {
             val targetSize = 96
             val bm = Bitmap.createBitmap(targetSize, targetSize, Bitmap.Config.ARGB_8888)

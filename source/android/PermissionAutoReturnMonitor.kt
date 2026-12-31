@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.AlarmManager
 import android.app.AppOpsManager
@@ -50,7 +50,7 @@ data class GrantedPermissionFeedback(
  */
 object PermissionAutoReturnMonitor {
 
-    const val ACTION_PERMISSION_AUTO_RETURN = "com.blocker.action.PERMISSION_AUTO_RETURN"
+    const val ACTION_PERMISSION_AUTO_RETURN = "com.prachir.action.PERMISSION_AUTO_RETURN"
     const val EXTRA_RETURN_ROUTE = "extra_return_route"
     const val EXTRA_GRANTED_PERMISSION = "extra_granted_permission"
     const val WATCH_TIMEOUT_MS = 90_000L

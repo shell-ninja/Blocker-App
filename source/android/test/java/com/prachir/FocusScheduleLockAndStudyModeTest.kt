@@ -1,9 +1,9 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.FocusScheduleLockController.MutationOutcome
-import com.blocker.FocusScheduleLockController.ScheduleLockState
-import com.blocker.StudyModeEmergencyState.HOLD_TO_END_STUDY_DURATION_MS
-import com.blocker.StudyModeEmergencyState.StudyForegroundDecision
+import com.prachir.FocusScheduleLockController.MutationOutcome
+import com.prachir.FocusScheduleLockController.ScheduleLockState
+import com.prachir.StudyModeEmergencyState.HOLD_TO_END_STUDY_DURATION_MS
+import com.prachir.StudyModeEmergencyState.StudyForegroundDecision
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -269,14 +269,14 @@ class FocusScheduleLockAndStudyModeTest {
             StudyForegroundDecision.BLOCK_AND_BRING_BLOCKER_TO_FRONT,
             StudyModeEmergencyState.evaluateStudyForeground(
                 rawPkg = "com.transsion.XOSLauncher",
-                ownPackage = "com.blocker"
+                ownPackage = "com.prachir"
             )
         )
         assertEquals(
             StudyForegroundDecision.BLOCK_AND_BRING_BLOCKER_TO_FRONT,
             StudyModeEmergencyState.evaluateStudyForeground(
                 rawPkg = "com.google.android.dialer",
-                ownPackage = "com.blocker",
+                ownPackage = "com.prachir",
                 isDialerApp = true,
                 isVoiceCallInProgress = false
             )
@@ -289,7 +289,7 @@ class FocusScheduleLockAndStudyModeTest {
             StudyForegroundDecision.ALLOW_EMERGENCY_PHONE,
             StudyModeEmergencyState.evaluateStudyForeground(
                 rawPkg = "com.sh.smart.caller",
-                ownPackage = "com.blocker",
+                ownPackage = "com.prachir",
                 isDialerApp = true,
                 isVoiceCallInProgress = false
             )
@@ -298,7 +298,7 @@ class FocusScheduleLockAndStudyModeTest {
             StudyForegroundDecision.ALLOW_EMERGENCY_OR_CALL_UI,
             StudyModeEmergencyState.evaluateStudyForeground(
                 rawPkg = "com.android.incallui",
-                ownPackage = "com.blocker",
+                ownPackage = "com.prachir",
                 isEmergencyOrCallUi = true
             )
         )
@@ -308,7 +308,7 @@ class FocusScheduleLockAndStudyModeTest {
             StudyForegroundDecision.BLOCK_AND_BRING_BLOCKER_TO_FRONT,
             StudyModeEmergencyState.evaluateStudyForeground(
                 rawPkg = "com.android.contacts",
-                ownPackage = "com.blocker",
+                ownPackage = "com.prachir",
                 isDialerApp = false,
                 isVoiceCallInProgress = false
             )
@@ -321,8 +321,8 @@ class FocusScheduleLockAndStudyModeTest {
         assertEquals(
             StudyForegroundDecision.ALLOW_SELF,
             StudyModeEmergencyState.evaluateStudyForeground(
-                rawPkg = "com.blocker",
-                ownPackage = "com.blocker",
+                rawPkg = "com.prachir",
+                ownPackage = "com.prachir",
                 isVoiceCallInProgress = false
             )
         )

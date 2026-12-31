@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
@@ -30,11 +30,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.BuildConfig
-import com.blocker.R
-import com.blocker.ui.components.AccentGlassColors
-import com.blocker.ui.components.BackgroundPatternCache
-import com.blocker.ui.components.CyberIcons
+import com.prachir.BuildConfig
+import com.prachir.R
+import com.prachir.ui.components.AccentGlassColors
+import com.prachir.ui.components.BackgroundPatternCache
+import com.prachir.ui.components.CyberIcons
 
 @Composable
 fun ProtectionFinalConfirmScreen(
@@ -50,7 +50,7 @@ fun ProtectionFinalConfirmScreen(
         onBack()
     }
 
-    com.blocker.ui.components.RoyalObsidianBackground(
+    com.prachir.ui.components.RoyalObsidianBackground(
         modifier = modifier
             .fillMaxSize()
             .statusBarsPadding()
@@ -70,11 +70,11 @@ fun ProtectionFinalConfirmScreen(
                     .padding(vertical = 4.dp),
                 verticalArrangement = Arrangement.Center
             ) {
-                com.blocker.ui.components.ClayCard(
+                com.prachir.ui.components.ClayCard(
                     modifier = Modifier.fillMaxWidth(),
                     cornerRadius = 24.dp,
                     bevelHeight = 4.dp,
-                    tone = com.blocker.ui.components.ClayTone.HERO,
+                    tone = com.prachir.ui.components.ClayTone.HERO,
                     active = true,
                     contentPadding = PaddingValues(horizontal = 18.dp, vertical = 18.dp)
                 ) {
@@ -83,7 +83,7 @@ fun ProtectionFinalConfirmScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        com.blocker.ui.components.ClayIconBadge(
+                        com.prachir.ui.components.ClayIconBadge(
                             size = 54.dp,
                             cornerRadius = 18.dp,
                             filledAccent = true
@@ -148,7 +148,7 @@ fun ProtectionFinalConfirmScreen(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                com.blocker.ui.components.ClayPrimaryButton(
+                com.prachir.ui.components.ClayPrimaryButton(
                     text = "Confirm",
                     onClick = {
                         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -157,7 +157,7 @@ fun ProtectionFinalConfirmScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                com.blocker.ui.components.ClaySecondaryButton(
+                com.prachir.ui.components.ClaySecondaryButton(
                     text = "Quit",
                     onClick = {
                         onQuit()
@@ -176,7 +176,7 @@ private fun ConfirmBulletRow(
     drawableRes: Int? = null,
     imageVector: ImageVector? = null
 ) {
-    com.blocker.ui.components.ClayWell(
+    com.prachir.ui.components.ClayWell(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(16.dp),
         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
@@ -186,11 +186,11 @@ private fun ConfirmBulletRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-        com.blocker.ui.components.ClayIconBadge(
+        com.prachir.ui.components.ClayIconBadge(
         size = 38.dp,
         cornerRadius = 12.dp
     ) {
-        val bulletIconTint = if (com.blocker.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478)
+        val bulletIconTint = if (com.prachir.ui.theme.BlockerThemeState.isDark) Color(0xFFA7EBF2) else Color(0xFF1B5478)
         if (drawableRes != null) {
             Icon(
                 painter = painterResource(id = drawableRes),

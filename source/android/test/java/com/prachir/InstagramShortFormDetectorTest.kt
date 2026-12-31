@@ -1,8 +1,8 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.ShortFormDetector.InstaEscapeAction
-import com.blocker.ShortFormDetector.InstaNodeSnapshot
-import com.blocker.ShortFormDetector.InstaScreenAction
+import com.prachir.ShortFormDetector.InstaEscapeAction
+import com.prachir.ShortFormDetector.InstaNodeSnapshot
+import com.prachir.ShortFormDetector.InstaScreenAction
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue

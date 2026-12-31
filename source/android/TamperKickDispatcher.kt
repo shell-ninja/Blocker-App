@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
@@ -50,7 +50,7 @@ object TamperKickDispatcher {
         val staleTrackedPackage: String? = null,
         val isSettingsLockActive: Boolean,
         val isInstallOrUpdateDialog: Boolean = false,
-        val ownPackage: String = "com.blocker",
+        val ownPackage: String = "com.prachir",
         val imePackagesLower: Set<String> = emptySet(),
         val discoveredSettingsPkgsLower: Set<String> = emptySet(),
         val extraLaunchersLower: Set<String> = emptySet(),
@@ -86,7 +86,7 @@ object TamperKickDispatcher {
         isRootInstallOrUpdateDialog: Boolean = false,
         nowElapsedMs: Long,
         lastDirectHomeElapsedMs: Long,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         imePackagesLower: Set<String> = emptySet(),
         discoveredSettingsPkgsLower: Set<String> = emptySet(),
         extraLaunchersLower: Set<String> = emptySet()
@@ -189,18 +189,18 @@ object TamperKickDispatcher {
 
     /**
      * Skip gate inside dispatchKick:
-     * Only skips empty/blank, launchers, com.android.systemui, IME keyboards, and com.blocker itself.
+     * Only skips empty/blank, launchers, com.android.systemui, IME keyboards, and com.prachir itself.
      */
     fun shouldSkipKickForPackage(
         currentForegroundPkg: String?,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         imePackagesLower: Set<String> = emptySet(),
         extraLaunchersLower: Set<String> = emptySet(),
         isLauncherOverride: Boolean? = null
     ): Boolean {
         val pkgLower = currentForegroundPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (pkgLower.isEmpty()) return true
-        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.blocker" }
+        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.prachir" }
         if (pkgLower == ownLower) return true
         if (pkgLower == "com.android.systemui") return true
         if (isLauncherOverride == true || isLauncherPackageLower(pkgLower, extraLaunchersLower)) return true
@@ -210,7 +210,7 @@ object TamperKickDispatcher {
 
     fun isSettingsLockTargetPackage(
         rawPkg: String?,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         imePackagesLower: Set<String> = emptySet(),
         discoveredSettingsPkgsLower: Set<String> = emptySet(),
         extraLaunchersLower: Set<String> = emptySet(),
@@ -220,7 +220,7 @@ object TamperKickDispatcher {
     ): Boolean {
         val pkgLower = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (pkgLower.isEmpty()) return false
-        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.blocker" }
+        val ownLower = ownPackage.trim().lowercase(Locale.ROOT).ifEmpty { "com.prachir" }
         if (pkgLower == ownLower) return false
         if (pkgLower == "com.android.systemui" || pkgLower == "android") return false
         if (isLauncherOverride == true || isLauncherPackageLower(pkgLower, extraLaunchersLower)) return false
@@ -237,7 +237,7 @@ object TamperKickDispatcher {
      * Pure JVM-testable coordinator tracking Keyguard suppression and the 300 ms monotonic HOME kick cooldown.
      */
     class KickCoordinator(
-        private val ownPackage: String = "com.blocker"
+        private val ownPackage: String = "com.prachir"
     ) {
         private val lock = Any()
         var lastHomeKickElapsedMs: Long = 0L
@@ -369,7 +369,7 @@ object TamperKickDispatcher {
         isKeyguardLocked: Boolean,
         isSettingsLockActive: Boolean,
         resumedRootPkg: String?,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         imePackagesLower: Set<String> = emptySet(),
         discoveredSettingsPkgsLower: Set<String> = emptySet(),
         extraLaunchersLower: Set<String> = emptySet(),

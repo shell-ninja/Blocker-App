@@ -22,11 +22,23 @@ if (src / "App.tsx").exists():
 if (src / "src").exists():
     shutil.copytree(src / "src", proj / "src", dirs_exist_ok=True)
 
-# 2. Kotlin files (use whatever package the generated project has)
+# 2. Kotlin files (migrate legacy com.blocker package directory to com.prachir if needed)
+legacy_main_pkg_dir = main / "java" / "com" / "blocker"
+target_main_pkg_dir = main / "java" / "com" / "prachir"
+if legacy_main_pkg_dir.exists() and not target_main_pkg_dir.exists():
+    target_main_pkg_dir.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(legacy_main_pkg_dir), str(target_main_pkg_dir))
+elif legacy_main_pkg_dir.exists() and target_main_pkg_dir.exists():
+    shutil.rmtree(legacy_main_pkg_dir)
+
+legacy_test_pkg_dir = proj / "android" / "app" / "src" / "test" / "java" / "com" / "blocker"
+if legacy_test_pkg_dir.exists():
+    shutil.rmtree(legacy_test_pkg_dir)
+
 app_kt = next(main.glob("java/**/MainApplication.kt"), None)
 if app_kt is None:
     sys.exit("ERROR: MainApplication.kt not found.")
-pkg = re.search(r"^package\s+([\w.]+)", read(app_kt), re.M).group(1)
+pkg = "com.prachir"
 for kt in (src / "android").glob("*.kt"):
     write(app_kt.parent / kt.name, re.sub(r"^package\s+[\w.]+", f"package {pkg}", read(kt), count=1, flags=re.M))
 for obsolete_file in ["AccessibilityOffUninstallGuardService.kt", "AccessibilityPauseManager.kt", "UninstallShieldOverlay.kt", "DeveloperOptionsMuteOverlay.kt"]:
@@ -573,6 +585,8 @@ write(mf, t)
 # 5. app/build.gradle
 gr = proj / "android" / "app" / "build.gradle"
 g = read(gr)
+g = re.sub(r'(namespace\s+")[^"]+(")', r'\1com.prachir\2', g, count=1)
+g = re.sub(r'(applicationId\s+")[^"]+(")', r'\1com.prachir\2', g, count=1)
 if "core-ktx" not in g:
     g, n = re.subn(r"dependencies\s*\{", 'dependencies {\n    implementation("androidx.core:core-ktx:1.12.0")', g, count=1)
     if not n:
@@ -801,7 +815,7 @@ if "ReactNativeFlipper.initializeFlipper(this, reactNativeHost.reactInstanceMana
 if "EncryptedBlocklistLoader" not in a and "initAsync" not in a:
     a = re.sub(
         r"(super\.onCreate\(\))",
-        r'\1\n    com.blocker.data.EncryptedBlocklistLoader.initAsync(this)',
+        r'\1\n    com.prachir.data.EncryptedBlocklistLoader.initAsync(this)',
         a,
         count=1
     )

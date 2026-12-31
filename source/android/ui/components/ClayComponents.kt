@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -76,8 +76,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.ui.theme.BlockerThemeState
-import com.blocker.ui.theme.NordicColors
+import com.prachir.ui.theme.BlockerThemeState
+import com.prachir.ui.theme.NordicColors
 
 /**
  * Color tokens implementing Light & Dark matte-satin Claymorphism.

@@ -1,5 +1,21 @@
 # Prachir Release Notes
 
+> [!IMPORTANT]
+> ## **⚠️ IMPORTANT UPGRADE NOTICE: APP & PACKAGE RENAMED (`com.blocker` → `com.prachir`)**
+>
+> **Blocker is now Prachir, and its Android package ID has changed from `com.blocker` to `com.prachir`.**
+>
+> **Because the package ID changed, Android will NOT overwrite or upgrade your existing `com.blocker` installation automatically — installing this APK without removing the old app will leave TWO separate blocker apps on your phone and cause conflicts.**
+>
+> ### **Follow these 4 steps to upgrade safely without losing your settings:**
+> 1. **BACK UP YOUR SETTINGS FIRST:** Open your existing **Blocker (`com.blocker`)** app → **Settings → Backup & Restore → Backup**, and save the `.json` backup file.
+> 2. **TURN OFF PROTECTION & UNINSTALL THE OLD APP (`com.blocker`):** Complete any active lock/cooldown, disable **Device Admin** and **Accessibility** (if **Device Owner** was enabled, run `adb shell dpm remove-active-admin com.blocker/.BlockerDeviceAdminReceiver`), then **uninstall the old `com.blocker` app**.
+> 3. **INSTALL PRACHIR (`com.prachir`):** Install the new `Prachir-release-1.0.8.0.apk`.
+> 4. **RESTORE & RE-GRANT PERMISSIONS:** Open **Prachir**, re-grant Android permissions (**Accessibility**, **Overlay**, **Usage Access**, **Battery Optimization**, etc.), then go to **Settings → Backup & Restore → Restore** to load your saved `.json` backup.  
+> *(Note: Optional ADB permission commands now use `com.prachir`, e.g. `adb shell pm grant com.prachir android.permission.WRITE_SECURE_SETTINGS` and `adb shell dpm set-device-owner com.prachir/.BlockerDeviceAdminReceiver`.)*
+
+---
+
 This document contains release notes, changelogs, and notable changes for all releases of Prachir (formerly Blocker).
 
 ---
@@ -8,11 +24,11 @@ This document contains release notes, changelogs, and notable changes for all re
 
 **Version:** 1.0.8.0  
 **Build:** `versionCode`: `1008000` debug / `1108000` release (`versionName`: `"1.0.8.0"`)  
-**Package ID:** `com.blocker` (preserved for seamless in-place upgrades and Device Owner continuity)
+**Package ID:** `com.prachir` *(migrated from `com.blocker` — see the **Important Upgrade Notice** at the top before installing)*
 
 ### Release Highlights:
-- **Rebranded to Prachir:**
-  - Updated visible app name (`Prachir`), wordmark (`P R A C H I R`), notifications, overlays, updater repository URLs (`shell-ninja/Prachir`), support email subject, build scripts, and documentation while keeping `applicationId = "com.blocker"` for zero-data-loss in-place upgrades.
+- **Rebranded & Migrated Package ID to Prachir (`com.prachir`):**
+  - Migrated Android `applicationId`, `namespace`, Kotlin/JNI packages, manifest components, build scripts, and documentation from `com.blocker` to **`com.prachir`**, alongside the visible app name (`Prachir`), wordmark (`P R A C H I R`), notifications, overlays, updater repository URLs (`shell-ninja/Prachir`), and support email subject.
 - **LUNA Matte-Satin 3D Clay Theme:**
   - Migrated Dark and Light Clay design tokens to the **LUNA** palette (`#A7EBF2` Ice Cyan, `#54ACBF` Teal, `#26658C` Steel Blue, `#023859` Deep Ocean, `#011C40` Midnight Navy) while preserving the zero-blur matte-satin 3D Clay aesthetic and semantic status colors.
 - **New Fortified-Shield App Icon + Adaptive Icons:**

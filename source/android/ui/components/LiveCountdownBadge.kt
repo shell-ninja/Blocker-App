@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import android.os.SystemClock
 import androidx.compose.material3.Text
@@ -8,7 +8,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
-import com.blocker.ui.theme.NordicColors
+import com.prachir.ui.theme.NordicColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 

@@ -1,10 +1,10 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.AccessibilityPenaltyController.Engine
-import com.blocker.AccessibilityPenaltyController.InMemoryStateStore
-import com.blocker.AccessibilityPenaltyController.PENALTY_FOCUS_DURATION_MS
-import com.blocker.AccessibilityPenaltyController.PenaltyOutcome
-import com.blocker.AccessibilityPenaltyController.SETTINGS_LOCK_DURATION_MS
+import com.prachir.AccessibilityPenaltyController.Engine
+import com.prachir.AccessibilityPenaltyController.InMemoryStateStore
+import com.prachir.AccessibilityPenaltyController.PENALTY_FOCUS_DURATION_MS
+import com.prachir.AccessibilityPenaltyController.PenaltyOutcome
+import com.prachir.AccessibilityPenaltyController.SETTINGS_LOCK_DURATION_MS
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -113,7 +113,7 @@ class AccessibilityPenaltyControllerTest {
 
         // Core Stage 4 system plumbing stays ALLOWED cleanly; non-call normal dialer is blocked unless active call
         for (safePkg in listOf(
-            "com.blocker",
+            "com.prachir",
             "com.transsion.XOSLauncher",
             "com.android.systemui",
             "android",

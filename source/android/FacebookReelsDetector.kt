@@ -1,12 +1,12 @@
-package com.blocker
+package com.prachir
 
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
-import com.blocker.data.CompiledRuleSnapshot
-import com.blocker.data.RuleSnapshotHolder
+import com.prachir.data.CompiledRuleSnapshot
+import com.prachir.data.RuleSnapshotHolder
 import java.util.Locale
 
 /**

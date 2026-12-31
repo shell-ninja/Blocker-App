@@ -1,4 +1,4 @@
-package com.blocker.ui.components
+package com.prachir.ui.components
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.*

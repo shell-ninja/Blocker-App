@@ -1,11 +1,11 @@
-package com.blocker.data
+package com.prachir.data
 
 import android.content.Context
 import android.content.pm.ApplicationInfo
-import com.blocker.BlockerStore
-import com.blocker.BrowserRegistry
-import com.blocker.MessagingAppExclusions
-import com.blocker.SystemExemptions
+import com.prachir.BlockerStore
+import com.prachir.BrowserRegistry
+import com.prachir.MessagingAppExclusions
+import com.prachir.SystemExemptions
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob

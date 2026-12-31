@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -69,7 +69,7 @@ object SystemExemptions {
     fun isFocusLockedSettingsPackagePure(
         rawPkg: String?,
         dynamicSettingsLower: Set<String> = emptySet(),
-        ownPackage: String = "com.blocker"
+        ownPackage: String = "com.prachir"
     ): Boolean {
         val pkg = rawPkg?.trim()?.lowercase(Locale.ROOT).orEmpty()
         if (pkg.isEmpty()) return false
@@ -201,7 +201,7 @@ object SystemExemptions {
      */
     fun isCoreSystemExemptPackage(
         rawPkg: String?,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         launcherPackages: Set<String> = KNOWN_LAUNCHERS,
         dynamicEmergencyLower: Set<String> = emptySet(),
         isVoiceCallInProgress: Boolean = false
@@ -215,7 +215,7 @@ object SystemExemptions {
 
     fun isNeverBlockPackagePure(
         rawPkg: String?,
-        ownPackage: String = "com.blocker",
+        ownPackage: String = "com.prachir",
         launcherPackagesLower: Set<String> = KNOWN_LAUNCHERS,
         imePackagesLower: Set<String> = emptySet(),
         emergencyAndDialerLower: Set<String> = DIALER_PACKAGES,

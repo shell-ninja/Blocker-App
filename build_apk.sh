@@ -229,7 +229,7 @@ python3 "$HERE/set_version.py"
 if [ ! -d "$PROJ" ]; then
   step "Creating the React Native project in $PROJ"
   npx --yes @react-native-community/cli@12 init Blocker --version 0.73.6 \
-    --package-name com.blocker --directory "$PROJ" --pm npm --skip-git-init
+    --package-name com.prachir --directory "$PROJ" --pm npm --skip-git-init
   echo "sdk.dir=$ANDROID_HOME" > "$PROJ/android/local.properties"
   if [ -d "$ANDROID_HOME/ndk/25.1.8937393" ]; then
     echo "ndk.dir=$ANDROID_HOME/ndk/25.1.8937393" >> "$PROJ/android/local.properties"

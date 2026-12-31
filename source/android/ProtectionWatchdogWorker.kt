@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.job.JobInfo
 import android.app.job.JobParameters

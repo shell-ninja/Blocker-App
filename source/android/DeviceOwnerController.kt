@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.admin.DevicePolicyManager
 import android.content.ComponentName
@@ -143,7 +143,7 @@ object DeviceOwnerController {
         }
 
         val adultMatched = runCatching {
-            com.blocker.data.AdultAppBlockEngine.findMatchingInstalledPackages(context)
+            com.prachir.data.AdultAppBlockEngine.findMatchingInstalledPackages(context)
         }.getOrDefault(emptySet())
         syncBlockedPackages(context, blockedPackages + adultMatched, suspend = true)
         syncSafeSearchRestrictions(context, forceActive = true)
@@ -259,7 +259,7 @@ object DeviceOwnerController {
         syncSafeSearchRestrictions(context, forceActive = false)
 
         val adultMatched = runCatching {
-            com.blocker.data.AdultAppBlockEngine.findMatchingInstalledPackages(context)
+            com.prachir.data.AdultAppBlockEngine.findMatchingInstalledPackages(context)
         }.getOrDefault(emptySet())
         syncBlockedPackages(context, previouslyBlocked + adultMatched, suspend = false)
     }

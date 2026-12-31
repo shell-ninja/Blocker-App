@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import android.content.Context
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,13 +24,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.blocker.data.BlockerRepository
-import com.blocker.data.DailyAppUsageItem
-import com.blocker.data.DailyUsageSummary
-import com.blocker.data.UsageStatsRepository
-import com.blocker.ui.components.ClayColors
-import com.blocker.ui.components.CyberIcons
-import com.blocker.ui.theme.NordicColors
+import com.prachir.data.BlockerRepository
+import com.prachir.data.DailyAppUsageItem
+import com.prachir.data.DailyUsageSummary
+import com.prachir.data.UsageStatsRepository
+import com.prachir.ui.components.ClayColors
+import com.prachir.ui.components.CyberIcons
+import com.prachir.ui.theme.NordicColors
 import kotlinx.coroutines.launch
 
 @Composable
@@ -68,11 +68,11 @@ fun DailyAppUsageView(
                 .padding(20.dp),
             contentAlignment = Alignment.Center
         ) {
-            com.blocker.ui.components.ClayCard(
+            com.prachir.ui.components.ClayCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
                 bevelHeight = 4.dp,
-                tone = com.blocker.ui.components.ClayTone.HERO,
+                tone = com.prachir.ui.components.ClayTone.HERO,
                 contentPadding = PaddingValues(20.dp)
             ) {
                 Column(
@@ -80,7 +80,7 @@ fun DailyAppUsageView(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(14.dp)
                 ) {
-                    com.blocker.ui.components.ClayIconBadge(size = 48.dp, cornerRadius = 15.dp) {
+                    com.prachir.ui.components.ClayIconBadge(size = 48.dp, cornerRadius = 15.dp) {
                         Icon(
                             imageVector = CyberIcons.Apps,
                             contentDescription = null,
@@ -105,7 +105,7 @@ fun DailyAppUsageView(
                         textAlign = TextAlign.Center
                     )
 
-                    com.blocker.ui.components.ClayPrimaryButton(
+                    com.prachir.ui.components.ClayPrimaryButton(
                         text = "Grant Usage Access",
                         onClick = {
                             repo.openPermissionSettings(context, "usageAccess", returnRoute = "apps")
@@ -133,16 +133,16 @@ fun DailyAppUsageView(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = com.blocker.ui.LocalBottomNavClearance.current),
+        contentPadding = PaddingValues(start = 16.dp, top = 12.dp, end = 16.dp, bottom = com.prachir.ui.LocalBottomNavClearance.current),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // Card 1: Today's Total Screen Time & Top 5 Apps Bar Chart Card
         item {
-            com.blocker.ui.components.ClayCard(
+            com.prachir.ui.components.ClayCard(
                 modifier = Modifier.fillMaxWidth(),
                 cornerRadius = 22.dp,
                 bevelHeight = 3.5.dp,
-                tone = com.blocker.ui.components.ClayTone.HERO,
+                tone = com.prachir.ui.components.ClayTone.HERO,
                 contentPadding = PaddingValues(16.dp)
             ) {
                 Column(
@@ -272,9 +272,9 @@ fun DailyAppUsageView(
                     val filters = listOf("User Apps", "System Apps", "All Apps")
                     filters.forEachIndexed { index, title ->
                         val isSelected = filterTab == index
-                        com.blocker.ui.components.ClayPill(
+                        com.prachir.ui.components.ClayPill(
                             label = title,
-                            tone = if (isSelected) com.blocker.ui.components.ClayPillTone.ACCENT else com.blocker.ui.components.ClayPillTone.NEUTRAL,
+                            tone = if (isSelected) com.prachir.ui.components.ClayPillTone.ACCENT else com.prachir.ui.components.ClayPillTone.NEUTRAL,
                             onClick = { filterTab = index }
                         )
                     }

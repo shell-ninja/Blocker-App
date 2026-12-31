@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.app.ActivityManager
 import android.content.Context
@@ -46,11 +46,11 @@ import androidx.core.view.drawToBitmap
 import kotlinx.coroutines.launch
 import kotlin.math.hypot
 import kotlin.math.roundToInt
-import com.blocker.data.BlockerRepository
-import com.blocker.ui.BlockerAppRoot
-import com.blocker.ui.components.RoyalObsidianBackground
-import com.blocker.ui.theme.BlockerTheme
-import com.blocker.ui.theme.NordicColors
+import com.prachir.data.BlockerRepository
+import com.prachir.ui.BlockerAppRoot
+import com.prachir.ui.components.RoyalObsidianBackground
+import com.prachir.ui.theme.BlockerTheme
+import com.prachir.ui.theme.NordicColors
 
 import android.os.SystemClock
 

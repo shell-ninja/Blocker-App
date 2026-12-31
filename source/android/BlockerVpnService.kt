@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.content.Intent
 import android.net.VpnService
@@ -50,7 +50,7 @@ class BlockerVpnService : VpnService() {
             vpnInterface = builder.establish()
             val tunPfd = vpnInterface ?: return START_STICKY
 
-            com.blocker.data.EncryptedBlocklistLoader.initAsync(this)
+            com.prachir.data.EncryptedBlocklistLoader.initAsync(this)
             val binFile = File(filesDir, "blocklist.bin")
             if (binFile.exists() && !NativeBlockerBridge.isEngineReady()) {
                 NativeBlockerBridge.load(binFile)

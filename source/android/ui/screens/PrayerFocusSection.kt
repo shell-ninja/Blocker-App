@@ -1,4 +1,4 @@
-package com.blocker.ui.screens
+package com.prachir.ui.screens
 
 import android.app.TimePickerDialog
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -24,11 +24,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.blocker.PrayerSlot
-import com.blocker.data.BlockerRepository
-import com.blocker.data.FocusState
-import com.blocker.ui.components.*
-import com.blocker.ui.theme.NordicColors
+import com.prachir.PrayerSlot
+import com.prachir.data.BlockerRepository
+import com.prachir.data.FocusState
+import com.prachir.ui.components.*
+import com.prachir.ui.theme.NordicColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import java.time.DayOfWeek
@@ -183,7 +183,7 @@ fun PrayerFocusTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = com.blocker.ui.LocalBottomNavClearance.current),
+        contentPadding = PaddingValues(start = 16.dp, top = 8.dp, end = 16.dp, bottom = com.prachir.ui.LocalBottomNavClearance.current),
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         // 1. Hero Status / Readiness Card

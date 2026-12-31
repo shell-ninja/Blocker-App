@@ -1,6 +1,6 @@
-package com.blocker
+package com.prachir
 
-import com.blocker.data.EncryptedBlocklistLoader
+import com.prachir.data.EncryptedBlocklistLoader
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -19,7 +19,7 @@ class XosDebuggingAndSettingsCloseTest {
         val firstTs = ScopedTamperGuard.executeAccessibilitySettingsKick(
             isStopDialog = true,
             settingsPkg = "com.transsion.settings",
-            ownPackage = "com.blocker",
+            ownPackage = "com.prachir",
             nowElapsedMs = 1_000L,
             lastKickElapsedMs = 0L,
             clickStopDialogCancel = { events.add("cancel") },
@@ -38,14 +38,14 @@ class XosDebuggingAndSettingsCloseTest {
         assertEquals(listOf("com.transsion.settings", "com.android.settings"), delayedKillPkgs)
         assertFalse(delayedKillPkgs.contains("com.transsion.xoslauncher"))
         assertFalse(delayedKillPkgs.contains("com.android.systemui"))
-        assertFalse(delayedKillPkgs.contains("com.blocker"))
+        assertFalse(delayedKillPkgs.contains("com.prachir"))
 
         // Rapid retry within 250ms cooldown is suppressed
         val throttledEvents = mutableListOf<String>()
         val secondTs = ScopedTamperGuard.executeAccessibilitySettingsKick(
             isStopDialog = false,
             settingsPkg = "com.android.settings",
-            ownPackage = "com.blocker",
+            ownPackage = "com.prachir",
             nowElapsedMs = 1_150L,
             lastKickElapsedMs = firstTs,
             clickStopDialogCancel = { throttledEvents.add("cancel") },
@@ -61,7 +61,7 @@ class XosDebuggingAndSettingsCloseTest {
         val thirdTs = ScopedTamperGuard.executeAccessibilitySettingsKick(
             isStopDialog = false,
             settingsPkg = "com.android.settings",
-            ownPackage = "com.blocker",
+            ownPackage = "com.prachir",
             nowElapsedMs = 1_260L,
             lastKickElapsedMs = firstTs,
             clickStopDialogCancel = { thirdEvents.add("cancel") },
@@ -77,13 +77,13 @@ class XosDebuggingAndSettingsCloseTest {
     fun settingsProcessesToKill_neverIncludesLaunchersOrSystemUiOrSelf() {
         val fromXosLauncher = ScopedTamperGuard.settingsProcessesToKill(
             settingsPkg = "com.transsion.XOSLauncher",
-            ownPackage = "com.blocker"
+            ownPackage = "com.prachir"
         )
         assertEquals(listOf("com.android.settings", "com.transsion.settings"), fromXosLauncher)
 
         val fromSystemUi = ScopedTamperGuard.settingsProcessesToKill(
             settingsPkg = "com.android.systemui",
-            ownPackage = "com.blocker"
+            ownPackage = "com.prachir"
         )
         assertEquals(listOf("com.android.settings", "com.transsion.settings"), fromSystemUi)
     }

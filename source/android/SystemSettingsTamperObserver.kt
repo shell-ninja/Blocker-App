@@ -1,4 +1,4 @@
-package com.blocker
+package com.prachir
 
 import android.content.Context
 import android.database.ContentObserver
