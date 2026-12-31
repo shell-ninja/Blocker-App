@@ -26,6 +26,41 @@ Blocker runs entirely on-device: no remote DNS, no tracking servers, no telemetr
 
 ---
 
+## Security & VirusTotal Analysis
+
+- **Scanned Artifact:** `Prachir-release-1.0.8.0.apk` (`6.92 MB`, `com.blocker` v1.0.8.0, signed with dedicated release keystore)
+- **Detection Ratio:** **0 / 68** (`No security vendors flagged this file as malicious`; `74` total engines evaluated)
+- **Analysis Date:** `2026-12-31 03:25:29 UTC` — [View Full VirusTotal Report](https://www.virustotal.com/gui/file/67ba82146392e5c27c696f1a8d5bfc833bde2a641c97bc3daacdd9afd5e86a15?nocache=1)
+- **SHA-256 Checksum:** `67ba82146392e5c27c696f1a8d5bfc833bde2a641c97bc3daacdd9afd5e86a15`
+
+| Category | Engines | Notes |
+| --- | ---: | --- |
+| **Undetected (Clean)** | **68** | Flagged clean by all 68 supporting scanners (including AhnLab-V3, BitDefender, Avast, ClamAV, CrowdStrike Falcon) |
+| **Malicious** | **0** | Zero malicious detections |
+| **Suspicious** | **0** | Zero heuristic/suspicious detections |
+| **Timeout / Failure** | **0** | Zero scanner errors |
+| **Unable to process file type** | **6** | Non-APK / unsupported scanners (`AliCloud`, `Arctic Wolf`, `DeepInstinct`, `Palo Alto Networks`, `SecureAge`, `Trapmine`) |
+
+<p align="center">
+  <img src="assets/virustotal-stats-chart.png" alt="VirusTotal Security Analysis Chart for Prachir 1.0.8.0" width="840" />
+</p>
+
+<details>
+<summary>View VirusTotal Report Screenshot</summary>
+<br/>
+<p align="center">
+  <img src="assets/virustotal-scan.png" alt="VirusTotal 0/68 Detection Report Screenshot" width="840" />
+</p>
+</details>
+
+### Verify Checksum Locally
+```bash
+sha256sum Prachir-release-1.0.8.0.apk
+# Expected: 67ba82146392e5c27c696f1a8d5bfc833bde2a641c97bc3daacdd9afd5e86a15
+```
+
+---
+
 ## Release Notes
 
 For full release notes, changelogs, and version history, see [`RELEASE_NOTES.md`](RELEASE_NOTES.md).
